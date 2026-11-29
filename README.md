@@ -676,6 +676,16 @@ extensions in `omp/extensions/`:
   (Claude Code, Codex) and `omp/extensions/done-gate.ts` (OMP) refuse to end
   the turn while a check is unrun, failing, or older than the last edit, or
   while a changed file lies outside the scope. See `docs/done-contract.md`.
+- **unattended batches** — `scripts/agent-batch` runs several briefs in
+  parallel, each in its own worktree with a done contract opened from the
+  brief, and reports which ones its own `done-contract verify` found met.
+  It never pushes or merges. See `docs/agent-batch.md`.
+- **always-loaded budget and reform ledger** — `agents/instruction-budget.json`
+  caps the bytes every session loads (shared instructions, OMP's appended
+  instructions, skill descriptions); `scripts/instruction-budget.test.ts`
+  fails above the cap and when a cut is not locked in. `scripts/agent-reform`
+  prints the ledger the four-weekly reform cycle starts from
+  (`agents/skills/agent-usage-review/references/reform.md`).
 - **personal project rules** — a gitignored `AGENTS.local.md` at a
   repository root (ignored globally via `git/ignore`) holds per-project
   personal rules. OMP loads it natively (`contextFiles.extra` in

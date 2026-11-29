@@ -31,6 +31,8 @@
 | 品質ゲート（semgrep、gitleaks、zizmor、SonarQube、ruff、commit-msg の Why 検査、このリポジトリの CI での全体検査） | `docs/semgrep.md`、`docs/sonarqube.md`、`ruff/ruff.toml`、`git/global-hooks/`、`.github/workflows/ci.yml` | commit 時、完了報告前、push 後の CI |
 | 低頻度の作業手順（ブランチの切り方と stacked PR の宣言、PR 本文、`gh` の `--attach`、Herdr の worktree worker） | `agents/references/task-procedures.md`。読む条件は共有指示の「Commits and pull requests」と、OMP だけが読む `omp/APPEND_SYSTEM.md` の「Herdr coordination」 | 条件に当たる作業の前 |
 | 完了の判定（着手前に check と scope を宣言し、終了時にハーネスが検証の通過と鮮度、スコープを確かめる） | `docs/done-contract.md`、`scripts/done-contract.ts`、共有指示の「Task intake and scope」 | 複数ファイルに及ぶ変更・放置前提の作業の、最初の編集の前 |
+| 並列の無人実行（依頼書ごとに worktree と done-contract を開き、検証結果を表で返す） | `docs/agent-batch.md`、`scripts/agent-batch.ts` | 互いに独立で、完了をコマンドで確かめられる作業が複数あるとき |
+| 構成の改革（常時注入の上限、撤去を先に決める4週間ごとの見直し、変更を期限つきの実験として扱う） | `agents/instruction-budget.json`、`scripts/agent-reform.ts`、`agent-usage-review` の `references/reform.md` | 前回の改革から4週間後、常時注入に何かを足す前 |
 | 判断の形式化（機械化できるか試す、`Mechanized:` の更新義務） | 本書「形式化のサイクルを回す」節、`agents/measured-notes.md` | 同じ判断を二度目にする前、hook/permission/schema を足したとき |
 
 ## 意図的に書いていないもの
