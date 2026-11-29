@@ -15,12 +15,14 @@
 # below expect the subcommand. `config` stays out for the same reason: a
 # written core.sshCommand or alias runs later under an allowed subcommand.
 # Unlisted forms fall back to the default approval flow. Review pushes
-# regardless of push-option order. `branch` and `reset` stay out too: a prefix
-# can't pin a flag's position, so `git branch x -D` and `git reset HEAD~1
-# --hard` slipped past the prompt rules below; listing them works in the sandbox.
+# regardless of push-option order. `reset` stays out too: a prefix can't pin a
+# flag's position, so `git reset HEAD~1 --hard` slipped past the prompt rule
+# below. `branch` is allowed whole, deletion included, and so are
+# `gh pr merge` and `gh pr close`: the user's choice (2026-11-29), matching
+# Claude Code, which never asked for them.
 prefix_rule(
     pattern=["git", [
-        "add", "am", "apply", "bisect", "blame", "cat-file",
+        "add", "am", "apply", "bisect", "blame", "branch", "cat-file",
         "check-ignore", "checkout", "cherry-pick", "clone", "commit",
         "describe", "diff", "fetch", "for-each-ref", "format-patch", "grep",
         "init", "log", "ls-files", "ls-remote", "ls-tree", "merge", "merge-base",
@@ -30,12 +32,11 @@ prefix_rule(
         "symbolic-ref", "tag", "worktree",
     ]],
     decision="allow",
-    match=["git status", "git commit -F -", "git switch -c x"],
+    match=["git status", "git commit -F -", "git switch -c x", "git branch -D x"],
     not_match=[
         "git -C /tmp/x push origin main",
         "git -c core.x=1 reset --hard",
         "git --git-dir=/tmp/x/.git push -f",
-        "git branch x -D",
         "git reset HEAD~1 --hard",
     ],
 )
@@ -50,12 +51,7 @@ prefix_rule(
 )
 prefix_rule(pattern=["git", "reset", "--hard"], decision="prompt")
 prefix_rule(pattern=["git", "clean"], decision="prompt")
-prefix_rule(pattern=["git", "branch", ["-D", "-df", "-fd"]], decision="prompt")
-prefix_rule(pattern=["git", "branch", ["-d", "--delete"], ["-f", "--force"]], decision="prompt")
-prefix_rule(pattern=["git", "branch", ["-f", "--force"], ["-d", "--delete"]], decision="prompt")
-prefix_rule(pattern=["gh", "pr"], decision="allow")
-prefix_rule(pattern=["gh", "pr", "merge"], decision="prompt")
-prefix_rule(pattern=["gh", "pr", "close"], decision="prompt")
+prefix_rule(pattern=["gh", "pr"], decision="allow", match=["gh pr merge 1", "gh pr close 1"])
 
 # Agent collaboration (omp-herdr-collab): peers are driven through herdr.
 prefix_rule(pattern=["herdr"], decision="allow")
