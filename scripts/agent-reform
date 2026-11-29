@@ -1,0 +1,4 @@
+#!/bin/bash
+# Entry point for scripts/agent-reform.ts (agents/skills/agent-usage-review/references/reform.md).
+# realpath: ~/.local/bin/agent-reform is a symlink to this file.
+exec bun run --config=/dev/null --no-install --no-env-file "$(dirname "$(realpath "$0")")/agent-reform.ts" "$@"

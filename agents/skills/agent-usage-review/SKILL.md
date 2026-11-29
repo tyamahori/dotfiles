@@ -87,6 +87,11 @@ Codex と OMP の `skill_file_read` は読込の証拠であり、手順を最�
 - [外部記憶](references/diagnosis-8.md)
 - [外部追随](references/diagnosis-9.md)
 
+## 改革サイクル（4週間に一度）
+
+journal に残っている前回の改革から4週間以上経っているとき、または「改革サイクルを回して」「ゼロベースで見直して」と言われたときは、診断のあとに[改革サイクル](references/reform.md)を続ける。
+週次の診断は見つけた非効率を直す。改革サイクルは、いまの構成を予算と撤去から組み直す。
+
 ## 提案から記録まで
 
 [承認・適用・検証・記録](references/approval-and-recording.md)を提案前に読む。
