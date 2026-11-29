@@ -74,10 +74,10 @@ requested or conventional, sized like neighboring tests.
 Change/build/fix work beyond a single-file edit, and any unattended or
 handed-over work, opens a done contract before the first edit:
 `done-contract new --goal … --check '<command>' [--scope '<glob>']`
-(`done-contract help`). Each check is a command that exits 0 only when a
-requested behaviour holds. The harness refuses to end the turn until
-`done-contract verify` passes on the final worktree and every changed file is
-in scope. Report every amendment to the contract.
+(`done-contract help`). A check exits 0 only when a requested behaviour
+holds, and at least one must fail before the work (`--guard` for refactors).
+The harness holds the turn until `done-contract verify` passes on the final
+worktree with every change in scope. Report every amendment.
 
 ## Where each kind of knowledge lives
 
