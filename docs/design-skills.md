@@ -2,7 +2,7 @@
 
 画面や資料の見た目に関わる skill は複数あり、担当範囲と既定値が一部で重なります。
 この文書は、どの依頼にどの skill を使うかと、値がぶつかったときにどちらを優先するかをまとめたものです。
-毎セッション読み込まれる要約は `agents/global-instructions.md` の「Skills to load first」節（Diagrams の項目）にあり、この表と食い違ったら両方を同じ変更で直します。
+`agents/global-instructions.md` の「Skills to load first」節には、この文書を読む条件だけを置いています。使い分けの正本はこの文書です。
 図表を作ってレビューし共有する流れ（archify、Plannotator、Claude Artifact）は `docs/diagram-workflow.md` にあります。
 
 ## どの依頼にどれを使うか
@@ -22,6 +22,12 @@
 新しく作るのか、既にある画面を直すのかで `frontend-design` と `unslop` を分けます。
 読ませる資料かアプリの画面かで `nondesigner-design` と `unslop` を分けます。
 「AI っぽい」と言われたとき、対象が文章なら `natural-japanese`（英文は `humanizer`）、画面なら `unslop` です。
+
+## 技術の選び方と、手を入れないもの
+
+読ませる資料（Artifact、報告書、スライド）は、コンポーネントライブラリを使わず素の HTML と CSS で書きます。ライブラリで作り直しても読みやすさは上がらず、同じ組版の規則を当て直す手間と依存だけが増えたためです（`agents/measured-notes.md` の「Reading documents」）。操作する画面は React と shadcn/ui で作ります。どちらも、役割で名付けた CSS カスタムプロパティを共有します。
+
+読ませる資料は、仕上げる前と配置に指摘が出たときに `nondesigner-design` で点検し、`unslop` は使いません。単体の図は `archify` で作り、型付きの JSON IR を正本にして HTML は生成物として扱います。Markdown の中の図は Mermaid です。`visual-html-renderer` の出力と archify の図には、見た目の手直しを入れません。
 
 ## 値がぶつかったとき
 

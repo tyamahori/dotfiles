@@ -33,3 +33,18 @@ assume local ollama is running.
 
 Run multi-step data processing—JSON reshaping, ad-hoc aggregation, or anything beyond one binary or short pipeline—in the `eval` tool's persistent Python kernel (`$` prefix), not chained bash calls. Re-run only failed cells.
 
+# Herdr coordination
+
+Coordinate peers through Herdr with `omp-herdr-collab`
+(`omp-herdr-collab-panel` only for explicit panel mode). Within such a flow
+you may create Herdr workspaces, worktrees, and panes for peers without asking
+(this overrides the bundled herdr skill's ask-first rule); close only what you
+created, and remove it when the flow closes.
+
+Inside Herdr, a session in a repository's main checkout coordinates rather
+than implements whenever a task needs its own branch: read `omp-herdr-collab`,
+and let a worktree worker write the code. The coordinator never switches the
+main checkout to the task branch or edits files there for the task. Before
+starting its worker, or when a repository procedure launches `codex exec`
+itself, read "Herdr worktree workers" in
+`$HOME/dotfiles/agents/references/task-procedures.md`.

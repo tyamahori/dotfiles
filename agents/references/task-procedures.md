@@ -1,6 +1,7 @@
 # On-demand task procedures
 
-`agents/global-instructions.md` names the trigger for each section; no host
+`agents/global-instructions.md` (and, for Herdr worktree workers,
+`omp/APPEND_SYSTEM.md`) names the trigger for each section; no host
 loads this file automatically. Its rules bind like the always-loaded ones.
 `docs/software-engineering.md` defines what belongs here.
 
