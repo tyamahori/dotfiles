@@ -1,0 +1,257 @@
+// agent-batch: run several briefs unattended, each in its own worktree, and
+// report which ones met their done contract.
+//
+// Why: one interactive session finishes one task at a time, and the person is
+// the clock. Independent tasks do not need that: each brief here carries its
+// goal, checks, and scope, the runner opens the done contract from it (so the
+// acceptance checks are the person's, not the agent's), starts a headless agent
+// per worktree, and afterwards runs `done-contract verify` itself. The verdict
+// in the summary is that verification, never the agent's own report.
+//
+// It never pushes, merges, or deletes: the result is a branch per brief for
+// the person to review. docs/agent-batch.md has the usage.
+
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
+
+type Brief = {
+  slug: string;
+  goal: string;
+  checks: string[];
+  evidence: string[];
+  scope: string[];
+  guard: boolean;
+  body: string;
+};
+type Verdict = "met" | "unmet" | "not started";
+export type Result = {
+  slug: string;
+  verdict: Verdict;
+  branch: string;
+  worktree: string;
+  note: string;
+  minutes: number;
+};
+type Settings = { root: string; agent: string[]; jobs: number; timeoutMinutes: number };
+
+const DONE_CONTRACT = join(import.meta.dir, "done-contract");
+const WORKTREE_COPY = join(import.meta.dir, "worktree-include-copy");
+// Only `claude -p` was checked against an installed CLI; see docs/agent-batch.md.
+const AGENTS: Record<string, string[]> = {
+  claude: ["claude", "-p", "{prompt}"],
+  codex: ["codex", "exec", "{prompt}"],
+  omp: ["omp", "-p", "--no-session", "{prompt}"],
+};
+const PROMPT_TAIL = `
+
+---
+You are running unattended in a dedicated Git worktree on its own branch. A done contract is already
+open for this task: run \`done-contract status\` first. Work until \`done-contract verify\` passes, then
+commit your work on this branch with a message that says why. Do not push, open a pull request, or
+touch other branches. If the task cannot be finished, stop and say exactly what blocks it.`;
+
+class UsageError extends Error {}
+
+function strings(value: unknown, field: string): string[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) {
+    throw new UsageError(`${field} must be a list of strings`);
+  }
+  return value as string[];
+}
+
+export function parseBrief(path: string): Brief {
+  const slug = basename(path).replace(/\.md$/, "");
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) throw new UsageError(`${path}: name the brief <lowercase-and-dashes>.md`);
+  const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(readFileSync(path, "utf8"));
+  if (!match) throw new UsageError(`${path}: a brief starts with a front matter block (goal, checks, scope)`);
+  const meta = Bun.YAML.parse(match[1]) as Record<string, unknown>;
+  if (typeof meta.goal !== "string" || !meta.goal.trim()) throw new UsageError(`${path}: goal is required`);
+  if (!match[2].trim()) throw new UsageError(`${path}: the body, which is the prompt, is empty`);
+  return {
+    slug,
+    goal: meta.goal,
+    checks: strings(meta.checks, "checks"),
+    evidence: strings(meta.evidence, "evidence"),
+    scope: strings(meta.scope, "scope"),
+    guard: meta.guard === true,
+    body: match[2].trim(),
+  };
+}
+
+function run(command: string, args: string[], cwd: string): { ok: boolean; output: string } {
+  const result = spawnSync(command, args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const output = `${result.stdout ?? ""}${result.stderr ?? ""}${result.error?.message ?? ""}`.trim();
+  return { ok: result.status === 0, output };
+}
+
+/** Create the branch and worktree and open the contract. Returns why it could not, if so. */
+function prepare(root: string, brief: Brief, worktree: string): string | undefined {
+  const branch = `batch/${brief.slug}`;
+  if (run("git", ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], root).ok) {
+    return `branch ${branch} already exists; review and remove it, or rename the brief`;
+  }
+  mkdirSync(dirname(worktree), { recursive: true });
+  const added = run("git", ["worktree", "add", "-q", "-b", branch, worktree, "HEAD"], root);
+  if (!added.ok) return added.output;
+  // Gitignored local files the project lists in .worktreeinclude (.env and the like).
+  const copied = run(WORKTREE_COPY, [root, worktree], root);
+  if (!copied.ok) return copied.output;
+  const flags = [
+    ...brief.checks.flatMap((check) => ["--check", check]),
+    ...brief.evidence.flatMap((path) => ["--evidence", path]),
+    ...brief.scope.flatMap((glob) => ["--scope", glob]),
+    ...(brief.guard ? ["--guard"] : []),
+  ];
+  const opened = run(DONE_CONTRACT, ["new", "--goal", brief.goal, ...flags], worktree);
+  return opened.ok ? undefined : opened.output;
+}
+
+async function runAgent(settings: Settings, brief: Brief, worktree: string, log: string): Promise<string> {
+  const argv = settings.agent.map((part) => (part === "{prompt}" ? brief.body + PROMPT_TAIL : part));
+  const child = Bun.spawn(argv, {
+    cwd: worktree,
+    // An explicit stdin, so a CLI that reads it cannot wait forever.
+    stdin: "ignore",
+    stdout: Bun.file(log),
+    stderr: Bun.file(`${log}.err`),
+  });
+  const timer = setTimeout(() => child.kill(), settings.timeoutMinutes * 60_000);
+  const exit = await child.exited;
+  clearTimeout(timer);
+  if (child.signalCode) return `agent stopped by ${child.signalCode} (time limit ${settings.timeoutMinutes} min)`;
+  return exit === 0 ? "" : `agent exited ${exit}`;
+}
+
+async function runJob(settings: Settings, briefPath: string): Promise<Result> {
+  const started = Date.now();
+  const brief = parseBrief(briefPath);
+  const worktree = `${settings.root}.batch/${brief.slug}`;
+  const result = (verdict: Verdict, note: string): Result => ({
+    slug: brief.slug,
+    verdict,
+    branch: `batch/${brief.slug}`,
+    worktree,
+    note,
+    minutes: Math.round((Date.now() - started) / 6000) / 10,
+  });
+
+  const refused = prepare(settings.root, brief, worktree);
+  if (refused) return result("not started", refused.split("\n")[0]);
+
+  const logDir = join(settings.root, ".agent-msgs/batch");
+  mkdirSync(logDir, { recursive: true });
+  const agentNote = await runAgent(settings, brief, worktree, join(logDir, `${brief.slug}.log`));
+
+  // The verdict: the runner's own verification, whatever the agent reported.
+  const verified = run(DONE_CONTRACT, ["verify"], worktree);
+  writeFileSync(join(logDir, `${brief.slug}.verify.txt`), `${verified.output}\n`);
+  const dirty = run("git", ["status", "--porcelain", "--", ".", ":(exclude).agent-msgs"], worktree).output !== "";
+  const notes = [agentNote, dirty ? "uncommitted changes left in the worktree" : ""].filter((note) => note !== "");
+  return result(verified.ok ? "met" : "unmet", notes.join("; "));
+}
+
+/** Run the briefs with at most `jobs` agents at a time, keeping the input order in the results. */
+export async function runBatch(settings: Settings, briefs: string[]): Promise<Result[]> {
+  const results: Result[] = Array.from({ length: briefs.length });
+  let next = 0;
+  const worker = async () => {
+    while (next < briefs.length) {
+      const index = next;
+      next += 1;
+      results[index] = await runJob(settings, briefs[index]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(settings.jobs, briefs.length) }, worker));
+  return results;
+}
+
+export function summary(results: Result[]): string {
+  const rows = results.map(
+    (r) => `| ${r.slug} | ${r.verdict} | ${r.minutes} | \`${r.branch}\` | ${r.note.replaceAll("|", "\\|") || "—"} |`,
+  );
+  const met = results.filter((r) => r.verdict === "met").length;
+  return [
+    `${met} of ${results.length} briefs met their done contract.`,
+    "",
+    "| brief | verdict | minutes | branch | note |",
+    "| --- | --- | --- | --- | --- |",
+    ...rows,
+    "",
+    "Agent output and each verification are under .agent-msgs/batch/. Nothing was pushed.",
+    "Review a branch with `git log -p main..batch/<brief>`; drop one with `git worktree remove <path>`",
+    "and `git branch -D batch/<brief>`.",
+  ].join("\n");
+}
+
+const USAGE = `agent-batch: run briefs unattended, one worktree and one done contract each.
+
+  agent-batch [--agent claude|codex|omp] [--agent-cmd "<argv with {prompt}>"] [--jobs N]
+              [--timeout-minutes M] <brief.md>...
+
+A brief is a Markdown file named <slug>.md:
+
+  ---
+  goal: CSV import rejects duplicate rows
+  checks:
+    - bun test ./src/import.test.ts
+  scope:
+    - src/import*
+  ---
+  The prompt for the agent: background, what to build, what to leave alone.
+
+Run it from the repository's main checkout, on the commit the work should start from. Each brief
+gets the branch batch/<slug> in a worktree next to the repository. The verdict per brief is
+\`done-contract verify\` run by this script after the agent exits. Defaults: --agent claude,
+--jobs 3, --timeout-minutes 60. Exits 1 when any brief is not met.`;
+
+function numberFlag(flags: Map<string, string>, name: string, fallback: number): number {
+  const value = Number(flags.get(name) ?? fallback);
+  if (!(value > 0)) throw new UsageError(`${name} takes a positive number`);
+  return value;
+}
+
+function agentCommand(flags: Map<string, string>): string[] {
+  const custom = flags.get("--agent-cmd");
+  const agent = custom ? custom.trim().split(/\s+/) : AGENTS[flags.get("--agent") ?? "claude"];
+  if (!agent) throw new UsageError(`--agent is one of ${Object.keys(AGENTS).join(", ")}`);
+  if (!agent.includes("{prompt}")) throw new UsageError("--agent-cmd needs a {prompt} argument");
+  return agent;
+}
+
+async function main(args: string[]): Promise<number> {
+  const flags = new Map<string, string>();
+  const briefs: string[] = [];
+  for (let index = 0; index < args.length; index += 1) {
+    if (args[index].startsWith("--")) flags.set(args[index], args[(index += 1)] ?? "");
+    else briefs.push(resolve(args[index]));
+  }
+  if (briefs.length === 0 || flags.has("--help")) throw new UsageError(USAGE);
+  const missing = briefs.find((brief) => !existsSync(brief));
+  if (missing) throw new UsageError(`no such brief: ${missing}`);
+  const top = run("git", ["rev-parse", "--show-toplevel"], process.cwd());
+  if (!top.ok) throw new UsageError("agent-batch runs inside a Git repository");
+  for (const brief of briefs) parseBrief(brief);
+
+  const settings: Settings = {
+    root: top.output,
+    agent: agentCommand(flags),
+    jobs: numberFlag(flags, "--jobs", 3),
+    timeoutMinutes: numberFlag(flags, "--timeout-minutes", 60),
+  };
+  console.error("agent-batch: keep this machine awake (lid open) until the summary prints.");
+  const results = await runBatch(settings, briefs);
+  console.log(summary(results));
+  return results.every((r) => r.verdict === "met") ? 0 : 1;
+}
+
+if (import.meta.main) {
+  try {
+    process.exitCode = await main(process.argv.slice(2));
+  } catch (error) {
+    if (!(error instanceof UsageError)) throw error;
+    console.error(error.message);
+    process.exitCode = 2;
+  }
+}
