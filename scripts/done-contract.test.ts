@@ -29,7 +29,8 @@ function project(name: string) {
   };
   const write = (path: string, text: string) => writeFileSync(join(root, path), text);
   const commit = () => {
-    git("add", "-A", "--", ".", ":(exclude).agent-msgs");
+    // Only src: naming .agent-msgs in a pathspec fails where it is ignored (git/ignore, linked globally).
+    git("add", "-A", "--", "src");
     git("commit", "-q", "-m", "work");
   };
   git("init", "-q");
