@@ -71,6 +71,14 @@ Review findings, a reviewer's or your own, are hypotheses until a run or a
 cited source settles them. Scratch checks need not be kept. Keep tests when
 requested or conventional, sized like neighboring tests.
 
+Change/build/fix work beyond a single-file edit, and any unattended or
+handed-over work, opens a done contract before the first edit:
+`done-contract new --goal … --check '<command>' [--scope '<glob>']`
+(`done-contract help`). Each check is a command that exits 0 only when a
+requested behaviour holds. The harness refuses to end the turn until
+`done-contract verify` passes on the final worktree and every changed file is
+in scope. Report every amendment to the contract.
+
 ## Where each kind of knowledge lives
 
 Code carries the How; tests the What; commit logs the Why; code comments the

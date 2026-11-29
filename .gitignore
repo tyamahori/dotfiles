@@ -7,3 +7,6 @@ herdr/.config.toml.gpui-lock
 agents/skills/agent-usage-review/journal.md
 git/sensitive-patterns.local
 .env
+# エージェントの副産物。git/ignore でグローバルに ignore しているが、scripts/link を
+# 実行していない checkout(クラウドセッション、CI)にはその設定がない
+.agent-msgs/

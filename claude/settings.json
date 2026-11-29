@@ -214,6 +214,15 @@
             "type": "command"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "command": "\"$HOME/.bun/bin/bun\" \"$HOME/dotfiles/scripts/done-contract.ts\" stop claude",
+            "timeout": 60,
+            "type": "command"
+          }
+        ]
       }
     ],
     "SubagentStart": [

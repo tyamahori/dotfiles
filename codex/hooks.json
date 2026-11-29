@@ -145,6 +145,15 @@
       {
         "hooks": [
           {
+            "command": "\"$HOME/.bun/bin/bun\" \"$HOME/dotfiles/scripts/done-contract.ts\" stop codex",
+            "timeout": 60,
+            "type": "command"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
             "command": "$HOME/.local/bin/plannotator",
             "timeout": 345600,
             "type": "command"

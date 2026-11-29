@@ -402,9 +402,10 @@ prefix に畳んで一回限りの行を消す。リポジトリ固有のコマ�
 `.codex/rules/` に置く。判定の確認は
 `codex execpolicy check --pretty --rules codex/rules/default.rules -- <cmd>`。
 `git push` は通常・force とも一律 `prompt` とし、push のオプション順に依存せず
-自動レビューへ送る。`git branch` と `git reset` も許可リストに入れない。prefix では
-フラグの位置を固定できず、`git branch x -D` や `git reset HEAD~1 --hard` が
-`prompt` ルールをすり抜けるため。一覧表示はサンドボックス内でそのまま動く。
+自動レビューへ送る。`git reset` も許可リストに入れない。prefix では
+フラグの位置を固定できず、`git reset HEAD~1 --hard` が `prompt` ルールを
+すり抜けるため。`git branch`（削除を含む）と `gh pr merge`・`gh pr close` は
+利用者の判断で確認なしに通す（2026-11-29、Claude Code に揃えた）。
 設定・ルールの変更後は Codex を再起動する。
 
 ### Codex fixed-task evaluation
@@ -670,6 +671,11 @@ extensions in `omp/extensions/`:
   `handoff_switch` tool, the extension fills `/handoff-switch <path>` into
   the editor after the current response; pressing Enter opens a fresh
   session and feeds it the note.
+- **done contract** — `scripts/done-contract` lets the agent declare a task's
+  goal, acceptance checks, and scope before the first edit; the `Stop` hook
+  (Claude Code, Codex) and `omp/extensions/done-gate.ts` (OMP) refuse to end
+  the turn while a check is unrun, failing, or older than the last edit, or
+  while a changed file lies outside the scope. See `docs/done-contract.md`.
 - **personal project rules** — a gitignored `AGENTS.local.md` at a
   repository root (ignored globally via `git/ignore`) holds per-project
   personal rules. OMP loads it natively (`contextFiles.extra` in

@@ -1,0 +1,231 @@
+import { afterAll, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import doneGate from "../omp/extensions/done-gate";
+
+const cli = resolve(import.meta.dir, "done-contract");
+const dir = mkdtempSync(join(tmpdir(), "done-contract-"));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+const gitEnv = {
+  ...process.env,
+  GIT_AUTHOR_NAME: "t",
+  GIT_AUTHOR_EMAIL: "t@example.invalid",
+  GIT_COMMITTER_NAME: "t",
+  GIT_COMMITTER_EMAIL: "t@example.invalid",
+  GIT_CONFIG_GLOBAL: "/dev/null",
+};
+
+// A repository with one commit, and a session whose transcript the Stop hook reads.
+function project(name: string) {
+  const root = join(dir, name);
+  mkdirSync(join(root, "src"), { recursive: true });
+  const transcript = join(dir, `${name}.jsonl`);
+  writeFileSync(transcript, "");
+  const git = (...args: string[]) => {
+    const r = Bun.spawnSync(["git", "-c", "core.hooksPath=/dev/null", ...args], { cwd: root, env: gitEnv });
+    if (r.exitCode !== 0) throw new Error(r.stderr.toString());
+  };
+  const write = (path: string, text: string) => writeFileSync(join(root, path), text);
+  const commit = () => {
+    // Only src: naming .agent-msgs in a pathspec fails where it is ignored (git/ignore, linked globally).
+    git("add", "-A", "--", "src");
+    git("commit", "-q", "-m", "work");
+  };
+  git("init", "-q");
+  write("src/app.txt", "v1\n");
+  commit();
+
+  // Runs the CLI as the session would: what it prints lands in the transcript.
+  const run = (...args: string[]) => {
+    const r = Bun.spawnSync([cli, ...args], { cwd: root, env: gitEnv });
+    const out = r.stdout.toString() + r.stderr.toString();
+    writeFileSync(transcript, readFileSync(transcript, "utf8") + out);
+    return { status: r.exitCode, out };
+  };
+  const stopAs = (transcriptPath: string) => {
+    const r = Bun.spawnSync([cli, "stop", "claude"], {
+      cwd: dir,
+      env: gitEnv,
+      stdin: Buffer.from(JSON.stringify({ cwd: root, transcript_path: transcriptPath, hook_event_name: "Stop" })),
+    });
+    expect(r.exitCode).toBe(0);
+    const out = r.stdout.toString();
+    return out === "" ? undefined : (JSON.parse(out) as { decision?: string; reason?: string; systemMessage?: string });
+  };
+  return { root, run, write, commit, stop: () => stopAs(transcript), stopAs };
+}
+
+test("a contract needs a goal and at least one check", () => {
+  const p = project("needs-check");
+  expect(p.run("new", "--goal", "g").status).toBe(2);
+  expect(p.run("new", "--check", "true").status).toBe(2);
+  expect(p.stop()).toBeUndefined();
+});
+
+test("a turn cannot end while a check has not passed, and can once it has", () => {
+  const p = project("pending");
+  expect(p.run("new", "--goal", "ship v2", "--check", "grep -q v2 src/app.txt").status).toBe(0);
+
+  const blocked = p.stop();
+  expect(blocked?.decision).toBe("block");
+  expect(blocked?.reason).toContain("c1 not run: grep -q v2 src/app.txt");
+
+  const failed = p.run("verify");
+  expect(failed.status).toBe(1);
+  expect(failed.out).toContain("c1 fail");
+  expect(p.stop()?.reason).toContain("c1 failed (exit 1)");
+
+  p.write("src/app.txt", "v2\n");
+  const passed = p.run("verify");
+  expect(passed).toMatchObject({ status: 0 });
+  expect(passed.out).toContain("contract met");
+  expect(p.stop()).toBeUndefined();
+});
+
+test("a pass goes stale when files change afterwards, but not when the verified work is committed", () => {
+  const p = project("stale");
+  p.run("new", "--goal", "g", "--check", "test -s src/app.txt");
+  p.write("src/new.txt", "added\n");
+  expect(p.run("verify").status).toBe(0);
+
+  p.commit();
+  expect(p.stop()).toBeUndefined();
+
+  p.write("src/app.txt", "edited after the check\n");
+  expect(p.stop()?.reason).toContain("c1 passed before the latest edits");
+  expect(p.run("verify").status).toBe(0);
+  expect(p.stop()).toBeUndefined();
+});
+
+test("another session in the same checkout is not held by a contract it did not open", () => {
+  const p = project("other-session");
+  p.run("new", "--goal", "g", "--check", "false");
+  const other = join(dir, "other-session-b.jsonl");
+  writeFileSync(other, "an unrelated conversation\n");
+  expect(p.stopAs(other)).toBeUndefined();
+  expect(p.stopAs(join(dir, "missing.jsonl"))).toBeUndefined();
+  expect(p.stop()?.decision).toBe("block");
+});
+
+test("a changed file outside the scope blocks until it is reverted or declared with a reason", () => {
+  const p = project("scope");
+  p.write("notes.txt", "the user's own uncommitted work\n");
+  p.run("new", "--goal", "g", "--check", "true", "--scope", "src/**");
+  p.write("src/app.txt", "v2\n");
+  p.write("README.md", "drive-by\n");
+  expect(p.run("verify").status).toBe(1);
+
+  const blocked = p.stop()?.reason ?? "";
+  expect(blocked).toContain("outside the declared scope: README.md");
+  // Dirty before the contract existed: not this task's change.
+  expect(blocked).not.toContain("notes.txt");
+  // The agent's own by-products never count as changes.
+  expect(blocked).not.toContain(".agent-msgs");
+
+  expect(p.run("add", "--scope", "README.md").status).toBe(2);
+  expect(p.run("add", "--scope", "README.md", "--why", "user asked for a README line").status).toBe(0);
+  expect(p.stop()).toBeUndefined();
+  expect(p.run("status").out).toContain("amended: added scope README.md — user asked for a README line");
+});
+
+test("park lets exactly one stop through, to ask the user", () => {
+  const p = project("park");
+  p.run("new", "--goal", "g", "--check", "false");
+  expect(p.run("park").status).toBe(2);
+  expect(p.run("park", "--why", "which API version?").status).toBe(0);
+  expect(p.stop()).toBeUndefined();
+  expect(p.stop()?.decision).toBe("block");
+});
+
+test("repeated stops with no progress end the turn with a warning instead of looping", () => {
+  const p = project("no-progress");
+  p.run("new", "--goal", "g", "--check", "false");
+  expect(p.stop()?.decision).toBe("block");
+  expect(p.stop()?.decision).toBe("block");
+  const third = p.stop();
+  expect(third?.decision).toBeUndefined();
+  expect(third?.systemMessage).toContain("still unmet");
+
+  // Progress (a changed worktree) starts the count again.
+  p.write("src/app.txt", "another attempt\n");
+  expect(p.stop()?.decision).toBe("block");
+});
+
+test("evidence is a file the task must produce after the contract opened", () => {
+  const p = project("evidence");
+  p.run("new", "--goal", "g", "--evidence", ".agent-msgs/screenshots/after.png");
+  expect(p.stop()?.reason).toContain("evidence missing");
+  mkdirSync(join(p.root, ".agent-msgs/screenshots"), { recursive: true });
+  p.write(".agent-msgs/screenshots/after.png", "png");
+  expect(p.stop()).toBeUndefined();
+});
+
+test("an unmet contract is replaced only on request, and dropping a check needs a reason", () => {
+  const p = project("replace");
+  const first = p.run("new", "--goal", "first", "--check", "false", "--check", "true");
+  expect(p.run("new", "--goal", "second", "--check", "true").status).toBe(2);
+
+  expect(p.run("drop", "c1").status).toBe(2);
+  expect(p.run("drop", "c1", "--why", "superseded by c2").out).toContain("amended: dropped false — superseded by c2");
+
+  expect(p.run("close").status).toBe(2);
+  expect(p.run("new", "--goal", "second", "--check", "true", "--replace").status).toBe(0);
+  const firstId = /dc-[0-9a-f]{8}/.exec(first.out)?.[0];
+  expect(readFileSync(join(p.root, `.agent-msgs/done-contracts/${firstId}.json`), "utf8")).toContain('"first"');
+
+  p.run("verify");
+  expect(p.run("close").out).toContain("(met)");
+  expect(p.run("status").status).toBe(2);
+});
+
+test("a check command the shared command policy refuses is not accepted", () => {
+  const p = project("policy");
+  const refused = p.run("new", "--goal", "g", "--check", "python3 check.py");
+  expect(refused.status).toBe(2);
+  expect(refused.out).toContain("uv run");
+});
+
+test("outside a Git worktree the CLI says so and the hook stays silent", () => {
+  const r = Bun.spawnSync([cli, "new", "--goal", "g", "--check", "true"], { cwd: "/", env: gitEnv });
+  expect(r.exitCode).toBe(2);
+  const hook = Bun.spawnSync([cli, "stop", "claude"], {
+    env: gitEnv,
+    stdin: Buffer.from(JSON.stringify({ cwd: "/" })),
+  });
+  expect(hook.stdout.toString()).toBe("");
+});
+
+test("OMP holds a session only after it called done-contract itself", () => {
+  const p = project("omp");
+  p.run("new", "--goal", "g", "--check", "false");
+  const handlers: Record<string, (event: unknown, ctx: unknown) => unknown> = {};
+  doneGate({ on: (event, handler) => void (handlers[event] = handler as never) });
+  const ctx = { cwd: p.root };
+  const bash = (command: string, agent?: { kind: string }) =>
+    handlers.tool_call({ toolName: "bash", input: { command } }, { ...ctx, agent });
+
+  bash("done-contract status");
+  bash("done-contract verify", { kind: "sub" });
+  expect(handlers.session_stop({}, ctx)).toBeUndefined();
+
+  bash("cd src && done-contract verify");
+  expect(handlers.session_stop({}, ctx)).toMatchObject({ decision: "block" });
+
+  handlers.session_switch({}, ctx);
+  expect(handlers.session_stop({}, ctx)).toBeUndefined();
+});
+
+test("the archived contract keeps how many stops the gate refused", () => {
+  const p = project("count");
+  const opened = p.run("new", "--goal", "g", "--check", "test -e src/done.txt");
+  p.stop();
+  p.write("src/done.txt", "x\n");
+  p.stop();
+  p.run("verify");
+  p.run("close");
+  const id = /dc-[0-9a-f]{8}/.exec(opened.out)?.[0];
+  const archived = JSON.parse(readFileSync(join(p.root, `.agent-msgs/done-contracts/${id}.json`), "utf8"));
+  expect(archived.blockedStops).toBe(2);
+});

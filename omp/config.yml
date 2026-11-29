@@ -108,31 +108,14 @@ tools:
     - ~/.aws
     - ~/.config/gh
     - ~/.gnupg
-# The harness, not agent judgment, holds the last line: merging, closing a PR,
-# and deleting branches are refused outright (the human runs them); marking a
-# PR ready asks. Force push, reset --hard, repo delete and gh api DELETE are
-# allowed by the user's choice. Patterns do not unwrap `env -u X gh ...`, so
-# gh rules carry an `env *` twin. Headless subagents refuse prompts.
+# Marking a PR ready asks. Merging or closing a PR, deleting branches, force
+# push, reset --hard, repo delete and gh api DELETE are allowed by the user's
+# choice; merge, close and branch deletion were refused outright until
+# 2026-11-29, when the user aligned OMP and Codex with Claude Code, which never
+# asked for them. Patterns do not unwrap `env -u X gh ...`, so gh rules carry
+# an `env *` twin. Headless subagents refuse prompts.
 bash:
   patterns:
-    - match: "gh pr merge*"
-      approval: deny
-    - match: "env * gh pr merge*"
-      approval: deny
-    - match: "gh pr close*"
-      approval: deny
-    - match: "env * gh pr close*"
-      approval: deny
-    - match: "git *branch -D*"
-      approval: deny
-    - match: "git *branch -d*"
-      approval: deny
-    - match: "git *branch *--delete*"
-      approval: deny
-    - match: "git *push *--delete*"
-      approval: deny
-    - match: "git *push * :*"
-      approval: deny
     - match: "gh pr ready*"
       approval: prompt
     - match: "env * gh pr ready*"
