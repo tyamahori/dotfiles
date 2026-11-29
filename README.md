@@ -670,6 +670,11 @@ extensions in `omp/extensions/`:
   `handoff_switch` tool, the extension fills `/handoff-switch <path>` into
   the editor after the current response; pressing Enter opens a fresh
   session and feeds it the note.
+- **done contract** — `scripts/done-contract` lets the agent declare a task's
+  goal, acceptance checks, and scope before the first edit; the `Stop` hook
+  (Claude Code, Codex) and `omp/extensions/done-gate.ts` (OMP) refuse to end
+  the turn while a check is unrun, failing, or older than the last edit, or
+  while a changed file lies outside the scope. See `docs/done-contract.md`.
 - **personal project rules** — a gitignored `AGENTS.local.md` at a
   repository root (ignored globally via `git/ignore`) holds per-project
   personal rules. OMP loads it natively (`contextFiles.extra` in

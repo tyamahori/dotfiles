@@ -829,6 +829,7 @@ omp-review --help
 | OMP extension | `omp/extensions/` |
 | Claude / Codex のセッション索引 | `scripts/session-index-hook`、`claude/settings.json`、`codex/hooks.json` |
 | 行動で必要になる Skill の案内 | `omp/extensions/skill-trigger-hint.ts` |
+| 完了条件のゲート（`docs/done-contract.md`） | `omp/extensions/done-gate.ts` |
 | 四 CLI の代替ツール誘導ルール | `agents/command-rules.json` |
 | plugin と version | `scripts/omp-plugins` |
 | authored skill | `agents/skills/<name>/SKILL.md` |

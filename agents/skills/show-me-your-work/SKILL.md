@@ -42,6 +42,10 @@ ts	phase	decision	why	evidence	result
 - 根拠は、使い捨てのコマンドより commit 済みのスクリプトの出力を優先する。
 - 途中で止めるときは、未コミットの変更を作業ブランチに `wip:` コミットとして残す（本文に止めた地点と理由を書く。commit-msg hook は本文のない commit を通さない）か、残せない理由を handoff メモに書く。メモには、ディスクにあるもの（コミット、ファイル、このログ）と、自分の頭の中にしかないもの（次の一手、疑っている仮説）を分けて書く。続きを引き受けた側は、前任が済みとした項目を git log とテストで確かめてから進める。
 
+## 完了条件は done-contract に置く
+
+この skill を使う作業は、最初の編集の前に `done-contract new` を開く（`done-contract help`）。判断ログは何をなぜ選んだかの記録で、done-contract は終わったと言ってよい条件である。契約を途中で変えたとき（`add`・`drop`）は、その理由を判断ログにも1行残し、最終報告の判断待ちに並べる。
+
 ## 終了前の監査
 
 返す前に、自分の transcript とログを突き合わせる。読むのは自分のセッションだけにする（OMP は `history://<id>`、Claude Code は `~/.claude/projects/<project>/<session>.jsonl`、Codex は `~/.codex/sessions/` の該当ファイル）。ほかのセッションを横断して読まない。

@@ -1,0 +1,105 @@
+# 完了条件をハーネスが確かめる（done-contract）
+
+エージェントは着手の前に、何ができたら終わりかをコマンドとして宣言します。ターンを終えようとすると、Claude Code と Codex では Stop hook が、OMP では extension がその宣言を読み、検証が通っていなければ終了を差し戻します。完了を決めるのはエージェントの自己申告ではなく、宣言した検証コマンドの終了コードです。
+
+## 文章の規則では終了の瞬間を守れなかった
+
+共有指示には「成果は実物で確かめる。build が通ったことや自己申告で代えない」という規則があります。この規則が効くかどうかは、作業の最後にエージェントがそれを思い出すかに懸かっていました。検証したあとでもう一度編集して確かめ直さないまま報告する、頼まれていないファイルまで直す、といったずれは、規則を読んでいても起こります。
+
+`docs/software-engineering.md` の「形式化のサイクルを回す」は、繰り返す判断を hook で実行時に止める形へ落とすよう求めています。コマンドの拒否と編集後の lint はすでにそうなっていますが、「終わったと言ってよいか」の判断だけが文章のまま残っていました。done-contract はこの判断を Stop hook に移します。
+
+## 流れ
+
+```mermaid
+flowchart TD
+    A[依頼を受ける] --> B["done-contract new<br/>goal・check・scope を宣言"]
+    B --> C[実装する]
+    C --> D[done-contract verify]
+    D --> E{ターンを終えようとする}
+    E -->|全 check が今の内容で pass<br/>変更は scope 内| F[終了]
+    E -->|未実行・失敗・検証後に編集・scope 外| G[差し戻し。理由と次のコマンドを返す]
+    G --> C
+    E -->|park 済み| H[一度だけ通す。ユーザーに質問]
+```
+
+## 使い方
+
+エージェントが自分で呼びます。人が呼ぶのは、状態を見たいときの `done-contract status` くらいです。
+
+```bash
+done-contract new --goal "CSV 取り込みが重複行を弾く" \
+  --check "bun test ./src/import.test.ts" \
+  --scope "src/import*"
+```
+
+```bash
+done-contract verify
+```
+
+| コマンド | すること |
+| --- | --- |
+| `new --goal … --check '<cmd>'… [--evidence <path>]… [--scope '<glob>']…` | 契約を開く。`--check` は振る舞いが成り立つときだけ 0 で終わるコマンド、`--evidence` は作業が生むべきファイル（スクリーンショットなど）、`--scope` は触ってよいパス |
+| `verify [--timeout <秒>]` | 全 check をリポジトリのルートで実行し、通ったときの worktree の内容を記録する。既定の制限時間は check ごとに 600 秒 |
+| `status` | ゴール、check の状態、契約の変更履歴、未達の項目を表示する |
+| `add … --why "<理由>"` / `drop <id> --why "<理由>"` | 契約を変える。理由つきで履歴に残り、最終報告に載せる対象になる |
+| `park --why "<質問>"` | 次の終了を一度だけ通す。ユーザーにしか決められないことを聞くために使う |
+| `close [--abandon --why "<理由>"]` | 契約を閉じて `.agent-msgs/done-contracts/` に移す |
+
+契約は `<git toplevel>/.agent-msgs/done-contract.json` に置かれ、worktree ごとに一つです。`.agent-msgs/` はグローバルに ignore されているので commit には入りません。
+
+## 終了を差し戻す条件
+
+次のどれかが残っていると、ターンは終わりません。
+
+- 実行していない check、または失敗した check がある。
+- check が通ったあとでファイルが変わった。通過は、そのときの変更内容のハッシュと一緒に記録されます。内容が同じなら commit しても通過のままで、一文字でも変えると検証し直しになります。
+- `--evidence` のファイルがない、空である、または契約より古い。
+- `--scope` を指定していて、その外のファイルが変わっている。契約を開く前から変更されていたファイルはユーザーの作業物として数えません。
+
+差し戻しの文面には、未達の項目と次に打つコマンドが入ります。エージェントはそのまま作業を続けるので、人が「テストは回した？」と聞き返す往復がなくなります。
+
+## 止まり続けないための逃げ道
+
+差し戻しが無限に続くと、利用枠だけが減ります。そこで出口を二つ用意しています。
+
+worktree の内容が変わらないまま2回差し戻したら、3回目は終了を通し、未達の項目をユーザーへの警告として表示します。進展がないまま同じことを繰り返させないための上限で、`agents/measured-notes.md` の fail-fast と同じ考え方です。
+
+もう一つは `park` です。仕様の解釈のように、どの実験でも決まらない点に当たったら、エージェントは質問を添えて `park` し、一度だけ終了してユーザーに聞きます。返事をもらって作業を再開すると、ゲートはまた有効になります。
+
+## 同じ checkout を使う別のセッションは止めない
+
+Claude Code と Codex の Stop hook は、そのセッションの transcript に契約の ID（`dc-` で始まる8桁）が現れるときだけ働きます。`new` や `verify` の出力に ID が入るので、契約を開いたセッションと、それを検証したセッションが対象になります。OMP は、そのセッションが bash で `done-contract new`・`add`・`verify` を呼んだかどうかで判定します。再起動や `/resume` のあとは、`verify` を一度呼べばゲートが戻ります。
+
+未達の契約が残っている worktree で別の契約を開こうとすると拒否されます。別のセッションの契約かもしれないからで、置き換えるなら `--replace` を付けます。
+
+## 守る範囲と限界
+
+done-contract が防ぐのは、検証の忘れ、検証後の編集、スコープの逸脱の三つです。次のことは防ぎません。
+
+- check 自体が弱い場合。`--check true` でも契約は成立します。宣言はターンの冒頭で人の目に触れるので、そこで弱さに気づけるようにしています。check の質は `test-design` の振る舞いリストが受け持ちます。
+- 契約ファイルの直接編集。エージェントは書き換えられます。これは lint hook と同じ種類の歯止めで、セキュリティ境界ではありません。
+- 契約を開かなかった作業。開くかどうかは共有指示の一行に従うエージェントの判断で、開かなければゲートは働きません。
+- subagent。subagent 自身の終了には掛かりません。成果を受け取った主セッションの契約で確かめます。
+
+check のコマンドは `scripts/command-policy.ts` の共有ルールを通します。素の `python3` や `curl` による取得のように、ほかの場面で拒否されるコマンドは check にも書けません。Codex では、`done-contract` を `codex/rules/default.rules` の allow に入れていません。allow にするとサンドボックスの外で動き、check に書いたコマンドが審査を通らずに実行されるからです。
+
+## 効いているかを確かめる
+
+この仕組みは、検証漏れが繰り返し起きているという記録から作ったものではなく、仮説として入れています。確かめる材料は、閉じた契約の記録に残ります。
+
+```bash
+jq -s 'map({goal, blockedStops: (.blockedStops // 0), amendments: (.amendments | length)})' .agent-msgs/done-contracts/*.json
+```
+
+`blockedStops` は、ゲートが終了を差し戻した回数です。これが 0 の契約ばかりなら、エージェントはもともと検証してから終えており、ゲートは宣言の手間を増やしただけになります。1 以上の契約が続くなら、その回数だけ未検証の完了報告を止めたことになります。`amendments` が多い作業は、着手時の枠組みが曖昧だったことを示します。数週間使って 0 が続く場合は、共有指示の一行と hook の配線を外してください。
+
+## 配線
+
+| ホスト | 配線 |
+| --- | --- |
+| Claude Code | `claude/settings.json` の `Stop` hook が `scripts/done-contract.ts stop claude` を呼ぶ |
+| Codex | `codex/hooks.json` の `Stop` hook が `scripts/done-contract.ts stop codex` を呼ぶ |
+| OMP | `omp/extensions/done-gate.ts`。extension は起動時に読み込まれるので、追加や変更のあとは稼働中のセッションを再起動する |
+| CLI | `scripts/link` が `~/.local/bin/done-contract` を張る |
+
+外すときは、二つの `Stop` hook の項目と `omp/extensions/done-gate.ts` を消し、`agents/global-instructions.md` の「done contract」の段落を削ります。
