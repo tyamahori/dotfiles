@@ -22,6 +22,8 @@ type CommandCheck = {
   kind: "cmd";
   run: string;
   status: "pending" | "pass" | "fail";
+  /** Result on the worktree as it was when the check was declared. */
+  baseline?: "pass" | "fail";
   /** Worktree state the last run saw; a pass on another state is stale. */
   state?: string;
   exit?: number | null;
@@ -42,6 +44,8 @@ export type Contract = {
   /** Globs the task may touch; empty means unrestricted. */
   scope: string[];
   checks: Check[];
+  /** Declared with --guard: no check was failing first, so a pass only shows nothing broke. */
+  guard?: true;
   /** Every change to the contract after creation, for the final report. */
   amendments: { at: string; what: string; why: string }[];
   parked?: { why: string; at: string };
@@ -189,7 +193,7 @@ const LIST_OPTIONS: Record<string, "checks" | "evidence" | "scope"> = {
   "--evidence": "evidence",
   "--scope": "scope",
 };
-const BOOLEAN_FLAGS = new Set(["--replace", "--abandon"]);
+const BOOLEAN_FLAGS = new Set(["--replace", "--abandon", "--guard"]);
 
 function parse(args: string[]): Options {
   const options: Options = { checks: [], evidence: [], scope: [], flags: new Map(), rest: [] };
@@ -216,13 +220,24 @@ function required(options: Options, flag: string): string {
   return value;
 }
 
-function appendChecks(contract: Contract, options: Options): void {
+function timeoutSeconds(options: Options): number {
+  const timeout = Number(options.flags.get("--timeout") ?? DEFAULT_TIMEOUT_SECONDS);
+  if (!(timeout > 0)) throw new UsageError("--timeout takes seconds");
+  return timeout;
+}
+
+function appendChecks(root: string, contract: Contract, options: Options): void {
+  const timeout = timeoutSeconds(options);
   for (const run of options.checks) {
     // The shared command policy applies to check commands too: they run from
     // this script, where the PreToolUse deny hook no longer sees them.
     const denied = denyCommand(run, "codex");
     if (denied) throw new UsageError(`check refused by the command policy: ${run}\n${denied}`);
-    contract.checks.push({ id: `c${contract.checks.length + 1}`, kind: "cmd", run, status: "pending" });
+    const check: CommandCheck = { id: `c${contract.checks.length + 1}`, kind: "cmd", run, status: "pending" };
+    // Run it once before any work: a check that already passes cannot show the
+    // task was done, only that nothing broke.
+    runCheck(root, check, timeout);
+    contract.checks.push({ id: check.id, kind: "cmd", run, status: "pending", baseline: check.status });
   }
   for (const path of options.evidence) {
     contract.checks.push({ id: `c${contract.checks.length + 1}`, kind: "evidence", path });
@@ -233,11 +248,16 @@ function describe(root: string, contract: Contract): string {
   const tree = worktree(root, contract.base);
   const open = unmet(root, contract, tree);
   const rows = contract.checks.map((check) =>
-    check.kind === "cmd" ? `  ${check.id} [${check.status}] ${check.run}` : `  ${check.id} [evidence] ${check.path}`,
+    check.kind === "cmd"
+      ? `  ${check.id} [${check.status}, ${check.baseline === "fail" ? "red before the work" : "already green before the work"}] ${check.run}`
+      : `  ${check.id} [evidence] ${check.path}`,
   );
   return [
     `done-contract ${contract.id}: ${contract.goal}`,
     `scope: ${contract.scope.join(", ") || "(unrestricted)"}`,
+    ...(contract.guard
+      ? ["guard only: no check failed before the work, so passing shows nothing broke, not that the goal is met"]
+      : []),
     "checks:",
     ...rows,
     ...contract.amendments.map((entry) => `amended: ${entry.what} — ${entry.why}`),
@@ -266,7 +286,6 @@ function commandNew(root: string, options: Options): string {
           "Finish it, or pass --replace to archive it and start this one.",
       );
     }
-    archive(root, previous);
   }
   const base = git(root, ["rev-parse", "HEAD"]).trim();
   const contract: Contract = {
@@ -280,7 +299,18 @@ function commandNew(root: string, options: Options): string {
     checks: [],
     amendments: [],
   };
-  appendChecks(contract, options);
+  appendChecks(root, contract, options);
+  const proves = contract.checks.some((check) => check.kind === "evidence" || check.baseline === "fail");
+  if (!proves && !options.flags.has("--guard")) {
+    throw new UsageError(
+      "every check already passes before the work, so passing later proves nothing about the goal.\n" +
+        "Declare a check that fails now and passes when the goal is met (a new test, a grep for the new behaviour).\n" +
+        "For a change that must only keep behaviour (a refactor, a move), pass --guard to say so.",
+    );
+  }
+  if (!proves) contract.guard = true;
+  // Only now, so a refused contract leaves the previous one in place.
+  if (previous) archive(root, previous);
   save(root, contract);
   return describe(root, contract);
 }
@@ -290,7 +320,7 @@ function commandAdd(root: string, options: Options): string {
   const why = required(options, "--why");
   const added = [...options.checks, ...options.evidence, ...options.scope.map((glob) => `scope ${glob}`)];
   if (added.length === 0) throw new UsageError("add needs --check, --evidence, or --scope");
-  appendChecks(contract, options);
+  appendChecks(root, contract, options);
   contract.scope.push(...options.scope);
   contract.amendments.push({ at: new Date().toISOString(), what: `added ${added.join("; ")}`, why });
   save(root, contract);
@@ -324,8 +354,7 @@ function runCheck(root: string, check: CommandCheck, timeoutSeconds: number): vo
 
 function commandVerify(root: string, options: Options): { text: string; ok: boolean } {
   const contract = requireContract(root);
-  const timeout = Number(options.flags.get("--timeout") ?? DEFAULT_TIMEOUT_SECONDS);
-  if (!(timeout > 0)) throw new UsageError("--timeout takes seconds");
+  const timeout = timeoutSeconds(options);
   const report: string[] = [];
   for (const check of contract.checks) {
     if (check.kind !== "cmd") continue;
@@ -391,9 +420,11 @@ export function stopHook(payload: string): Record<string, unknown> | undefined {
 const USAGE = `done-contract: declare what "done" means before editing; the harness checks it before the turn ends.
 
   done-contract new --goal "<outcome>" --check "<command>"... [--evidence <path>]... [--scope <glob>]...
-      Start a contract in this Git worktree. Each --check is a shell command that exits 0 when the
-      behaviour holds; --evidence is a file the task must produce (a screenshot, a report);
-      --scope lists the paths the task may touch. --replace archives an unmet contract first.
+      Start a contract in this Git worktree, before the first edit. Each --check is a shell command
+      that exits 0 when the behaviour holds; it is run once now, and at least one must fail now
+      (red before the work, green after). --guard instead declares a behaviour-preserving change
+      whose checks already pass. --evidence is a file the task must produce (a screenshot, a
+      report); --scope lists the paths the task may touch. --replace archives an unmet contract.
   done-contract verify [--timeout <seconds>]
       Run every check from the repository root and record the worktree state they passed on.
   done-contract status

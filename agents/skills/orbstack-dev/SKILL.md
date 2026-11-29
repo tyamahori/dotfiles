@@ -1,6 +1,6 @@
 ---
 name: orbstack-dev
-description: Use for OrbStack machines, Dockerfiles/builds, Docker Compose development, container networking/storage, or container-only failures. Choose native Docker/Compose features and diagnose OrbStack domains; not Kubernetes or production deployment.
+description: Use for OrbStack machines, Dockerfiles/builds, Docker Compose development, container networking/storage, container-only failures, or running agents and commands inside a `devvm` project VM. Choose native Docker/Compose features and diagnose OrbStack domains; not Kubernetes or production deployment.
 ---
 
 # orbstack-dev
@@ -192,6 +192,10 @@ orb -m <machine> uname -a
 ```
 
 Use existing `devvm`/cloud-init automation for project environments.
+In a `devvm` project VM, run claude and codex in Herdr panes
+(`herdr --machine <vm> agent start …`) so the user can watch and interrupt
+them; use `orb -m <vm> zsh -lc '…'` only for short commands whose exit code
+and output are the result (tests, git, package installs).
 `--isolated` disables normal host filesystem/integration access;
 `--isolate-network` additionally blocks other machines and host IPs while
 keeping internet. Add `--forward-ssh-agent` or selective `--mount` only for

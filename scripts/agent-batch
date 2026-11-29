@@ -1,0 +1,6 @@
+#!/bin/bash
+# Entry point for scripts/agent-batch.ts (docs/agent-batch.md).
+# realpath: ~/.local/bin/agent-batch is a symlink to this file.
+# --config=/dev/null and --no-env-file: run from any project, so a bunfig.toml
+# or .env in the current directory must not load code or secrets into it.
+exec bun run --config=/dev/null --no-install --no-env-file "$(dirname "$(realpath "$0")")/agent-batch.ts" "$@"

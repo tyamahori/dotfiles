@@ -86,7 +86,7 @@ test("a turn cannot end while a check has not passed, and can once it has", () =
 
 test("a pass goes stale when files change afterwards, but not when the verified work is committed", () => {
   const p = project("stale");
-  p.run("new", "--goal", "g", "--check", "test -s src/app.txt");
+  p.run("new", "--goal", "g", "--check", "test -s src/app.txt", "--guard");
   p.write("src/new.txt", "added\n");
   expect(p.run("verify").status).toBe(0);
 
@@ -112,7 +112,7 @@ test("another session in the same checkout is not held by a contract it did not 
 test("a changed file outside the scope blocks until it is reverted or declared with a reason", () => {
   const p = project("scope");
   p.write("notes.txt", "the user's own uncommitted work\n");
-  p.run("new", "--goal", "g", "--check", "true", "--scope", "src/**");
+  p.run("new", "--goal", "g", "--check", "true", "--scope", "src/**", "--guard");
   p.write("src/app.txt", "v2\n");
   p.write("README.md", "drive-by\n");
   expect(p.run("verify").status).toBe(1);
@@ -171,7 +171,7 @@ test("an unmet contract is replaced only on request, and dropping a check needs 
   expect(p.run("drop", "c1", "--why", "superseded by c2").out).toContain("amended: dropped false — superseded by c2");
 
   expect(p.run("close").status).toBe(2);
-  expect(p.run("new", "--goal", "second", "--check", "true", "--replace").status).toBe(0);
+  expect(p.run("new", "--goal", "second", "--check", "true", "--replace", "--guard").status).toBe(0);
   const firstId = /dc-[0-9a-f]{8}/.exec(first.out)?.[0];
   expect(readFileSync(join(p.root, `.agent-msgs/done-contracts/${firstId}.json`), "utf8")).toContain('"first"');
 
@@ -228,4 +228,25 @@ test("the archived contract keeps how many stops the gate refused", () => {
   const id = /dc-[0-9a-f]{8}/.exec(opened.out)?.[0];
   const archived = JSON.parse(readFileSync(join(p.root, `.agent-msgs/done-contracts/${id}.json`), "utf8"));
   expect(archived.blockedStops).toBe(2);
+});
+
+test("a contract whose checks all pass before the work is refused unless declared as a guard", () => {
+  const p = project("red-first");
+  const refused = p.run("new", "--goal", "add v2", "--check", "true");
+  expect(refused.status).toBe(2);
+  expect(refused.out).toContain("proves nothing about the goal");
+  expect(p.run("status").status).toBe(2);
+
+  const mixed = p.run("new", "--goal", "add v2", "--check", "true", "--check", "grep -q v2 src/app.txt");
+  expect(mixed.status).toBe(0);
+  expect(mixed.out).toContain("c1 [pending, already green before the work] true");
+  expect(mixed.out).toContain("c2 [pending, red before the work] grep -q v2 src/app.txt");
+
+  // A refused replacement leaves the open contract as it was.
+  expect(p.run("new", "--goal", "weaker", "--check", "true", "--replace").status).toBe(2);
+  expect(p.run("status").out).toContain("add v2");
+
+  const guard = p.run("new", "--goal", "rename only", "--check", "true", "--guard", "--replace");
+  expect(guard.status).toBe(0);
+  expect(guard.out).toContain("guard only");
 });
