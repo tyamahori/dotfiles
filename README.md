@@ -45,8 +45,8 @@ The repository can be cloned anywhere. `scripts/link` maintains
 `~/dotfiles` as the stable path used by hooks and shared skills.
 
 For a full new-machine migration — including the manual steps `scripts/setup`
-does not cover (sign-ins, 1Password SSH agent, jbcontext, launchd choices,
-machine-local state) — follow [`docs/new-machine.md`](docs/new-machine.md).
+does not cover (sign-ins, 1Password SSH agent, launchd choices, machine-local
+state) — follow [`docs/new-machine.md`](docs/new-machine.md).
 
 `scripts/link` also enables this repository's local hooks. The pre-commit guard
 blocks staged UUIDs, dollar-denominated measurements, and absolute `$HOME/`

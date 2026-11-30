@@ -31,7 +31,7 @@ cd ~/project/dotfiles
 
 - SSH鍵はまだ使えないのでHTTPSでクローンする（公開リポジトリなので認証も不要）。
 - 実行中にsudoパスワードを何度か求められる（Homebrew、Nixインストーラ）。
-- setupが呼ぶスクリプトは冪等なので、途中で失敗しても原因を直して `./scripts/setup` を再実行すればよい（4節以降の手作業やjbcontextの導入は対象外）。
+- setupが呼ぶスクリプトは冪等なので、途中で失敗しても原因を直して `./scripts/setup` を再実行すればよい（4節以降の手作業は対象外）。
 - 版はdevboxのパッケージ（`devbox/devbox.lock`）と、`scripts/omp-plugins` の `plugins` 配列に版を書いたnpm版OMP pluginだけを固定する。marketplace plugin（ponytail）・Brewfile・npm・各インストーラは最新を入れる（READMEの「Versions」）。
 - 実行内容と順序はREADMEの「Setup」節のとおり（init → devbox → apps → python → link → agent-tools → omp-plugins）。
 - 対象はApple Silicon Macのみ。Spotlightの索引を止めたい場合は、setup後に `./scripts/disable-spotlight` を別途実行する（戻すときは `sudo mdutil -a -i on`）。
@@ -89,40 +89,13 @@ OrbStack、Superwhisper、Slackなどは各自サインインする。
 Settings | Tools | MCP Server で Enable MCP Server を有効にし、Clients Auto-Configuration で Claude Code と Codex を設定する（ポートは IDE が決めるので dotfiles に直書きしない）。
 Brave mode（Run shell commands or run configurations without confirmation）は無効のままにする。有効にするとシェルと run configuration が確認なしで IDE 内で動き、OMP の bash フックや `restrictedFolders` を通らない。
 
-## 5. jbcontextを再構築する（setupは面倒を見ない）
+## 5. jbcontextを入れている場合
 
-セマンティック検索のjbcontextは自前のインストーラで `~/.jbcontext/` に入り、dotfilesの自動化の外にある。
-順序が重要で、特に3と4を飛ばすとリポジトリ管理ファイルが書き換えられたままになる。
+セマンティック検索のjbcontextは、2026-11にエージェント連携（共通指示の節、MCP登録、インデックスと reminder のフック）から外した。新しいマシンには入れなくてよい。
 
-1. [JetBrains/context](https://github.com/JetBrains/context) の手順でインストールする。
-   JetBrains AIのトークン（`~/.jbcontext/grazie-token-prod.json`）を使うため、初回にアカウント認証がある想定（未検証）。
-2. `jbcontext setup-agent --auto` を実行する（Claude CodeとCodexの両方が対象になる）。
-3. 直後に `git -C ~/dotfiles status` を確認する。
-   setup-agentは共有指示ファイル（`agents/global-instructions.md`）を単一エージェント向けに書き換えることがある。差分が出たら、既存の作業を残してリポジトリ管理の中立版へ再マージする。
-   Claudeの `SessionStart` / `SessionEnd` に追加されたインデックス用フックは、`~/.claude/settings.local.json` の同名イベントへ移す。他のフックは保持し、`claude/settings.json` からは移設した分だけを除く。コマンドは `"$HOME/.jbcontext/bin/jbcontext" index --silent`、`async` は `true` とする。
-   `codex/hooks.json` も確認し、消えた起動フックがあれば既存の作業を残して復元する。Codexのjbcontextフック（起動時のインデックスと `hook pre-tool-use` / `hook user-prompt-submit`）は `codex/hooks.json` に置いてある。setup-agentが `~/.codex/config.toml` に `# jbcontext-hook:` ブロックを足したら削除する。フックが両方のファイルにあると、Codexは起動時に二重定義の警告を出す。
-4. `jbcontext config set skip-agents-on-upgrade true --global` を実行する（0.9.12以降）。
-   自動更新のたびに走る agent prompt の refresh（instructions / hooks の書き換え）を止める。これがないと 2026-09-09 の 0.9.12 更新のように、`agents/global-instructions.md`・`claude/settings.json`・`codex/hooks.json`（検知フック自体が消える）が更新ごとに書き換わる。
-   `jbcontext config get skip-agents-on-upgrade` が `true` を返すことを確認する。この設定は `~/.jbcontext/config.json` にあり dotfiles 管理外。手動の `setup-agent` 再実行は対象外なので、走らせたら3の手順を繰り返す。
-5. 再書き換えの検知が効いていることを確認する。かつての予防フラグ（`agentSetups` の `hooks` / `instructions` 無効化）は0.9.11系のスキーマ変更で消滅している。`scripts/jbcontext-clobber-check`（Claude / Codexの SessionStart フック）と `omp/extensions/jbcontext-clobber-guard.ts` が、セッション開始時に監視対象3ファイルの未コミット差分を警告する。
-
-警告が出たら3の再マージをやり直し、`~/.jbcontext/logs/jbcontext.log` のAutoUpdater行と突合する。
-
-### 検索と複数リポジトリ調査を使う
-
-`jbcontext status` で対象revisionを確認し、`jbcontext search "<探したい処理>" --limit 5` で検索する。
-インデックスはコミット単位なので、未コミット変更の確認にはローカルファイルを読む。
-探索の委譲先はClaude Codeが `context-explorer`、Codexが `context_explorer`、OMPが `scout`。既知のファイルやシンボルは直接読む。
-
-複数リポジトリを調べるときは、まず `jbcontext repos "<リポジトリ名や領域>" --limit 10 --json-output` でアクセス可能な候補とrevisionを取得する。
-候補ごとに `jbcontext search --git-remote-url <remote URL> --revision <取得したrevision> --limit 5 --json-output "<探したい処理>"` を実行する。
-GitHubのremote URLには `https://github.com/<owner>/<repo>.git` を使う。0.9.12では裸の `github.com/...` IDを渡しても同じ検索にならない。
-終了コードが0でも `message` にAPIエラーが入る場合があるため、`results` とあわせて確認する。
-`content` がnullのヒットは、返されたパスをローカルまたは対象revisionから読む。
-
-このCLI経路には `setup-agent --multi-repo` の再実行は不要。
-`--hooks` / `--strong` は検索順序を強制して既知の箇所の調査も妨げるため追加しない。
-利用状況は `jbcontext stats --days 7 --json-output`、削減効果の推定は `jbcontext analyze --json-output` で確認できる。
+残っている環境では、自動更新がリポジトリ管理ファイルを書き換えないように `jbcontext config get skip-agents-on-upgrade` が `true` を返すことを確認する（`~/.jbcontext/config.json`、dotfiles管理外）。
+`jbcontext setup-agent` は実行しない。実行すると `agents/global-instructions.md`・`claude/settings.json`・`codex/hooks.json` が書き換わり、MCP登録とフックも戻る。
+書き換えは `scripts/jbcontext-clobber-check`（Claude / Codexの SessionStart フック）と `omp/extensions/jbcontext-clobber-guard.ts` がセッション開始時に警告する。警告が出たら `git -C ~/dotfiles diff` で差分を確かめて戻し、`~/.jbcontext/logs/jbcontext.log` のAutoUpdater行と突き合わせる。
 
 ## 6. launchdジョブの有効と無効を選ぶ
 

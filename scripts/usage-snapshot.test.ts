@@ -66,8 +66,8 @@ test("snapshot counts repeated failures per client, class, and session from all 
     ),
   ]);
 
-  // Only jq and the base system: ccusage, omp, and jbcontext stay out of the
-  // run, so their sections come out empty instead of reaching the network.
+  // Only jq and the base system: ccusage and omp stay out of the run, so
+  // their sections come out empty instead of reaching the network.
   const bin = resolve(home, "bin");
   mkdirSync(bin);
   symlinkSync(Bun.which("jq")!, resolve(bin, "jq"));
@@ -185,31 +185,6 @@ test("snapshot reports a failed stats freshness check when stats.db cannot be qu
     const line = run.stdout.split("\n").find((l) => l.startsWith("- stats freshness:"))!;
     expect(line).toContain("失敗");
     expect(run.stdout).toContain("OMP stats:** 取得不能");
-  } finally {
-    rmSync(home, { recursive: true, force: true });
-  }
-}, 60_000);
-
-test("snapshot prints a fallback when jbcontext analyze yields no summary lines", () => {
-  const scratch = resolve(root, ".agent-msgs/scratch");
-  mkdirSync(scratch, { recursive: true });
-  const home = mkdtempSync(resolve(scratch, "usage-snapshot-"));
-  const bin = resolve(home, "bin");
-  mkdirSync(bin);
-  symlinkSync(Bun.which("jq")!, resolve(bin, "jq"));
-  // Plain-text mode prints nothing the summary filter matches; --json-output fails.
-  writeFileSync(resolve(bin, "jbcontext"), '#!/bin/sh\ncase "$*" in *--json-output*) exit 1;; esac\necho unrelated\n', {
-    mode: 0o755,
-  });
-
-  try {
-    const run = spawnSync(Bun.which("bash")!, [snapshot, "--days", "7"], {
-      env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, LC_ALL: "C" },
-      encoding: "utf8",
-    });
-    expect(run.status).toBe(0);
-    const section = run.stdout.split("### jbcontext 活用度")[1].split("###")[0];
-    expect(section.trim().split("\n").slice(1).join("").trim()).not.toBe("");
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

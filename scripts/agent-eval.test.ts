@@ -1827,8 +1827,8 @@ describe("the usage snapshot", () => {
   const SNAPSHOT_TIMEOUT = 60_000;
   const now = () => new Date().toISOString();
 
-  // Only the named tools and the base system: ccusage, omp, and jbcontext stay out of the run, so
-  // their sections come out empty instead of reaching the network.
+  // Only the named tools and the base system: ccusage and omp stay out of the run, so their
+  // sections come out empty instead of reaching the network.
   function snapshotHome(tools: Record<string, string>): { home: string; bin: string } {
     const home = join(base, `snapshot${harnessCount++}`);
     const bin = join(home, "bin");

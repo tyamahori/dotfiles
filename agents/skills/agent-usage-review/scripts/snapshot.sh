@@ -1022,40 +1022,6 @@ else
 fi
 
 echo
-echo "### jbcontext 活用度（analyze、直近30日固定）"
-echo
-if command -v jbcontext >/dev/null 2>&1; then
-	JB_ANALYZE="$(jbcontext analyze --json-output 2>/dev/null)"
-	if [ -n "$JB_ANALYZE" ] && jq -e 'type == "object"' >/dev/null 2>&1 <<<"$JB_ANALYZE"; then
-		echo '```json'
-		# jbcontext 0.9.12: adoption.* は消え embark.{availableInTasks,usedInTasks} に置換 (2026-09-13)
-		jq '{
-			window: .window.label,
-			tasks: .tasks,
-			adoption: (.embark | {
-				invokedShare: (if (.availableInTasks // 0) > 0 then (.usedInTasks / .availableInTasks) else null end),
-				tasksInvoking: .usedInTasks,
-				tasksAvailable: .availableInTasks
-			}),
-			modeledReductions: .estimatedWithEmbark.reductions
-		} | with_entries(select(.value != null))' <<<"$JB_ANALYZE"
-		echo '```'
-	else
-		# JSON が取れない場合は人間可読レポートの要約行だけを載せる
-		# パイプは pipefail なし・sed が常に 0 を返すため、`|| echo` では空出力を拾えない
-		JB_SUMMARY="$(jbcontext analyze 2>/dev/null | grep -E 'jbcontext usage|Explore now|Modeled|Cost / tokens|Calls / turns' |
-			sed 's/^[[:space:]]*/- /')"
-		if [ -n "$JB_SUMMARY" ]; then
-			echo "$JB_SUMMARY"
-		else
-			echo "- 取得不能（\`jbcontext analyze\` が出力を返さない）"
-		fi
-	fi
-else
-	echo "- 取得不能（jbcontext CLI がない）"
-fi
-
-echo
 echo "### 固定タスク評価"
 echo
 # shellcheck disable=SC2016 # backticks are literal markdown code-span text, not expansion
@@ -1086,6 +1052,5 @@ echo "- compaction / handoff / prewalk は JSONL の明示イベントのみを�
 echo "- skill activation は明示的な起動または読込シグナルであり、手順の完了や成功を保証しない。skill listing と会話内の言及は数えない。"
 echo "- instruction footprint は canonical file の byte/line 数であり、実リクエストの token count ではない。増加だけで削減を提案せず、cache write と再利用頻度を照合する。"
 echo "- persistent memory footprint は snapshot 時点の容量であり、期間内の増分や参照回数ではない。参照履歴がない store は利用 0 と判定しない。"
-echo "- jbcontext analyze は Claude Code / Codex / Junie のセッションだけを見る(OMP は対象外)。window は 30 日固定で --days と一致しない。usage % の増減は効果量ではない。"
 echo "- 固定タスク評価の malformed_records は期間に関係なく数える。壊れた記録からは実行時刻を信用できないため。"
 echo "- この snapshot は計測と drift 検出だけを行い、設定・plugin・セッションを変更しない。"

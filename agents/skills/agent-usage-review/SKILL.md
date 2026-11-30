@@ -82,7 +82,6 @@ Codex と OMP の `skill_file_read` は読込の証拠であり、手順を最�
 - [Claude Code と Codex](references/diagnosis-3.md)
 - [Context payload](references/diagnosis-4.md)
 - [スキル利用](references/diagnosis-5.md)
-- [jbcontext 活用度](references/diagnosis-6.md)
 - [OMP](references/diagnosis-7.md)
 - [外部記憶](references/diagnosis-8.md)
 - [外部追随](references/diagnosis-9.md)
