@@ -189,4 +189,5 @@ codexResets:
   autoRedeem5h: "yes"
   autoRedeemWeekly: "yes"
 update:
-  auto: true
+  # brewup と omp 自身の brew upgrade が同時に走ると keg が消えるため、更新は brewup に任せる。
+  auto: false
