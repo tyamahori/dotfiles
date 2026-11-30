@@ -109,7 +109,7 @@ test("accepts a memo path written with ~/, as the read and write tools do", asyn
   expect(result.details?.path).toBe(note);
 });
 
-test("fills the switch command only after the agent becomes idle", async () => {
+test("submits the switch command only after the agent becomes idle", async () => {
   const handoff = handoffHarness();
   const result = await handoff
     .tool()
@@ -119,35 +119,47 @@ test("fills the switch command only after the agent becomes idle", async () => {
   let idle = false;
   const editor: string[] = [];
   const notifications: string[] = [];
-  handoff.agentEnd()(
-    {},
-    {
-      clearTimer() {
-        cleared = true;
+  // The TUI reads keystrokes from process.stdin "data" events; record what the extension feeds it.
+  const keys: string[] = [];
+  const emit = process.stdin.emit;
+  process.stdin.emit = ((event: string, chunk: Buffer) => {
+    if (event === "data") keys.push(`${editor.at(-1)}${chunk.toString()}`);
+    return true;
+  }) as typeof process.stdin.emit;
+  try {
+    handoff.agentEnd()(
+      {},
+      {
+        clearTimer() {
+          cleared = true;
+        },
+        cwd: noteDir,
+        hasUI: true,
+        isIdle: () => idle,
+        setInterval(callback: () => unknown) {
+          poll = callback;
+          return "timer";
+        },
+        ui: {
+          notify: (message: string) => notifications.push(message),
+          setEditorText: (text: string) => editor.push(text),
+        },
       },
-      cwd: noteDir,
-      hasUI: true,
-      isIdle: () => idle,
-      setInterval(callback: () => unknown) {
-        poll = callback;
-        return "timer";
-      },
-      ui: {
-        notify: (message: string) => notifications.push(message),
-        setEditorText: (text: string) => editor.push(text),
-      },
-    },
-  );
+    );
 
-  await poll?.();
-  expect(result.isError).toBeUndefined();
-  expect(cleared).toBe(false);
-  expect(editor).toEqual([]);
-  idle = true;
-  await poll?.();
+    await poll?.();
+    expect(result.isError).toBeUndefined();
+    expect(cleared).toBe(false);
+    expect(editor).toEqual([]);
+    expect(keys).toEqual([]);
+    idle = true;
+    await poll?.();
+  } finally {
+    process.stdin.emit = emit;
+  }
 
   expect(cleared).toBe(true);
-  expect(editor).toEqual([`/handoff-switch ${note}`]);
+  expect(keys).toEqual([`/handoff-switch ${note}\r`]);
   expect(notifications).toHaveLength(1);
 });
 

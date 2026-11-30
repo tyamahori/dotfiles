@@ -1,11 +1,13 @@
-// 引き継ぎメモ保存後のセッション切替を半自動化する。
+// 引き継ぎメモ保存後のセッション切替を自動化する。
 // エージェントは handoff_switch ツールにメモのパスを渡す → 現在の応答が終わった時点で
-// 拡張が /handoff-switch <path> を入力欄に入れる → 利用者が Enter を押すと command context の
+// 拡張が /handoff-switch <path> を入力欄に入れて送信する → command context の
 // newSession() で空セッションに切り替え、メモを読む prompt を投入する。
 // tool/event context には newSession がなく、pi.sendUserMessage は
 // expandPromptTemplates:false で prompt() を通るので extension command を実行しない。
-// omp 19.1 までは ctx.ui.custom の TUI 実体から injectDebugInput("\r") で Enter まで注入していたが、
-// 19.2 で custom に渡るのは requestRender/size/suspend だけの UI host になり、入力を注入する公開 API がない。
+// omp 19.1 までは ctx.ui.custom の TUI 実体から injectDebugInput("\r") で Enter を注入していたが、
+// 19.2 で入力を注入する公開 API がなくなった。19.3 の TUI は process.stdin の data イベントで
+// キー入力を読むので、同じ経路に Enter を流す。TUI が読み方を変えれば何も起きず、
+// コマンドが入力欄に残るので、利用者の Enter で切り替わる(19.2 以前の半自動と同じ)。
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
@@ -22,7 +24,7 @@ export default function handoffSwitch(pi: ExtensionAPI): void {
     name: "handoff_switch",
     label: "Handoff Switch",
     description:
-      "引き継ぎメモを保存し終えたら、そのパスを渡して呼ぶ。現在の応答が完了すると入力欄に切替コマンドが入り、利用者が Enter を押すと新しいセッションへ切り替わって、新セッションがメモを読んで作業を続ける。メモには「承認済みでそのまま続ける次の一手」と「本人の確認・判断待ち」を分けて書くこと(新セッションは前者だけを進める)。未完の todo はメモに書いたうえで todo リストから外して(外せなければ完了にして)から呼ぶこと。未完 todo が残っていると停止時の todo リマインダーで作業が再開され、切替が着地しない。呼んだ後は完了報告を短く書いて応答を終えること。",
+      "引き継ぎメモを保存し終えたら、そのパスを渡して呼ぶ。現在の応答が完了すると切替コマンドが自動で送信され、新しいセッションへ切り替わって、新セッションがメモを読んで作業を続ける。メモには「承認済みでそのまま続ける次の一手」と「本人の確認・判断待ち」を分けて書くこと(新セッションは前者だけを進める)。未完の todo はメモに書いたうえで todo リストから外して(外せなければ完了にして)から呼ぶこと。未完 todo が残っていると停止時の todo リマインダーで作業が再開され、切替が着地しない。呼んだ後は完了報告を短く書いて応答を終えること。",
     parameters: pi.zod.object({
       path: pi.zod.string().min(1).describe("保存済みの引き継ぎメモのパス"),
     }),
@@ -39,7 +41,7 @@ export default function handoffSwitch(pi: ExtensionAPI): void {
         content: [
           {
             type: "text",
-            text: `この応答の完了後に入力欄へ切替コマンドを入れる。Enter で新セッションへ切り替え、${path} を読み込ませる`,
+            text: `この応答の完了後に切替コマンドを送信して新セッションへ切り替え、${path} を読み込ませる`,
           },
         ],
         details: { path },
@@ -56,7 +58,8 @@ export default function handoffSwitch(pi: ExtensionAPI): void {
       if (!ctx.isIdle()) return;
       ctx.clearTimer(poll);
       ctx.ui.setEditorText(`/${COMMAND} ${path}`);
-      ctx.ui.notify("handoff-switch: Enter で新しいセッションへ切り替える", "info");
+      ctx.ui.notify("handoff-switch: 新しいセッションへ切り替える(入力欄に残ったら Enter)", "info");
+      process.stdin.emit("data", Buffer.from("\r"));
     }, 100);
   });
 

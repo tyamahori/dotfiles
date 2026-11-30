@@ -669,7 +669,7 @@ extensions in `omp/extensions/`:
   `handoff-switch` extension closes
   the loop: once the agent saves the handoff note and calls the
   `handoff_switch` tool, the extension fills `/handoff-switch <path>` into
-  the editor after the current response; pressing Enter opens a fresh
+  the editor after the current response and submits it, which opens a fresh
   session and feeds it the note.
 - **done contract** — `scripts/done-contract` lets the agent declare a task's
   goal, acceptance checks, and scope before the first edit; the `Stop` hook
