@@ -240,9 +240,19 @@ done < <(git -C "$project_root" ls-files --others --exclude-standard -z)
 
 if [[ $os == Darwin ]]; then
 	[[ -f $COMPOSE_FILE ]] || fail "missing $COMPOSE_FILE; run ~/dotfiles/scripts/link"
-	require curl docker dscacheutil jq sonar-scanner
+	require curl docker dscacheutil jq
+	# Under a launchd-started Herdr, host Java failed to reach sonarqube.local
+	# (No route to host) while curl and containers could; the cause is
+	# unverified, so the scanner runs in a container instead of on the host.
+	# The Git directory is mounted too because a worktree's lives outside it.
+	git_dir=$(git -C "$project_root" rev-parse --path-format=absolute --git-common-dir)
+	scanner=(docker run --rm --platform linux/amd64 -e SONAR_HOST_URL -e SONAR_TOKEN
+		-v "$project_root:$project_root:ro" -v "$git_dir:$git_dir:ro"
+		-v sonar-scanner-cache:/opt/sonar-scanner/.sonar/cache
+		-w "$project_root" sonarsource/sonar-scanner-cli)
 else
 	require curl jq sonar-scanner
+	scanner=(sonar-scanner)
 fi
 start_server
 
@@ -281,7 +291,7 @@ cd "$project_root"
 # costs one line of agent context instead of hundreds.
 scanner_log=$(mktemp)
 trap 'rm -f "$scanner_log"' EXIT
-if sonar-scanner "${scanner_args[@]}" >"$scanner_log" 2>&1; then
+if "${scanner[@]}" "${scanner_args[@]}" >"$scanner_log" 2>&1; then
 	echo "sonar-quality-gate: passed ($project_key)"
 else
 	cat "$scanner_log" >&2

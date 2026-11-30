@@ -28,7 +28,12 @@ function fixture(os: "Darwin" | "Linux") {
     chmodSync(join(bin, name), 0o755);
   };
   stub("uname", `echo ${os}`);
-  stub("docker", `touch '${home}/docker-called'`);
+  stub(
+    "docker",
+    `touch '${home}/docker-called'
+[[ $1 == run ]] && printf '%s\\n' "$@" > '${home}/args'
+exit 0`,
+  );
   stub("dscacheutil", ":");
   stub("curl", `echo '{"status":"UP","valid":true}'`);
   stub("sonar-scanner", `printf '%s\\n' "$@" > '${home}/args'; printf '%s' "$SONAR_TOKEN" > '${home}/scanner-token'`);
@@ -133,6 +138,29 @@ esac`,
     expect(r.stdout.toString()).toBe("vm-tok\n");
     expect(readFileSync(join(f.home, "generate"), "utf8")).toContain("name=dotfiles-quality-gate-vmname");
     expect(readFileSync(join(f.home, "security-calls"), "utf8")).not.toContain("add-generic-password");
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("on the Mac the scanner runs in a container that also mounts a Git directory kept outside the work tree", () => {
+  const f = fixture("Darwin");
+  try {
+    rmSync(f.repo, { force: true, recursive: true });
+    const gitDir = join(f.home, "git-dir");
+    Bun.spawnSync(["git", "init", "-q", `--separate-git-dir=${gitDir}`, f.repo]);
+    writeFileSync(join(f.repo, "sonar-project.properties"), "sonar.projectKey=my-key\n");
+    rmSync(join(f.home, "bin/sonar-scanner"));
+
+    const r = f.run([], { SONAR_TOKEN: "t" });
+
+    expect(r.stdout.toString()).toContain("passed (my-key)");
+    const args = readFileSync(join(f.home, "args"), "utf8");
+    const realGitDir = Bun.spawnSync(["git", "-C", f.repo, "rev-parse", "--path-format=absolute", "--git-common-dir"])
+      .stdout.toString()
+      .trim();
+    expect(args).toContain(`${realGitDir}:${realGitDir}:ro\n`);
+    expect(args).toContain("sonarsource/sonar-scanner-cli\n");
   } finally {
     f.cleanup();
   }

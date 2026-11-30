@@ -94,7 +94,7 @@ Git rootを検出して、次の処理を順に行う。
 2. `http://sonarqube.local`が応答するまで待つ。
 3. 初回にadmin passwordとanalysis tokenを生成してmacOS Keychainへ保存する（保存済みtokenが無効になっていた場合は再生成する）。
 4. 未作成のprojectをlocal Serverへ登録する。
-5. `sonar-scanner`を実行し、Quality Gateの判定を最大300秒待つ。
+5. OrbStackのContainerで`sonarsource/sonar-scanner-cli`を実行し、Quality Gateの判定を最大300秒待つ。
 
 成功時は次の1行だけを出力する。Scanner logは失敗したときにだけ表示する。
 
@@ -165,6 +165,12 @@ passwordやanalysis tokenをrepository、shell history、`.env`へ保存しな�
 
 Compose fileは`~/dotfiles/sonarqube/compose.yaml`にある。
 OrbStackの自動domain routingを使うため、host portは公開しない。
+
+Macでは、Scannerを`sonarsource/sonar-scanner-cli`のContainerで実行する。
+repositoryとGit directoryはread-onlyでmountし、Scannerのcacheは`sonar-scanner-cache` volumeに置く。
+launchdから起動されたHerdrの下では、host上のScannerのJavaが`sonarqube.local`へ接続できず`No route to host`で失敗した。
+同じ環境でもcurlとContainerからは接続でき、同じJavaをTerminal.appから起動すると接続できた。
+macOSのLocal Network権限が原因という見立ては未検証であり、システム設定の「ローカルネットワーク」にHerdrは表示されなかった。
 
 Serverを明示的に起動する場合は次を実行する。
 
@@ -241,9 +247,9 @@ commandのexit statusと、失敗時に表示されるScanner logの`QUALITY GAT
 
 三つのcommandは別物である。
 `sonar-quality-gate`は、このmachineのlocal Server起動、認証、project登録、Scanner実行をまとめる入口である。
-内部では`sonar-scanner`がrepository全体を解析する。
+内部ではMacならContainer内の、VMならhost上の`sonar-scanner`がrepository全体を解析する。
 
 Homebrew caskの`sonarqube-cli`が提供する`sonar`は別のcommandであり、このQuality Gateでは使わない。
 `sonar`のserverless analysisはSecrets detectionに限定されるため、通常の完了前検査を置き換えない。
 
-最終更新日：2026-08-29
+最終更新日：2026-11-30
