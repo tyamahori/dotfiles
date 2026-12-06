@@ -10,3 +10,6 @@ git/sensitive-patterns.local
 # エージェントの副産物。git/ignore でグローバルに ignore しているが、scripts/link を
 # 実行していない checkout(クラウドセッション、CI)にはその設定がない
 .agent-msgs/
+.DS_Store
+# このリポジトリで起動した Claude Code のプロジェクト設定(settings.local.json など)
+.claude/
