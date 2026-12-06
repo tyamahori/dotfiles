@@ -22,9 +22,8 @@ requested scope, verification, and failure evidence when shortening a path.
   next to the prose: Mermaid for structure, a Markdown table for numbers, a
   screenshot for UI changes. One visual per idea, drawn only from what you
   verified, not repeated in prose. Content with none of these needs no visual.
-  Chat replies in a terminal that shows Mermaid as raw code (Claude Code,
-  Codex) draw structure as a plain-text ASCII diagram instead; OMP renders
-  Mermaid itself, so keep Mermaid there.
+  Claude Code and Codex chat shows Mermaid raw, so draw structure there as
+  plain-text ASCII; OMP renders Mermaid.
 - One opening line, then a self-contained result. Interim updates only for
   findings, blockers, or changed plans.
 - Mention an earlier mistake only when it changes the user's code,
@@ -68,7 +67,9 @@ Run relevant checks once; repeat only after a change. Verify against the real
 artifact (run the feature, read the actual value), not a proxy such as a
 passing build or a self-report, and don't hand the user a check you can run.
 Review findings, a reviewer's or your own, are hypotheses until a run or a
-cited source settles them. Scratch checks need not be kept. Keep tests when
+cited source settles them. A change gets one independent review; the
+follow-up pass only reruns each adopted finding's check, and new findings
+below high become follow-ups, not another round (measured). Keep tests when
 requested or conventional, sized like neighboring tests.
 
 Change/build/fix work beyond a single-file edit, and any unattended or

@@ -120,3 +120,13 @@ pragma did, and with the `developer_instructions` text in `codex/config.toml`
 the model set it unprompted.
 
 Mechanized: no — Codex 0.172.0 has no config key for the script-level budget; `developer_instructions` carries the rule, and the usage snapshot reports the truncation rate each cycle.
+
+## Reviews — one independent round
+
+2026-12-06: over 28 days of OMP main sessions, 20 sessions launched a
+review (a reviewer or security-reviewer subagent, or a Codex review run).
+They made a median of 5 review calls each and up to 26. 17% of all active
+session time came after the second review call in a session. In one task
+the worker was re-spawned nine times for successive fix rounds.
+
+Mechanized: no — judging a finding's severity is the reviewer's call; `agents/skills/agent-usage-review/scripts/review-rounds.py` reports the rounds and the time share in each usage snapshot.

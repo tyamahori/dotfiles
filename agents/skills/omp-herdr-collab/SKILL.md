@@ -136,6 +136,8 @@ review tag は使わないので、closure（`closed-pass` など）も `require
      triage する。
   5. 修正ラウンドは、元の briefing と採用した指摘をまとめて fresh worker に
      渡す。前の worker を `despawn.sh` で外してから同じブランチで spawn する。
+     修正ラウンドは 1 回まで。修正後は採用した指摘ごとの検証手段だけを再実行し、
+     新しい指摘が high なら正式 flow へ切り替え、それ以外は完了報告の follow-up に書く。
 - 正式 flow へ切り替える条件: 差分が条件を超えた、reviewer が high を出した、
   ユーザーがレビューの記録や closure を求めた。切り替えたら現在の commit を
   revision に固定し、新しい flow 名の REVIEW-REQ から始める。

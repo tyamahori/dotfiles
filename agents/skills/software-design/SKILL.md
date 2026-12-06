@@ -187,7 +187,9 @@ reads the diff and its callers with `security-audit` in guidance mode,
 using only the parts relevant to the touched boundary. Loading that skill
 authorizes neither its six-phase full audit, output directory, and report
 files, which run only when the user asks for a full audit, nor live probes,
-paid scans, or Strix runs.
+paid scans, or Strix runs. The review runs once: after fixes, rerun only
+each adopted finding's check, and list a new finding below high as a
+follow-up in the report instead of starting another round.
 
 The review inspects source read-only. Executing target code in it (builds,
 tests, fixtures, reproductions) follows `security-audit`'s universal
