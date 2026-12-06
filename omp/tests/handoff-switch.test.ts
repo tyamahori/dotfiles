@@ -32,6 +32,7 @@ function handoffHarness(onMessage?: () => unknown) {
   let command: Command | undefined;
   let agentEnd: AgentEnd | undefined;
   const messages: string[] = [];
+  const models: unknown[] = [];
   const zod = {
     object(shape: unknown) {
       return shape;
@@ -62,13 +63,39 @@ function handoffHarness(onMessage?: () => unknown) {
       messages.push(message);
       return onMessage?.();
     },
+    async setModel(model: unknown) {
+      models.push(model);
+      return true;
+    },
     zod,
   } as never);
   return {
     command: () => command!,
     messages,
+    models,
     agentEnd: () => agentEnd!,
     tool: () => tool!,
+  };
+}
+
+const opus = { provider: "anthropic", id: "claude-opus-5-5" };
+
+// The live session's branch until newSession() replaces it with an empty one.
+function switchContext(lastModelRole: string | undefined, notify: (message: string, level: string) => void = () => {}) {
+  let branch: unknown[] =
+    lastModelRole === undefined
+      ? []
+      : [{ type: "model_change", model: "openai-codex/gpt-6.1-sol", role: lastModelRole }];
+  return {
+    cwd: noteDir,
+    models: { resolve: (spec: string) => (spec === "@default" ? opus : undefined) },
+    newSession: async () => {
+      branch = [];
+      return { cancelled: false };
+    },
+    sessionManager: { getBranch: () => branch },
+    ui: { notify },
+    waitForIdle: async () => {},
   };
 }
 
@@ -170,7 +197,7 @@ test("does not prompt a new session when the switch is cancelled", async () => {
   let switched = 0;
 
   await handoff.command().handler("handoff.md", {
-    cwd: noteDir,
+    ...switchContext("fallback"),
     newSession: async () => {
       switched++;
       return { cancelled: true };
@@ -184,6 +211,7 @@ test("does not prompt a new session when the switch is cancelled", async () => {
   expect(waited).toBe(1);
   expect(switched).toBe(1);
   expect(handoff.messages).toEqual([]);
+  expect(handoff.models).toEqual([]);
   expect(notifications).toMatchObject([{ level: "warning" }]);
 });
 
@@ -192,12 +220,11 @@ test("prompts the successful new session to read the saved handoff note", async 
   const handoff = handoffHarness(() => steps.push("sendUserMessage"));
 
   await handoff.command().handler("handoff.md", {
-    cwd: noteDir,
+    ...switchContext(undefined),
     newSession: async () => {
       steps.push("newSession");
       return { cancelled: false };
     },
-    ui: { notify: () => {} },
     waitForIdle: async () => {
       steps.push("waitForIdle");
     },
@@ -212,14 +239,30 @@ test("notifies when the handoff prompt is dropped before a turn begins", async (
   const handoff = handoffHarness(() => Promise.reject(new Error("cost cap reached")));
   const notifications: { level: string; message: string }[] = [];
 
-  await handoff.command().handler("handoff.md", {
-    cwd: noteDir,
-    newSession: async () => ({ cancelled: false }),
-    ui: { notify: (message: string, level: string) => notifications.push({ level, message }) },
-    waitForIdle: async () => {},
-  });
+  await handoff.command().handler(
+    "handoff.md",
+    switchContext(undefined, (message, level) => notifications.push({ level, message })),
+  );
 
   expect(notifications).toMatchObject([{ level: "error" }]);
   expect(notifications[0].message).toContain(note);
   expect(notifications[0].message).toContain("cost cap reached");
+});
+
+test("returns the next session to the default model when the handed-off session ended on a retry fallback", async () => {
+  const handoff = handoffHarness();
+
+  await handoff.command().handler("handoff.md", switchContext("fallback"));
+
+  expect(handoff.models).toEqual([opus]);
+  expect(handoff.messages).toHaveLength(1);
+});
+
+test("keeps a model the user chose when handing off", async () => {
+  const handoff = handoffHarness();
+
+  await handoff.command().handler("handoff.md", switchContext("default"));
+
+  expect(handoff.models).toEqual([]);
+  expect(handoff.messages).toHaveLength(1);
 });

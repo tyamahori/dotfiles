@@ -72,10 +72,23 @@ export default function handoffSwitch(pi: ExtensionAPI): void {
         return;
       }
       await ctx.waitForIdle();
+      // newSession() は今の live model を引き継ぐ。リトライのフォールバックで乗り換えた
+      // モデル(role "fallback")のままだと、後続セッションが既定外のモデルで連鎖する
+      // (2026-11 に DNS 障害由来の sol が 5 日間続いた)。利用者が選んだモデルは残す。
+      const lastModel = ctx.sessionManager.getBranch().findLast((entry) => entry.type === "model_change");
+      const fromFallback = lastModel?.type === "model_change" && lastModel.role === "fallback";
       const { cancelled } = await ctx.newSession();
       if (cancelled) {
         ctx.ui.notify("handoff-switch: 新セッションへの切り替えが取り消された", "warning");
         return;
+      }
+      const defaultModel = fromFallback ? ctx.models.resolve("@default") : undefined;
+      if (defaultModel) {
+        await pi.setModel(defaultModel);
+        ctx.ui.notify(
+          `handoff-switch: フォールバック中のモデルを既定の ${defaultModel.provider}/${defaultModel.id} に戻した`,
+          "info",
+        );
       }
       // 以前は「指示を待つ」固定で、メモに次の一手があっても毎回止まっていた。
       // 承認範囲はメモ側が区別する (handoff_switch の description)。
