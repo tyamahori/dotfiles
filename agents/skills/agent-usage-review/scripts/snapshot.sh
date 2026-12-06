@@ -694,6 +694,38 @@ else
 	echo "- 取得不能: \`$OMP_SESSIONS\` がない。"
 fi
 
+echo
+echo "### 既定外モデルで始まった main セッション"
+echo
+echo '> model_change を持たずに既定（modelRoles.default）以外のモデルで最初の応答をした main セッションを、モデル別に数える。newSession() は live model を引き継ぐので、フォールバック中のモデルが handoff の連鎖で残ると現れる（2026-11-27〜12-03 に実例）。'
+echo
+OMP_DEFAULT_MODEL="$(sed -n 's/^[[:space:]]*default:[[:space:]]*//p' "$OMP_CONFIG" 2>/dev/null | sed -n '1p')"
+if [ -d "$OMP_SESSIONS" ] && [ -n "$OMP_DEFAULT_MODEL" ]; then
+	echo "- 既定: \`$OMP_DEFAULT_MODEL\`"
+	echo
+	echo 'model	sessions'
+	OMP_OFF_DEFAULT="$(
+		find "$OMP_SESSIONS" -mindepth 2 -maxdepth 2 -name '*.jsonl' -newermt "$CUTOFF" -print0 2>/dev/null |
+			while IFS= read -r -d '' file; do
+				# 最初の model_change か assistant 応答で止める（first）。前者なら選ばれたモデルなので数えない。
+				jq -rn --argjson cutoff_epoch "$CUTOFF_EPOCH" --arg default "$OMP_DEFAULT_MODEL" '
+					def epoch: sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601;
+					first(inputs | select(.type == "model_change" or (.type == "message" and .message.role == "assistant")))
+					| select(.type == "message" and (try (.timestamp | epoch) catch 0) >= $cutoff_epoch)
+					| (.message.provider + "/" + .message.model)
+					| select(. != $default)
+				' "$file" 2>/dev/null
+			done | sort | uniq -c | sort -rn | awk '{ print $2 "\t" $1 }'
+	)"
+	if [ -n "$OMP_OFF_DEFAULT" ]; then
+		printf '%s\n' "$OMP_OFF_DEFAULT"
+	else
+		echo "(該当なし)"
+	fi
+else
+	echo "- 取得不能: \`$OMP_SESSIONS\` または \`$OMP_CONFIG\` の modelRoles.default がない。"
+fi
+
 # commit-msg-why の拒否文。数字で照合し、hook のソースを読んだだけの出力を数えない。
 COMMIT_MSG_REJECT='commit-msg: subject-only message for a [0-9]+-line change'
 

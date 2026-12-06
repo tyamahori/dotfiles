@@ -298,3 +298,51 @@ test("snapshot hands every existing Claude profile to ccusage", () => {
     rmSync(home, { recursive: true, force: true });
   }
 }, 60_000);
+
+test("snapshot counts main sessions that answered first on a non-default model without choosing one", () => {
+  const scratch = resolve(root, ".agent-msgs/scratch");
+  mkdirSync(scratch, { recursive: true });
+  const home = mkdtempSync(resolve(scratch, "usage-snapshot-"));
+  const now = new Date().toISOString();
+  const jsonl = (path: string, rows: unknown[]) => {
+    mkdirSync(dirname(resolve(home, path)), { recursive: true });
+    writeFileSync(resolve(home, path), rows.map((row) => JSON.stringify(row)).join("\n") + "\n");
+  };
+  const reply = (provider: string, model: string) => ({
+    type: "message",
+    timestamp: now,
+    message: { role: "assistant", provider, model, content: [] },
+  });
+  const sol = reply("openai-codex", "gpt-6.1-sol");
+  mkdirSync(resolve(home, ".omp/agent"), { recursive: true });
+  writeFileSync(resolve(home, ".omp/agent/config.yml"), "modelRoles:\n  default: anthropic/claude-opus-5-5\n");
+  // Inherited the fallback model through a handoff: counted, twice.
+  jsonl(".omp/agent/sessions/p/a.jsonl", [sol, sol]);
+  jsonl(".omp/agent/sessions/p/b.jsonl", [sol]);
+  // Started on the default, then fell back later in the session: not a start on another model.
+  jsonl(".omp/agent/sessions/p/c.jsonl", [reply("anthropic", "claude-opus-5-5"), sol]);
+  // The user picked the model before the first answer.
+  jsonl(".omp/agent/sessions/p/d.jsonl", [
+    { type: "model_change", timestamp: now, model: "openai-codex/gpt-6.1-sol" },
+    sol,
+  ]);
+  // A subagent runs on its own role's model.
+  jsonl(".omp/agent/sessions/p/a/Reviewer.jsonl", [reply("openai-codex", "gpt-6-astra")]);
+
+  const bin = resolve(home, "bin");
+  mkdirSync(bin);
+  symlinkSync(Bun.which("jq")!, resolve(bin, "jq"));
+
+  try {
+    const run = spawnSync(Bun.which("bash")!, [snapshot, "--days", "7"], {
+      env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, LC_ALL: "C" },
+      encoding: "utf8",
+    });
+    expect(run.status).toBe(0);
+    const section = run.stdout.split("### 既定外モデルで始まった main セッション")[1].split("###")[0];
+    const rows = section.split("\n").filter((line) => line.includes("\t") && !line.startsWith("model\t"));
+    expect(rows).toEqual(["openai-codex/gpt-6.1-sol\t2"]);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+}, 60_000);
