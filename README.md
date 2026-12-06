@@ -64,7 +64,10 @@ a restart.
 
 `.gitconfig` also standardizes `main` as the initial branch, readable non-ASCII
 paths, histogram/moved-line diffs, stale remote pruning, fast-forward-only
-pulls, and first-push upstream setup.
+pulls, and first-push upstream setup. It defines the `jq-sort-keys` clean
+filter, which this repository's `.gitattributes` applies to the Claude, Codex,
+and OMP JSON configuration: Git stores `jq --sort-keys` output, so a tool that
+rewrites one of those files in its own key order leaves no diff.
 
 ### Interactive CLI tools
 
@@ -218,10 +221,10 @@ Current checks:
   files with [sqruff](https://github.com/quarylabs/sqruff) (ansi dialect by
   default; a repo's own `.sqruff`/`.sqlfluff` config wins).
 - **pre-commit json** (`checks/pre-commit-json`) — validates staged JSON files
-  with `jq empty` and requires `jq --sort-keys` canonical formatting for
-  `claude/settings.json`, `codex/hooks.json`, `omp/lsp.json`, `omp/dap.json`,
-  and `omp/mcp.json`. JSONC dialects (`*.jsonc`, `tsconfig`/`jsconfig`, `.vscode`,
-  devcontainer) are skipped.
+  with `jq empty` and requires `jq --sort-keys` canonical formatting for files
+  that `.gitattributes` marks `filter=jq-sort-keys`; where that clean filter is
+  configured, staging already produces it. JSONC dialects (`*.jsonc`,
+  `tsconfig`/`jsconfig`, `.vscode`, devcontainer) are skipped.
 - **pre-push base freshness** (`checks/pre-push-base-freshness`) — blocks a
   branch whose intended base has advanced since it forked, preventing stale
   unrelated commits from entering a PR. The base is the open PR's base, else
@@ -607,8 +610,7 @@ extensions in `omp/extensions/`:
 - **lint on edit** — `scripts/lint-on-edit` lints files right after an agent
   writes or edits them (shellcheck for shell, ruff for Python, oxlint for
   TypeScript/JavaScript, actionlint and zizmor for GitHub workflow files, jq
-  syntax validation for JSON, `jq --sort-keys` formatting for the linked
-  Claude/Codex/OMP JSON configuration, hadolint for Dockerfiles, dclint plus
+  syntax validation for JSON, hadolint for Dockerfiles, dclint plus
   `scripts/compose-canonical-check` for Docker Compose files, and sqruff for
   SQL) and feeds findings back for an immediate fix.
   Hadolint reports all severities; dclint permits no warnings, including

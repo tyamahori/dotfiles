@@ -1,9 +1,10 @@
 #!/bin/bash
 # Machine-global pre-commit check: validate staged JSON with jq and require
-# canonical jq --sort-keys formatting for the tracked Claude, Codex, and OMP
-# configuration files. JSONC dialects (*.jsonc, tsconfig/jsconfig, .vscode,
-# devcontainer, biome, turbo, eslintrc) are skipped; one commit escapes with
-# --no-verify.
+# canonical jq --sort-keys formatting for files .gitattributes marks
+# filter=jq-sort-keys. With that clean filter configured (dotfiles/.gitconfig)
+# staging already produces it; this catches clones without the filter. JSONC
+# dialects (*.jsonc, tsconfig/jsconfig, .vscode, devcontainer, biome, turbo,
+# eslintrc) are skipped; one commit escapes with --no-verify.
 set -euo pipefail
 
 repo_root=$(git rev-parse --show-toplevel)
@@ -38,20 +39,19 @@ while IFS= read -r -d '' file; do
 		failed=1
 		continue
 	fi
-	case "$file" in
-	claude/settings.json | codex/hooks.json | omp/lsp.json | omp/dap.json | omp/mcp.json)
+	# --cached: judge the staged blob by the staged .gitattributes, not an unstaged edit.
+	if [[ $(git check-attr --cached filter -- "$file") == *': filter: jq-sort-keys' ]]; then
 		jq --sort-keys . "$staged" >"$formatted"
 		if ! cmp -s "$staged" "$formatted"; then
 			printf 'pre-commit: %s must match jq --sort-keys output.\n' "$file" >&2
 			diff -u --label "$file (staged)" --label "$file (jq --sort-keys)" "$staged" "$formatted" | head -c 4000 >&2 || true
 			failed=1
 		fi
-		;;
-	esac
+	fi
 done < <(git diff --cached --name-only --diff-filter=ACMR -z)
 
 if ((failed)); then
 	echo "pre-commit: staged JSON is invalid or not canonically formatted." >&2
-	echo "Format agent configuration with jq --sort-keys, stage it again, or commit with --no-verify." >&2
+	echo "Configure the jq-sort-keys clean filter (dotfiles/.gitconfig) and stage again, format with jq --sort-keys, or commit with --no-verify." >&2
 	exit 1
 fi

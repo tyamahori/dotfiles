@@ -22,10 +22,8 @@ test("lint-on-edit judges JSON the way the pre-commit check does", () => {
     ["proj/.eslintrc.json", jsonc, false],
     ["proj/.devcontainer.json", jsonc, false],
     ["proj/data.json", jsonc, true],
-    ["dotfiles/omp/dap.json", unsorted, true],
-    [".omp/agent/dap.json", unsorted, true],
-    [".claude/settings.json", unsorted, true],
-    ["proj/.claude/settings.json", unsorted, false],
+    // Key order is left to the jq-sort-keys clean filter at staging time.
+    [".claude/settings.json", unsorted, false],
   ];
   for (const [rel, content, blocked] of cases) {
     const file = join(home, rel);

@@ -1,0 +1,10 @@
+# Agent configuration that tools rewrite in their own key order (Claude Code
+# saves settings.json that way). The clean filter, defined in
+# dotfiles/.gitconfig, stores jq --sort-keys output, so a key-order-only
+# rewrite shows no diff and every commit records the canonical form.
+# git/global-hooks/checks/pre-commit-json reads this list.
+claude/settings.json filter=jq-sort-keys
+codex/hooks.json filter=jq-sort-keys
+omp/lsp.json filter=jq-sort-keys
+omp/dap.json filter=jq-sort-keys
+omp/mcp.json filter=jq-sort-keys

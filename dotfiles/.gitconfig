@@ -25,6 +25,11 @@
 	smudge = git-lfs smudge -- %f
 	process = git-lfs filter-process
 	required = true
+[filter "jq-sort-keys"]
+	# Opted into by a repository's .gitattributes (dotfiles: agent config JSON).
+	# Without required, a failing jq (invalid JSON mid-edit) stores the bytes
+	# as-is and pre-commit-json reports it.
+	clean = jq --sort-keys .
 [credential "https://github.com"]
 	helper = 
 	helper = !gh auth git-credential

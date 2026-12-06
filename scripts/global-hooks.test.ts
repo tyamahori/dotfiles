@@ -80,6 +80,41 @@ test("pre-commit-json checks a [bracketed].json even when a sibling it glob-matc
   expect(r.out).toContain("x[1].json: jq: ");
 });
 
+test("pre-commit-json requires jq --sort-keys order only for files .gitattributes marks filter=jq-sort-keys", () => {
+  dir = mkdtempSync(join(tmpdir(), "global-hooks-"));
+  const unsorted = '{\n  "b": 1,\n  "a": 2\n}\n';
+  writeFileSync(join(dir, ".gitattributes"), "config.json filter=jq-sort-keys\n");
+  writeFileSync(join(dir, "config.json"), unsorted);
+  writeFileSync(join(dir, "package.json"), unsorted);
+  // No filter is configured in the sandbox, so staging keeps the unsorted bytes.
+  sh(dir, "git init -q && git add .gitattributes package.json");
+  expect(sh(dir, `${checks}/pre-commit-json`).status).toBe(0);
+  sh(dir, "git add config.json");
+  const r = sh(dir, `${checks}/pre-commit-json`);
+  expect(r.status).toBe(1);
+  expect(r.out).toContain("config.json must match jq --sort-keys output");
+});
+
+test("with dotfiles' .gitconfig, a key-order-only rewrite of an agent config shows no change and an edit is staged sorted", () => {
+  dir = mkdtempSync(join(tmpdir(), "global-hooks-"));
+  const repo = resolve(import.meta.dir, "..");
+  const env = { GIT_CONFIG_GLOBAL: join(repo, "dotfiles/.gitconfig") };
+  mkdirSync(join(dir, "omp"));
+  writeFileSync(join(dir, ".gitattributes"), readFileSync(join(repo, ".gitattributes")));
+  writeFileSync(join(dir, "omp/mcp.json"), '{\n  "a": 1,\n  "b": 2\n}\n');
+  sh(
+    dir,
+    "git init -q && git add .gitattributes omp/mcp.json && git -c user.name=t -c user.email=t@example.com commit -qm init --no-verify",
+    env,
+  );
+  writeFileSync(join(dir, "omp/mcp.json"), '{\n  "b": 2,\n  "a": 1\n}\n');
+  expect(sh(dir, "git status --porcelain", env).out).toBe("");
+  writeFileSync(join(dir, "omp/mcp.json"), '{\n  "b": 3,\n  "a": 1\n}\n');
+  sh(dir, "git add omp/mcp.json", env);
+  expect(sh(dir, "git show :omp/mcp.json", env).out).toBe('{\n  "a": 1,\n  "b": 3\n}\n');
+  expect(sh(dir, `${checks}/pre-commit-json`, env).status).toBe(0);
+});
+
 test("pre-push-base-freshness blocks a stale fork in a single-branch clone", () => {
   dir = mkdtempSync(join(tmpdir(), "global-hooks-"));
   const bin = join(dir, "bin");
