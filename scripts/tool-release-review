@@ -1,7 +1,7 @@
 #!/bin/bash
 # Release review for herdr / omp / Claude Code / Codex, called at the end of
-# scripts/brewUpdate. Detection compares installed versions with the last
-# reviewed ones, so updates made outside brewUpdate (herdr update, a manual
+# update-tools. Detection compares installed versions with the last
+# reviewed ones, so updates made outside update-tools (herdr update, a manual
 # brew upgrade) surface on the next run too.
 #
 #   tool-release-review          detect; if changed, write a report-only review
@@ -187,7 +187,7 @@ for tool in herdr omp claude codex; do
 done
 integrations="$(herdr integration status 2>&1 | grep -E '^(claude|codex|omp|copilot):' || true)"
 
-# brewUpdate runs this synchronously; a stalled request must not block it.
+# update-tools runs this synchronously; a stalled request must not block it.
 # A failing claude must reach the empty-report branch below (cleanup + notify),
 # not abort under set -e with a 0-byte report left behind; truncating on
 # failure also drops a partial report.

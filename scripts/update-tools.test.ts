@@ -1,0 +1,167 @@
+import { afterAll, expect, test } from "bun:test";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+const dir = mkdtempSync(join(tmpdir(), "update-tools-"));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+const stub = (path: string, body: string) => writeFileSync(path, `#!/bin/bash\n${body}\n`, { mode: 0o755 });
+
+// The whole script against stubs: a copy beside stub siblings, and stub
+// brew/uname/omp/bun. FAIL names the one step that exits 3. Commands not
+// stubbed here (devbox, claude, npx, ...) are absent, so their steps skip.
+function sandbox() {
+  const home = mkdtempSync(join(dir, "home-"));
+  const scripts = join(home, "scripts");
+  const bin = join(home, ".local/bin");
+  mkdirSync(scripts);
+  mkdirSync(bin, { recursive: true });
+  mkdirSync(join(home, ".bun/bin"), { recursive: true });
+  copyFileSync(resolve(import.meta.dir, "update-tools"), join(scripts, "update-tools"));
+  for (const name of ["skill-sync", "tool-release-review", "agent-tools", "omp-apply"])
+    stub(join(scripts, name), "exit 0");
+  stub(join(scripts, "tool-restart"), '[ "$FAIL" = tool-restart ] && exit 1; exit 0');
+  stub(join(scripts, "python"), '[ "$FAIL" = python ] && exit 3; exit 0');
+  stub(join(bin, "omp"), '[ "$FAIL" = omp ] && exit 3; exit 0');
+  stub(join(home, ".bun/bin/bun"), '[ "$FAIL" = bun ] && exit 3; exit 0');
+  stub(join(bin, "brew"), 'echo "$*" >>"$HOME/brew.log"; [ "$FAIL" = "$1" ] && exit 3; exit 0');
+  stub(join(bin, "uname"), 'echo "$OS"');
+  symlinkSync(Bun.which("jq")!, join(bin, "jq"));
+  const run = (os: string, fail: string, extraPath: string[] = []) =>
+    Bun.spawnSync(["/bin/bash", join(scripts, "update-tools")], {
+      env: { HOME: home, PATH: [bin, ...extraPath, "/usr/bin", "/bin"].join(":"), OS: os, FAIL: fail },
+      timeout: 10_000,
+    });
+  return { home, bin, run };
+}
+
+test.each([
+  ["Darwin", "none", 0, true],
+  ["Darwin", "upgrade", 3, false],
+  ["Darwin", "python", 3, true],
+  ["Darwin", "bun", 3, true],
+  // tool-restart --cleanup-check reports a process still on an old keg.
+  ["Darwin", "tool-restart", 0, false],
+  ["Linux", "omp", 3, false],
+])("on %s, a failing %s step sets exit %i (brew cleanup ran: %p)", (os, fail, status, cleaned) => {
+  const { home, run } = sandbox();
+  const result = run(os, fail);
+  expect(result.exitCode).toBe(status);
+  const log = existsSync(join(home, "brew.log")) ? readFileSync(join(home, "brew.log"), "utf8") : "";
+  expect(log.includes("cleanup")).toBe(cleaned);
+  if (fail === "upgrade" || fail === "omp") expect(result.stderr.toString()).toContain("update-tools: ");
+});
+
+test("hook state older than a week is removed and newer state is kept", () => {
+  const { home, run } = sandbox();
+  const cache = join(home, ".cache");
+  const monthAgo = new Date(Date.now() - 30 * 86_400_000);
+  // Children first: adding one would bring a directory's own mtime back to now.
+  const entry = (path: string, old: boolean) => {
+    if (path.endsWith(".count")) {
+      mkdirSync(join(cache, "agent-fail-fast"), { recursive: true });
+      writeFileSync(join(cache, path), "1");
+    } else {
+      mkdirSync(join(cache, path, "files"), { recursive: true });
+    }
+    if (old) utimesSync(join(cache, path), monthAgo, monthAgo);
+  };
+  entry("agent-japanese-prose/omp/old-session", true);
+  entry("agent-japanese-prose/omp/new-session", false);
+  entry("agent-fail-fast/old.count", true);
+  entry("agent-fail-fast/new.count", false);
+
+  expect(run("Darwin", "none").exitCode).toBe(0);
+
+  const left = (path: string) => existsSync(join(cache, path));
+  expect({
+    oldSession: left("agent-japanese-prose/omp/old-session"),
+    newSession: left("agent-japanese-prose/omp/new-session"),
+    oldCount: left("agent-fail-fast/old.count"),
+    newCount: left("agent-fail-fast/new.count"),
+  }).toEqual({ oldSession: false, newSession: true, oldCount: false, newCount: true });
+});
+
+test("devbox global update writing an absolute semgrep path gets the relative one back", () => {
+  const { home, bin, run } = sandbox();
+  mkdirSync(join(home, "global"));
+  mkdirSync(join(home, "devbox"));
+  const lock = join(home, "devbox/devbox.lock");
+  writeFileSync(lock, "{}\n");
+  const rewritten = {
+    packages: {
+      "path:./semgrep#semgrep": { resolved: `path:${home}/global/semgrep#semgrep` },
+      "bat@latest": { resolved: "github:NixOS/nixpkgs/abc#bat" },
+    },
+  };
+  stub(
+    join(bin, "devbox"),
+    `[ "$2" = path ] && { echo "$HOME/global"; exit 0; }
+[ "$PWD" = "$HOME/global" ] || exit 9
+echo '${JSON.stringify(rewritten)}' >"$HOME/devbox/devbox.lock"`,
+  );
+
+  expect(run("Darwin", "none").exitCode).toBe(0);
+
+  expect(JSON.parse(readFileSync(lock, "utf8"))).toEqual({
+    packages: {
+      "path:./semgrep#semgrep": { resolved: "path:./semgrep#semgrep" },
+      "bat@latest": { resolved: "github:NixOS/nixpkgs/abc#bat" },
+    },
+  });
+});
+
+test("Claude plugins update once each in user scope, skipping project-only and builtin ones", () => {
+  const { home, bin, run } = sandbox();
+  const plugins = [
+    { id: "a@m", scope: "user", enabled: true },
+    { id: "b@m", scope: "user", enabled: false },
+    { id: "b@m", scope: "project", enabled: true },
+    { id: "c@m", scope: "project", enabled: true },
+    { id: "d@synced", scope: "synced", enabled: true },
+    { id: "cc-plugin-verbs@builtin", scope: "user", enabled: true },
+  ];
+  stub(
+    join(bin, "claude"),
+    `echo "$*" >>"$HOME/claude.log"
+[ "$2" = list ] && echo '${JSON.stringify(plugins)}'
+exit 0`,
+  );
+
+  expect(run("Darwin", "none").exitCode).toBe(0);
+
+  expect(readFileSync(join(home, "claude.log"), "utf8").trim().split("\n")).toEqual([
+    "plugin marketplace update",
+    "plugin list --json",
+    "plugin update --scope user a@m",
+    "plugin update --scope user b@m",
+  ]);
+});
+
+test.each([
+  ["a different file later on PATH", false, 1],
+  ["the same file reached through a second PATH entry", true, 0],
+])("an AI tool with %s exits %i", (_, sameFile, status) => {
+  const { home, bin, run } = sandbox();
+  const other = join(home, "other");
+  mkdirSync(other);
+  stub(join(bin, "codex"), "exit 0");
+  if (sameFile) symlinkSync(join(bin, "codex"), join(other, "codex"));
+  else stub(join(other, "codex"), "exit 0");
+
+  const result = run("Darwin", "none", [other]);
+
+  expect(result.exitCode).toBe(status);
+  expect(result.stderr.toString().includes(join(other, "codex"))).toBe(!sameFile);
+});

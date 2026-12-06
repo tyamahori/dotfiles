@@ -63,8 +63,8 @@
       "matcher": "command",
       "commands": [{ "executables": ["brew"], "subcommand": "upgrade" }],
       "clients": ["claude", "codex", "omp"],
-      "replacement": { "type": "command", "value": "scripts/brewUpdate" },
-      "reason": "`brew upgrade` is blocked because it may remove running OMP kegs. Use `~/dotfiles/scripts/brewUpdate` instead."
+      "replacement": { "type": "command", "value": "scripts/update-tools" },
+      "reason": "`brew upgrade` is blocked because it may remove running OMP kegs. Use `update-tools` (~/dotfiles/scripts/update-tools) instead."
     },
     {
       "id": "env-file-read",

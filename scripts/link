@@ -119,7 +119,7 @@ done
 # herdr's bundled agent skill (herdr 0.8.0+): generated from the installed
 # binary so it always matches the running version. Unlike the OpenSkills
 # vendor skills below, herdr is a machine-level tool relevant in any repo, so
-# it IS linked globally. brewUpdate regenerates it after upgrades; this block
+# it IS linked globally. update-tools regenerates it after upgrades; this block
 # covers fresh machines and manual re-links.
 if command -v herdr >/dev/null 2>&1 && herdr --skill >/dev/null 2>&1; then
 	mkdir -p "$HOME/.agents/skills/herdr"
@@ -223,6 +223,7 @@ ln -snfv "${REPO_ROOT}/scripts/sonar-quality-gate" "$HOME/.local/bin/sonar-quali
 ln -snfv "${REPO_ROOT}/scripts/semgrep-quality-gate" "$HOME/.local/bin/semgrep-quality-gate"
 ln -snfv "${REPO_ROOT}/scripts/devvm" "$HOME/.local/bin/devvm"
 ln -snfv "${REPO_ROOT}/scripts/tool-restart" "$HOME/.local/bin/tool-restart"
+ln -snfv "${REPO_ROOT}/scripts/update-tools" "$HOME/.local/bin/update-tools"
 ln -snfv "${REPO_ROOT}/scripts/agent-eval" "$HOME/.local/bin/agent-eval"
 ln -snfv "${REPO_ROOT}/scripts/done-contract" "$HOME/.local/bin/done-contract"
 ln -snfv "${REPO_ROOT}/scripts/agent-batch" "$HOME/.local/bin/agent-batch"

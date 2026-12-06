@@ -165,7 +165,7 @@ test("replacement availability is checked on each invocation", () => {
     which.mockReturnValue("/available/replacement");
     expect(denyCommand(command, "omp")).toBeDefined();
   }
-  const wrapper = resolve(import.meta.dir, "brewUpdate");
+  const wrapper = resolve(import.meta.dir, "update-tools");
   which.mockImplementation((command) => (command === wrapper ? wrapper : null));
   expect(denyCommand("brew upgrade", "omp")).toBeDefined();
 });
@@ -203,7 +203,7 @@ test("only simple webpage GETs are redirected to ax", () => {
 });
 
 test("brew matches the exact upgrade subcommand, not argument text", () => {
-  which.mockReturnValue("/available/brewUpdate");
+  which.mockReturnValue("/available/update-tools");
   expect(denyCommand("brew upgrade --cask", "codex")).toBeDefined();
   expect(denyCommand("command brew upgrade omp", "claude")).toBeDefined();
   for (const command of [

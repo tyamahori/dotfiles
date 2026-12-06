@@ -98,7 +98,7 @@ if ! id -nG "$user" | grep -qw docker; then
 fi
 
 # OMP's only Linux layer is the upstream binary in ~/.local/bin, updated by
-# `omp update` (scripts/brewUpdate). npm/bun global copies of the same package
+# `omp update` (scripts/update-tools). npm/bun global copies of the same package
 # sit earlier on PATH (.zprofile puts ~/.npm-global/bin first) and silently
 # shadow it with a stale version, so drop them.
 if npm ls -g --depth=0 @oh-my-pi/pi-coding-agent >/dev/null 2>&1; then

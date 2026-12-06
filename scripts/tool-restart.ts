@@ -611,7 +611,7 @@ function runCleanupCheck(ctx: Ctx): number {
   for (const row of rows) {
     ctx.err(`tool-restart: ${TOOL_LABELS[row.tool]} ${row.role} ${row.version ?? "?"} (pid ${row.pid}) が残っている`);
   }
-  ctx.err("tool-restart: Herdr の外で tool-restart --apply を実行してから scripts/brewUpdate を再実行する");
+  ctx.err("tool-restart: Herdr の外で tool-restart --apply を実行してから update-tools を再実行する");
   return EXIT.failed;
 }
 

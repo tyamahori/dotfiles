@@ -1,0 +1,164 @@
+#!/bin/bash
+# update-tools: move every machine-global tool forward in one pass: Homebrew
+# (or the Linux OMP binary), devbox global, agent tooling and AI plugins,
+# skills, and installer-managed CLIs, Bun/uv/npm globals, then restart
+# sessions still on old executables and clean up. scripts/link installs it in
+# ~/.local/bin.
+#
+# Homebrew upgrades replace a tool's Cellar path while existing sessions keep
+# spawning through the old absolute path (measured 2026-08-27: two hub starts
+# failed after omp 18.0.3 was removed). Keep automatic cleanup disabled during
+# the upgrade, then clean only when tool-restart finds no running process on
+# an old keg.
+#
+# Later steps still run after a failed one (a partial upgrade still needs its
+# release review), but the first failure's status becomes the exit status.
+
+here=$(dirname "$(realpath "$0")")
+repo=$(dirname "$here")
+status=0
+fail() {
+	echo "update-tools: $2 failed (exit $1)" >&2
+	[ "$status" -ne 0 ] || status=$1
+}
+run() { "$@" || fail $? "$*"; }
+has() { command -v "$1" >/dev/null 2>&1; }
+
+macos=false
+[ "$(uname)" = Darwin ] && macos=true
+brew_ok=false
+if $macos; then
+	export HOMEBREW_NO_INSTALL_CLEANUP=1
+	if brew update && brew upgrade && brew upgrade --cask --greedy; then
+		brew_ok=true
+	else
+		fail $? "brew update/upgrade"
+	fi
+	# upgrade never reconciles against the Brewfile; surface drift here.
+	brew bundle check --file "$HOME/.Brewfile" >/dev/null ||
+		echo "update-tools: ~/.Brewfile is not satisfied; see brew bundle check --verbose" >&2
+elif [ -x "$HOME/.local/bin/omp" ]; then
+	# Linux OMP is the upstream binary (scripts/apps), which brew never sees.
+	run "$HOME/.local/bin/omp" update
+fi
+
+# Devbox resolves the local semgrep flake relative to the caller's directory
+# and may still write an absolute path into its lock entry (README).
+if has devbox; then
+	(cd "$(devbox global path)" && devbox global update) || fail $? "devbox global update"
+	lock="$repo/devbox/devbox.lock"
+	semgrep='path:./semgrep#semgrep'
+	if [ -f "$lock" ] && ! jq -e --arg p "$semgrep" '.packages[$p] | . == null or .resolved == $p' "$lock" >/dev/null; then
+		jq --arg p "$semgrep" '.packages[$p].resolved = $p' "$lock" >"$lock.tmp" && mv "$lock.tmp" "$lock"
+	fi
+fi
+
+# Installs whatever agent tooling a newer checkout declares, and updates the
+# herdr plugins on an interactive run.
+run "$here/agent-tools"
+
+# The AI CLIs themselves come from brew and devbox above; their plugins,
+# marketplaces, and skills move only through their own commands.
+if has claude; then
+	run claude plugin marketplace update
+	# User scope only: project plugins belong to their repository, builtin ones
+	# to Claude. No -y: an install command a marketplace changed is shown for
+	# confirmation, and an unattended run fails on it instead of accepting it.
+	plugins=$(mktemp)
+	if claude plugin list --json >"$plugins"; then
+		for id in $(jq -r '[.[] | select(.scope == "user") | .id | select(endswith("@builtin") | not)] | unique[]' "$plugins"); do
+			run claude plugin update --scope user "$id"
+		done
+	else
+		fail $? "claude plugin list"
+	fi
+	rm -f "$plugins"
+fi
+has codex && run codex plugin marketplace upgrade
+# Exact pins from scripts/omp-plugins stay; marketplace plugins move.
+has omp && run omp plugin upgrade
+has npx && run npx -y skills@latest update -g
+
+# Plannotator's own installer owns its binary and per-agent hooks and skills;
+# nothing else updates them. It leaves the exact OMP extension pin as is.
+if [ -x "$HOME/.local/bin/plannotator" ]; then
+	latest=$(curl -fsSI -o /dev/null -w '%{redirect_url}' https://github.com/backnotprop/plannotator/releases/latest)
+	current=$("$HOME/.local/bin/plannotator" --version)
+	if [ -z "$latest" ]; then
+		fail 1 "plannotator release lookup"
+	elif [ "${current##* }" != "${latest##*/v}" ]; then
+		installer=$(mktemp)
+		{ curl -fsSL https://plannotator.ai/install.sh -o "$installer" &&
+			bash "$installer" --non-interactive --verify-attestation; } || fail $? "plannotator install"
+		rm -f "$installer"
+	fi
+fi
+
+[ -x "$HOME/.bun/bin/bun" ] && run "$HOME/.bun/bin/bun" upgrade
+run "$here/python"
+has uv && run uv tool upgrade --all
+# ~/.npm-global: CLIs installed with npm -g (Linux codex among them).
+has npm && run npm update -g
+
+# Reapply OMP plugin pins and managed links over what the updates changed.
+run "$here/omp-apply"
+
+# Hook state no session reads again: prose-review baselines of sessions that
+# ended without a stop (scripts/japanese-prose-hook-*) and fail-fast counters
+# (scripts/fail-fast-hook). Nothing else removes them, and leftovers keep the
+# stop hook's "nothing recorded" exit from firing.
+hook_cache=${XDG_CACHE_HOME:-$HOME/.cache}
+if [ -d "$hook_cache/agent-japanese-prose" ]; then
+	find "$hook_cache/agent-japanese-prose" -mindepth 2 -maxdepth 2 -type d -mtime +7 -exec rm -rf {} +
+fi
+if [ -d "$hook_cache/agent-fail-fast" ]; then
+	find "$hook_cache/agent-fail-fast" -maxdepth 1 -type f -name '*.count' -mtime +7 -delete
+fi
+
+# herdr upgrades ship a new bundled agent skill; keep the local copy in sync
+if has herdr && herdr --skill >/dev/null 2>&1; then
+	mkdir -p "$HOME/.agents/skills/herdr"
+	herdr --skill >"$HOME/.agents/skills/herdr/SKILL.md"
+	echo "Regenerated ~/.agents/skills/herdr/SKILL.md from herdr --skill" >&2
+fi
+
+# Vendored third-party skills (agents/skills/*/.openskills.json) are not
+# covered by `npx skills update`; report upstream drift here so it surfaces
+# during the routine update pass. Applying is deliberate: scripts/skill-sync --apply.
+"$here/skill-sync" --check || true
+
+# herdr / omp / Claude Code / Codex: when an installed version moved past the
+# last reviewed one, write a report-only review of the changelog against this
+# repo's config and notify. Applying is deliberate: tool-release-review --apply.
+"$here/tool-release-review" || echo "update-tools: tool-release-review failed" >&2
+
+if $macos; then
+	# --apply asks for confirmation and refuses inside Herdr and Sheprd, whose
+	# sessions it restarts. Exit 3 (deferred or declined) is reported below.
+	if [ -t 0 ] && [ -z "${HERDR_ENV:-}${HC_TERMINAL_ID:-}" ]; then
+		"$here/tool-restart" --apply
+		[ $? -ne 1 ] || fail 1 "tool-restart --apply"
+	fi
+	if ! $brew_ok; then
+		echo "update-tools: skipped brew cleanup after the failed upgrade" >&2
+	# Nonzero also covers "could not inspect": cleanup is the part that can wait.
+	elif "$here/tool-restart" --cleanup-check; then
+		brew cleanup
+	else
+		echo "update-tools: skipping brew cleanup; run tool-restart --apply outside Herdr, then update-tools again" >&2
+	fi
+fi
+
+# A copy earlier on PATH wins over the one updated above and never moves (a
+# stale ~/.local/bin/grok once shadowed the grok-build cask).
+for tool in claude codex omp herdr grok agent cursor-agent kiro-cli copilot plannotator hunk jbcontext ollama; do
+	found=$(type -ap "$tool")
+	[ -n "$found" ] || continue
+	copies=$(printf '%s\n' "$found" | while IFS= read -r path; do realpath "$path"; done | sort -u | wc -l)
+	if [ "$copies" -gt 1 ]; then
+		echo "update-tools: $tool has several copies on PATH; the first one runs, remove the others:" >&2
+		printf '%s\n' "$found" | sed 's/^/  /' >&2
+		[ "$status" -ne 0 ] || status=1
+	fi
+done
+exit "$status"

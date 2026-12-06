@@ -228,7 +228,7 @@ Without a Git toplevel, skip the copy and say so.
 - Tool ownership: devbox (`scripts/devbox`) for cross-platform toolchains,
   Homebrew (`~/.Brewfile`) for macOS tools, Apple for `curl` and `git`. Edit
   the owning file and run its script; never install ad hoc or duplicate
-  layers. Upgrade via `scripts/brewUpdate`, never bare `brew upgrade` (its
+  layers. Upgrade via `update-tools`, never bare `brew upgrade` (its
   cleanup deletes omp kegs that running sessions use).
 - Structural edits: language-server rename/references when available; for
   repeated rewrites, OMP `ast_edit` or `structural-edit`/`ast-grep`. Preview
