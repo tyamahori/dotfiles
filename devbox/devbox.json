@@ -39,7 +39,7 @@
     "zoxide":                 "latest",
     "bat":                    "latest",
     "starship":               "latest",
-    "hadolint":               "latest",
+    "hadolint":               "2.14.0",
     "shellcheck":             "latest",
     "sqruff":                 "latest",
     "yq-go":                  "latest",
