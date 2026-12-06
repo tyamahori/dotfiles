@@ -200,6 +200,7 @@ done
 for agent_target in \
 	"${claude_homes[@]/%//CLAUDE.md}" \
 	"$HOME/.codex/AGENTS.md" \
+	"$HOME/.omp/agent/AGENTS.md" \
 	"$HOME/.copilot/copilot-instructions.md"; do
 	mkdir -p "$(dirname "$agent_target")"
 	ln -snfv "${AGENTS_DIR}/global-instructions.md" "$agent_target"
