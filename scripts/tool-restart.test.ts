@@ -44,6 +44,18 @@ const OMP_ID = uuid("a");
 const CLAUDE_ID = uuid("b");
 const CODEX_ID = uuid("c");
 const GROK_ID = uuid("d");
+// `omp ps list --all --json` since omp 19: units grouped by scope under one per-user daemon.
+const ompPs = (units: object[], daemonPid?: number) => ({
+  ...(daemonPid === undefined ? {} : { daemon: { pid: daemonPid } }),
+  reports: [{ scope: { kind: "project", dir: "/w" }, units }],
+});
+const ompUnit = (label: string, state: string, pid: number, extra: object = {}) => ({
+  label,
+  state,
+  pids: [pid],
+  scope: { kind: "project", dir: "/w" },
+  ...extra,
+});
 
 type FakeProc = {
   pid: number;
@@ -396,7 +408,7 @@ fi`,
         : { error: { code: "not_running" } },
     );
     writeText(join(dir, "sheprd-status.code"), world.gui ? "0" : "3");
-    writeText(join(dir, "omp-ps.json"), world.omp ?? []);
+    writeText(join(dir, "omp-ps.json"), world.omp ?? ompPs([]));
     writeText(join(dir, "grok-leaders.json"), world.grokLeaders ?? []);
     writeText(join(dir, "codex-daemon.json"), world.codexDaemon ?? "");
   };
@@ -1371,7 +1383,7 @@ const DEFERRED: Deferral[] = [
         { pid: 204, ppid: 201, pgid: 204, name: "omp" },
         { pid: 205, ppid: 204, pgid: 205, name: "python" },
       );
-      world.omp = [{ daemons: [{ name: "lsp", id: "1", state: "running", pid: 204, owner: null }] }];
+      world.omp = ompPs([ompUnit("lsp", "running", 204)]);
     },
   ],
   [
@@ -1382,33 +1394,33 @@ const DEFERRED: Deferral[] = [
         { pid: 204, ppid: 201, pgid: 204, name: "omp" },
         { pid: 205, ppid: 204, pgid: 204, name: "python" },
       );
-      world.omp = [{ daemons: [{ name: "lsp", id: "1", state: "running", pid: 204, owner: null }] }];
+      world.omp = ompPs([ompUnit("lsp", "running", 204)]);
     },
   ],
   [
-    "a job runs under OMP's broker",
+    "a job runs under OMP's daemon",
     "w1:p1",
     (world) => {
       world.procs.push(
         { pid: 204, ppid: 201, pgid: 204, name: "omp" },
         { pid: 205, ppid: 204, pgid: 201, name: "python" },
       );
-      world.omp = [{ brokerPid: 204, daemons: [] }];
+      world.omp = ompPs([], 204);
     },
   ],
   [
-    "a running OMP service has no owner field",
+    "a running OMP unit has neither an owner nor a known scope",
     "w1:p1",
     (world) => {
       world.procs.push({ pid: 204, ppid: 201, pgid: 204, name: "omp" });
-      world.omp = [{ daemons: [{ name: "svc", id: "1", state: "running", pid: 204 }] }];
+      world.omp = ompPs([ompUnit("svc", "running", 204, { scope: { kind: "other" } })]);
     },
   ],
   [
     "a running OMP service has a malformed owner",
     "w1:p1",
     (world) => {
-      world.omp = [{ daemons: [{ name: "svc", id: "1", state: "running", pid: 999, owner: 7 }] }];
+      world.omp = ompPs([ompUnit("svc", "running", 999, { owner: 7 })]);
     },
   ],
   [
@@ -1495,9 +1507,14 @@ const DEFERRED: Deferral[] = [
     "this OMP conversation owns a running service",
     "w1:p1",
     (world) => {
-      world.omp = [
-        { daemons: [{ name: "svc", id: "1", state: "running", pid: 999, owner: OMP_ID, command: "secret" }] },
-      ];
+      world.omp = ompPs([ompUnit("svc", "running", 999, { owner: OMP_ID, command: "secret" })]);
+    },
+  ],
+  [
+    "this OMP conversation runs a session-scoped job",
+    "w1:p1",
+    (world) => {
+      world.omp = ompPs([ompUnit("python eval", "running", 999, { scope: { kind: "session", id: OMP_ID } })]);
     },
   ],
   ["the OMP inventory cannot be read", "w1:p1", (world) => void (world.omp = "not json")],
@@ -1726,13 +1743,13 @@ const READY: [string, (world: FakeWorld, box: Box) => void][] = [
     },
   ],
   [
-    "OMP lists both a service and the broker above it",
+    "OMP lists both a service and the daemon above it",
     (world) => {
       world.procs.push(
         { pid: 204, ppid: 201, pgid: 204, name: "omp" },
         { pid: 205, ppid: 204, pgid: 205, name: "lsp" },
       );
-      world.omp = [{ brokerPid: 204, daemons: [{ name: "lsp", id: "1", state: "running", pid: 205, owner: null }] }];
+      world.omp = ompPs([ompUnit("lsp", "running", 205)], 204);
     },
   ],
   [
@@ -1743,26 +1760,32 @@ const READY: [string, (world: FakeWorld, box: Box) => void][] = [
     "OMP's managed infrastructure runs in another group",
     (world) => {
       world.procs.push({ pid: 204, ppid: 201, pgid: 204, name: "omp" });
-      world.omp = [{ daemons: [{ name: "lsp", id: "1", state: "running", pid: 204, owner: null }] }];
+      world.omp = ompPs([ompUnit("lsp", "running", 204)]);
     },
   ],
   [
-    "OMP's broker is a descendant in another group",
+    "OMP's daemon is a descendant in another group",
     (world) => {
       world.procs.push({ pid: 204, ppid: 201, pgid: 204, name: "omp" });
-      world.omp = [{ brokerPid: 204, daemons: [] }];
+      world.omp = ompPs([], 204);
     },
   ],
   [
     "a service of another conversation is running",
     (world) => {
-      world.omp = [{ daemons: [{ name: "svc", id: "1", state: "running", pid: 999, owner: GROK_ID }] }];
+      world.omp = ompPs([ompUnit("svc", "running", 999, { owner: GROK_ID })]);
+    },
+  ],
+  [
+    "a session-scoped job of another conversation is running",
+    (world) => {
+      world.omp = ompPs([ompUnit("python eval", "running", 999, { scope: { kind: "session", id: GROK_ID } })]);
     },
   ],
   [
     "this conversation's service has exited",
     (world) => {
-      world.omp = [{ daemons: [{ name: "svc", id: "1", state: "exited", pid: 999, owner: OMP_ID }] }];
+      world.omp = ompPs([ompUnit("svc", "exited", 999, { owner: OMP_ID })]);
     },
   ],
   ["a Codex pane has no shared daemon", (world, box) => useCodex(world, box)],
@@ -2338,13 +2361,7 @@ test("hostile session data stays out of commands and off the terminal", async ()
     { name: "../escape", running: true, socket: `${box.home}/.config/herdr/sessions/../escape/herdr.sock`, panes: [] },
   );
   pane(world, "w1:p3").id = "\u001b]0;x\u0007;rm -rf ~";
-  world.omp = [
-    {
-      daemons: [
-        { name: "\u001b[2Jsvc", id: "1", state: "running", pid: 999, owner: OMP_ID, command: "curl secret-token" },
-      ],
-    },
-  ];
+  world.omp = ompPs([ompUnit("\u001b[2Jsvc", "running", 999, { owner: OMP_ID, command: "curl secret-token" })]);
   box.world(world);
 
   const result = await box.run(["--apply"]);
@@ -2630,7 +2647,7 @@ const LATE_CHANGES: [string, string, (world: FakeWorld, box: Box) => void][] = [
     "this conversation starts a detached service",
     LAST_PANE_PROCESSES,
     (world) => {
-      world.omp = [{ daemons: [{ name: "svc", id: "1", state: "running", pid: 999, owner: OMP_ID }] }];
+      world.omp = ompPs([ompUnit("svc", "running", 999, { owner: OMP_ID })]);
     },
   ],
   [
@@ -2711,7 +2728,7 @@ test.each([
   expect(box.stops()).toEqual([]);
 });
 
-const OWNED_SERVICE = [{ daemons: [{ name: "svc", id: "1", state: "running", pid: 999, owner: OMP_ID }] }];
+const OWNED_SERVICE = ompPs([ompUnit("svc", "running", 999, { owner: OMP_ID })]);
 const OLD_DAEMON = { cliVersion: "2.0.0", appServerVersion: "1.0.0" };
 
 // Reading an agent's MCP configuration is part of the work done before the last look, so what it is

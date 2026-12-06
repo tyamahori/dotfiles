@@ -405,30 +405,41 @@ export function parseProcessInfo(json: unknown): PaneProcesses | undefined {
   };
 }
 
+// The conversation a unit belongs to: its owner field, else its session scope. null marks shared
+// infrastructure (no owner, global or project scope); undefined, a unit that cannot be told apart.
+function unitOwner(unit: Json): string | null | undefined {
+  const scope = asObject(unit.scope);
+  const owner = unit.owner ?? (scope.kind === "session" ? scope.id : undefined);
+  if (typeof owner === "string") return owner || undefined;
+  return owner === undefined && (scope.kind === "global" || scope.kind === "project") ? null : undefined;
+}
+
 // Keeps only ownership and pids: the inventory also holds service command lines, which may carry secrets.
-// Returns false for a running entry whose owner is neither a session nor OMP's explicit null: that
-// entry might be this session's work, so the inventory as a whole cannot clear anything.
-function addOmpDaemon(inventory: OmpInventory, daemon: Json): boolean {
-  if (INACTIVE_DAEMON.test(asString(daemon.state) ?? "")) return true;
-  const owner = daemon.owner;
-  if (typeof owner === "string" && owner) {
-    inventory.owned.set(owner, [...(inventory.owned.get(owner) ?? []), inert(asString(daemon.name) ?? "?")]);
+// Returns false for a unit nobody can be told to own: it might be this session's work, so the
+// inventory as a whole cannot clear anything.
+function addOmpUnit(inventory: OmpInventory, unit: Json): boolean {
+  if (INACTIVE_DAEMON.test(asString(unit.state) ?? "")) return true;
+  const owner = unitOwner(unit);
+  if (owner === undefined) return false;
+  if (owner) {
+    inventory.owned.set(owner, [...(inventory.owned.get(owner) ?? []), inert(asString(unit.label) ?? "?")]);
     return true;
   }
-  if (owner !== null) return false;
-  const pid = asNumber(daemon.pid);
-  if (pid !== undefined) inventory.infra.add(pid);
+  for (const pid of asArray(unit.pids)) {
+    if (typeof pid === "number") inventory.infra.add(pid);
+  }
   return true;
 }
 
+// omp 19 lists every unit under one per-user daemon: { daemon: { pid }, reports: [{ scope, units }] }.
 export function parseOmpInventory(json: unknown): OmpInventory | undefined {
-  if (!Array.isArray(json)) return undefined;
+  const root = asObject(json);
+  if (!Array.isArray(root.reports)) return undefined;
   const inventory: OmpInventory = { owned: new Map(), infra: new Set() };
-  for (const item of json) {
-    const scope = asObject(item);
-    const broker = asNumber(scope.brokerPid);
-    if (broker !== undefined) inventory.infra.add(broker);
-    if (!asArray(scope.daemons).every((daemon) => addOmpDaemon(inventory, asObject(daemon)))) return undefined;
+  const daemon = asNumber(asObject(root.daemon).pid);
+  if (daemon !== undefined) inventory.infra.add(daemon);
+  for (const report of root.reports) {
+    if (!asArray(asObject(report).units).every((unit) => addOmpUnit(inventory, asObject(unit)))) return undefined;
   }
   return inventory;
 }
