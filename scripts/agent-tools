@@ -12,8 +12,13 @@ REPO_ROOT="$(cd -P "$(dirname "$0")/.." && pwd)"
 # Machine-wide diagram/review toolchain. Unlike ordinary third-party skills,
 # these are explicit cross-host integrations used from any repository, so keep
 # them global and bootstrap them here when missing.
+# Same verified path as update-tools: the installer runs from a file, and only
+# after its GitHub attestation checks out.
 if ! command -v plannotator >/dev/null 2>&1 || [[ ! -e $HOME/.agents/skills/plannotator-review/SKILL.md ]]; then
-	curl -fsSL https://plannotator.ai/install.sh | bash -s -- --non-interactive
+	installer="$(mktemp)"
+	curl -fsSL https://plannotator.ai/install.sh -o "$installer"
+	bash "$installer" --non-interactive --verify-attestation
+	rm -f "$installer"
 fi
 
 # Marketing skill pack (CRO, copywriting, SEO, growth): the whole repository

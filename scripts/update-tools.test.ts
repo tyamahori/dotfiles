@@ -48,7 +48,9 @@ function sandbox() {
 
 test.each([
   ["Darwin", "none", 0, true],
+  ["Darwin", "update", 3, false],
   ["Darwin", "upgrade", 3, false],
+  ["Darwin", "cleanup", 3, true],
   ["Darwin", "python", 3, true],
   ["Darwin", "bun", 3, true],
   // tool-restart --cleanup-check reports a process still on an old keg.
@@ -61,6 +63,8 @@ test.each([
   const log = existsSync(join(home, "brew.log")) ? readFileSync(join(home, "brew.log"), "utf8") : "";
   expect(log.includes("cleanup")).toBe(cleaned);
   if (fail === "upgrade" || fail === "omp") expect(result.stderr.toString()).toContain("update-tools: ");
+  // A failed brew update does not cancel the upgrades after it.
+  if (fail === "update") expect(log).toContain("upgrade --cask --greedy");
 });
 
 test("hook state older than a week is removed and newer state is kept", () => {

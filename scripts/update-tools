@@ -26,14 +26,15 @@ has() { command -v "$1" >/dev/null 2>&1; }
 
 macos=false
 [ "$(uname)" = Darwin ] && macos=true
-brew_ok=false
+brew_ok=true
+# Each step on its own: a failed `brew update` still lets the upgrades run on
+# the metadata already there.
+brew_step() { "$@" || { fail $? "$*"; brew_ok=false; }; }
 if $macos; then
 	export HOMEBREW_NO_INSTALL_CLEANUP=1
-	if brew update && brew upgrade && brew upgrade --cask --greedy; then
-		brew_ok=true
-	else
-		fail $? "brew update/upgrade"
-	fi
+	brew_step brew update
+	brew_step brew upgrade
+	brew_step brew upgrade --cask --greedy
 	# upgrade never reconciles against the Brewfile; surface drift here.
 	brew bundle check --file "$HOME/.Brewfile" >/dev/null ||
 		echo "update-tools: ~/.Brewfile is not satisfied; see brew bundle check --verbose" >&2
@@ -49,7 +50,9 @@ if has devbox; then
 	lock="$repo/devbox/devbox.lock"
 	semgrep='path:./semgrep#semgrep'
 	if [ -f "$lock" ] && ! jq -e --arg p "$semgrep" '.packages[$p] | . == null or .resolved == $p' "$lock" >/dev/null; then
-		jq --arg p "$semgrep" '.packages[$p].resolved = $p' "$lock" >"$lock.tmp" && mv "$lock.tmp" "$lock"
+		tmp=$(mktemp "$lock.XXXXXX")
+		{ jq --arg p "$semgrep" '.packages[$p].resolved = $p' "$lock" >"$tmp" && mv "$tmp" "$lock"; } ||
+			{ fail $? "devbox.lock semgrep restore"; rm -f "$tmp"; }
 	fi
 fi
 
@@ -65,8 +68,9 @@ if has claude; then
 	# to Claude. No -y: an install command a marketplace changed is shown for
 	# confirmation, and an unattended run fails on it instead of accepting it.
 	plugins=$(mktemp)
-	if claude plugin list --json >"$plugins"; then
-		for id in $(jq -r '[.[] | select(.scope == "user") | .id | select(endswith("@builtin") | not)] | unique[]' "$plugins"); do
+	if claude plugin list --json >"$plugins" &&
+		ids=$(jq -r '[.[] | select(.scope == "user") | .id | select(endswith("@builtin") | not)] | unique[]' "$plugins"); then
+		for id in $ids; do
 			run claude plugin update --scope user "$id"
 		done
 	else
@@ -143,7 +147,7 @@ if $macos; then
 		echo "update-tools: skipped brew cleanup after the failed upgrade" >&2
 	# Nonzero also covers "could not inspect": cleanup is the part that can wait.
 	elif "$here/tool-restart" --cleanup-check; then
-		brew cleanup
+		run brew cleanup
 	else
 		echo "update-tools: skipping brew cleanup; run tool-restart --apply outside Herdr, then update-tools again" >&2
 	fi
@@ -151,7 +155,7 @@ fi
 
 # A copy earlier on PATH wins over the one updated above and never moves (a
 # stale ~/.local/bin/grok once shadowed the grok-build cask).
-for tool in claude codex omp herdr grok agent cursor-agent kiro-cli copilot plannotator hunk jbcontext ollama; do
+for tool in claude codex omp herdr grok agent cursor-agent kiro-cli copilot qwen plannotator hunk jbcontext ollama; do
 	found=$(type -ap "$tool")
 	[ -n "$found" ] || continue
 	copies=$(printf '%s\n' "$found" | while IFS= read -r path; do realpath "$path"; done | sort -u | wc -l)
