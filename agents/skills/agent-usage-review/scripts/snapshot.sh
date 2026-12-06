@@ -1044,6 +1044,13 @@ else
 fi
 
 echo
+if ! command -v uv >/dev/null 2>&1; then
+	printf '### レビュー往復\n\n- 取得不能（uv がない）\n'
+elif ! uv run --script "$SCRIPT_DIR/review-rounds.py" --days "$DAYS" 2>/dev/null; then
+	printf '### レビュー往復\n\n- 取得不能（review-rounds.py が失敗した）\n'
+fi
+
+echo
 echo "### 制約"
 echo
 # shellcheck disable=SC2016 # backticks are literal markdown code-span text, not expansion
