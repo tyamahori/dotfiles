@@ -501,8 +501,8 @@ testing, remediation, and CI scanning. `scripts/python` installs the Strix CLI
 with `uv tool install --upgrade strix-agent`. Local scans still require running
 Docker and LLM provider credentials; the managed cloud requires an account.
 Only scan targets you own or have explicit permission to test.
-`scripts/brewUpdate` also calls `scripts/python`, so `brewup` updates both
-debugpy and Strix through the same installation script.
+`update-tools` also calls `scripts/python`, so one update covers debugpy
+and Strix through the same installation script.
 
 `security-audit` (`cloudflare/security-audit-skill`) is global too. Agents
 use its guidance mode for the independent review that `software-design`'s
@@ -515,7 +515,7 @@ needing validation when that sandbox is unavailable. Loading it authorizes
 no live probes, paid scans, or Strix runs.
 
 `scripts/skill-sync --check` compares the recorded commit with upstream HEAD;
-`scripts/brewUpdate` runs it so drift shows up during the routine update.
+`update-tools` runs it so drift shows up during the routine update.
 `scripts/skill-sync --apply` replaces the files with upstream, re-applies
 `local.patch`, and records the new commit; review with `git diff` and commit.
 If the patch stops applying, resolve by hand and regenerate it: copy the
@@ -523,7 +523,7 @@ upstream subpath into a scratch git repo, commit it, rsync the vendored
 directory over it (excluding `.openskills.json` and `local.patch`), and save
 `git diff` as `local.patch`.
 
-`scripts/tool-release-review` runs at the end of `scripts/brewUpdate`. When
+`scripts/tool-release-review` runs near the end of `update-tools`. When
 the installed herdr, omp, Claude Code, or Codex version differs from the last
 reviewed one, the script fetches the release notes in that range verbatim
 with `gh`, and `claude -p --restricted` (Read/Glob/Grep confined to this repo
@@ -532,7 +532,7 @@ untrusted) compares them with this repo's config, writing a report to
 `~/.local/state/tool-release-review/` (mode 0700), sorted into required
 changes, optional features, and checked non-impacts. A failed fetch or an
 empty report is retried on the next run; the review is capped at 15 minutes
-so `brewUpdate` cannot hang on it. A macOS notification follows; inside herdr
+so `update-tools` cannot hang on it. A macOS notification follows; inside herdr
 a review pane opens unfocused (`TOOL_RELEASE_REVIEW_PANE=off` disables it).
 `--apply` (herdr `prefix+shift+u`) starts Claude on the latest report with the
 same `--restricted` confinement (file tools only, no shell, web, or MCP; every
@@ -582,7 +582,7 @@ extensions in `omp/extensions/`:
   Claude/Codex/Copilot CLI invoke `scripts/deny-command-hook.ts` with Bun
   (Copilot through `copilot/hooks/dotfiles.json`, sharing Codex's rules), and OMP loads
   `omp/extensions/deny-commands.ts`. The guard redirects bare Python to uv,
-  simple curl web fetches to ax, and `brew upgrade` to `scripts/brewUpdate`
+  simple curl web fetches to ax, and `brew upgrade` to `scripts/update-tools`
   only when the replacement executable is available. Shell reads
   (`cat`/`head`/`tail`/`sed -n`) redirect to the read tool in Claude/OMP, not
   Codex. Shell search (`grep`/`rg`/`find`) redirects only in OMP: Claude
@@ -786,7 +786,7 @@ older than what is installed, and restarts them through Herdr's native session
 restore after one approval. It compares the executable each process actually
 maps (`lsof` path and inode, plus Herdr's and Sheprd's own status) with the
 installed one, so it needs no baseline and also catches self-updates made
-outside `scripts/brewUpdate`. A process whose executable cannot be identified,
+outside `update-tools`. A process whose executable cannot be identified,
 including one `lsof` reports without an inode, is reported as unknown, never as
 current or as an update to restart for.
 
@@ -794,7 +794,7 @@ current or as an update to restart for.
 | --- | --- |
 | `tool-restart`, `--status`, `--json` | Reports installed and running versions, pending and unknown processes, each affected session, and why it would be deferred. The JSON carries no conversation references or argv. |
 | `--notify` | Sends one `terminal-notifier` alert per stale state and stops nothing. `launchd/com.tyamahori.tool-restart.plist` runs it at load and every 30 minutes. |
-| `--cleanup-check` | Exits nonzero while an old or unidentifiable executable could still be using a Homebrew keg. `scripts/brewUpdate` skips `brew cleanup` then; rerun it after restarting. |
+| `--cleanup-check` | Exits nonzero while an old or unidentifiable executable could still be using a Homebrew keg. `update-tools` skips `brew cleanup` then; rerun it after restarting. |
 | `--apply` | Shows the plan, asks for `yes` once, and restarts what is ready. There is no unattended form. |
 | `--apply --session <name>` | The same for one local session; other sessions and the GUI are left alone even when stale. |
 
@@ -1049,14 +1049,10 @@ update-my-dotfiles
 git add -- <files you chose>
 ./scripts/sync
 
-# Update brew formulae and casks (macOS) or the OMP binary (Linux)
-./scripts/brewUpdate
-
-# Bump devbox global packages; commit devbox/devbox.lock afterwards
-(cd "$(devbox global path)" && devbox global update)
-
-# Reapply OMP plugins and managed links after `omp update`
-omp-apply
+# Update every machine-global tool: brew (or the OMP binary on Linux), devbox
+# global, agent tooling, AI plugins and skills, Bun/uv/npm globals, then
+# restart stale sessions; commit devbox/devbox.lock afterwards
+update-tools
 
 # Visualize disk usage on the desktop
 ./scripts/clean
@@ -1076,12 +1072,12 @@ nix flake update --flake path:./devbox/semgrep
 evaluation rejects an external directory symlink. Edit the repository copy,
 not the installed copy. Remove the override once the upstream Semgrep package
 selects a compatible MCP dependency.
-Run `devbox global update` from the global project directory as shown above;
-Devbox resolves local-flake metadata relative to the caller's directory.
+`update-tools` runs `devbox global update` from the global project directory,
+because Devbox resolves local-flake metadata relative to the caller's directory.
 Devbox may rewrite this package's `resolved` field in `devbox/devbox.lock`
-to an absolute local path during an update. Keep that field as
-`path:./semgrep#semgrep` before committing; `devbox/semgrep/flake.lock` pins
-the actual upstream source.
+to an absolute local path during an update; `update-tools` puts
+`path:./semgrep#semgrep` back, and `devbox/semgrep/flake.lock` pins the
+actual upstream source.
 
 On aarch64-linux (arm64 OrbStack VMs) the package is excluded via
 `excluded_platforms`: nixpkgs' patchelf aborts on the prebuilt `semgrep-core`
@@ -1106,16 +1102,40 @@ before application; local edits are not stashed, committed, or pushed.
 Diverged history or conflicting local edits require manual resolution.
 Application failures leave the fetched changes in place; fix the error and
 rerun the command. Open a new shell or agent session to load updated settings.
-This command does not schedule updates or upgrade Homebrew/Devbox packages.
+This command does not schedule updates or upgrade installed tools.
 
-The interactive `brewup` alias invokes `scripts/brewUpdate`. It defers
-`brew cleanup` while `tool-restart --cleanup-check` finds a running tool on
-an old or unidentifiable executable. Restart those sessions
-(`tool-restart --apply`) and rerun the script to finish cleanup. It also
-removes agent hook state older than a week from `~/.cache`
-(`agent-japanese-prose`, `agent-fail-fast`).
-If `brew update`/`brew upgrade` (or `omp update` on Linux) fails, the script
-still runs the remaining steps, then exits with the first failure's status.
+`update-tools` (`scripts/update-tools`, linked into `~/.local/bin` by
+`scripts/link`) updates every machine-global tool in one pass:
+
+1. Homebrew formulae and casks (`--greedy`) with install cleanup deferred, or
+   `omp update` on Linux.
+2. `devbox global update`.
+3. `scripts/agent-tools`: installs newly declared agent tooling and, in an
+   interactive terminal, updates herdr plugins after herdr's own preview.
+4. AI plugins and skills: Claude Code marketplaces and every user-scope plugin
+   (`claude plugin update`, which shows a changed install command for
+   confirmation), Codex marketplaces, OMP marketplace plugins
+   (`omp plugin upgrade`; exact pins from `scripts/omp-plugins` stay), and
+   global skills (`npx skills update -g`).
+5. The Plannotator CLI, when its version is behind the latest GitHub release,
+   through its installer with `--verify-attestation`.
+6. `bun upgrade`, `scripts/python`, `uv tool upgrade --all`, `npm update -g`,
+   then `omp-apply`.
+7. Hook state older than a week in `~/.cache` (`agent-japanese-prose`,
+   `agent-fail-fast`), the herdr skill, `skill-sync --check`, and
+   `tool-release-review`.
+8. On macOS, in an interactive terminal outside Herdr and Sheprd,
+   `tool-restart --apply`; then `brew cleanup` unless
+   `tool-restart --cleanup-check` still finds a running tool on an old or
+   unidentifiable executable. Inside Herdr, run `tool-restart --apply` from
+   Terminal.app and rerun `update-tools` to finish cleanup.
+9. Reports any AI CLI (claude, codex, omp, herdr, grok, cursor-agent,
+   kiro-cli, copilot, plannotator, and others) that has a second, different
+   copy on PATH: the first one runs and the updated one never does. Remove
+   the copy the owning layer does not manage.
+
+A failed step does not stop the later ones; the command exits with the first
+failure's status, or 1 when only a PATH shadow was found.
 
 ## Optional / Manual steps
 
@@ -1145,7 +1165,7 @@ duplicate silently shadows the brew copy and forks behavior.
   the repo copies change); restrict OS-specific packages with `--platform`.
 - **Official Bun** (`scripts/devbox`) — install to `~/.bun/bin` from
   `https://bun.com/install` so security updates do not wait for nixpkgs.
-  `scripts/brewUpdate` updates it with `bun upgrade`. Do not add Bun back
+  `update-tools` updates it with `bun upgrade`. Do not add Bun back
   to Devbox or Homebrew.
 - **`~/.Brewfile`** (`scripts/apps`) — macOS-integrated tools and casks:
   anything touching Keychain, launchd, notifications, or a GUI.

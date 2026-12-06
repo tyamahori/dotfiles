@@ -345,7 +345,7 @@ fi
 echo
 echo "## ツール鮮度 (brew outdated)"
 echo
-echo '> ローカルの brew metadata 基準（この snapshot は brew update を実行しない）。更新判断は人間が行い、実行は scripts/brewUpdate を使う。'
+echo '> ローカルの brew metadata 基準（この snapshot は brew update を実行しない）。更新判断は人間が行い、実行は update-tools を使う。'
 echo
 if command -v brew >/dev/null 2>&1; then
 	BREW_OUTDATED="$(brew outdated --formula 2>/dev/null)"

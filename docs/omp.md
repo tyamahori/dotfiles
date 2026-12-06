@@ -625,9 +625,10 @@ OMP 本体の入手経路は OS ごとに 1 つだけです。macOS は Brewfile
 パッケージがあると PATH 上で先に見つかり、古い版が使われるので、
 `scripts/apps` が Linux で削除します。
 
-更新は `scripts/brewUpdate`（`brewup`）で行います。macOS では `brew upgrade`
-が、Linux では `omp update` が本体を更新します。更新した後は、プラグインと
-dotfiles のリンクを再適用します。
+更新は `update-tools` で行います。macOS では `brew upgrade` が、Linux では
+`omp update` が本体を更新し、続けて `omp plugin upgrade` が marketplace plugin
+を更新し、最後に `omp-apply` がプラグインと dotfiles のリンクを再適用します。
+本体だけを手で更新したときは、次を実行します。
 
 ```bash
 omp-apply
@@ -755,7 +756,7 @@ Claude Code・Codex・Copilot CLI のフック実行には、`scripts/devbox` �
 | shell による閲覧・検索 | 専用の Read / Grep / Glob 系ツール | Claude Code、OMP |
 | shell の `grep` / `rg` / `ugrep` など（`-l` 検索とパイプ途中のフィルタは除く） | `rg -l` で候補を出し、grep ツールでファイルを明示して検索 | Copilot CLI |
 | 単純な `curl` の Web 取得 | `ax`（最初に `~/.agents/skills/ax/SKILL.md` を読む） | 四 CLI |
-| `brew upgrade` | `scripts/brewUpdate` | 四 CLI |
+| `brew upgrade` | `scripts/update-tools` | 四 CLI |
 | `.env` 系資格情報ファイルの shell 経由の閲覧 | 読ませない（代替なし） | 四 CLI |
 | `--draft` なしの `gh pr create` | `--draft` を付けて再実行 | 四 CLI |
 | `brew install` / `npm i -g` / `pip install` / `go install` / `cargo install` などの場当たり導入 | 所有ファイル（`~/.Brewfile`、`devbox/devbox.json`、`scripts/python`、`scripts/apps`）へ追記して所有スクリプトを実行 | 四 CLI |
@@ -775,7 +776,7 @@ Claude Code・Codex・Copilot CLI のフック実行には、`scripts/devbox` �
 フックの故障で拒否されたら、エラーの表示を見て、Bun（`~/.bun/bin/bun`。`scripts/devbox` で導入）、`~/dotfiles/scripts/deny-command-hook.ts` のパス、そこから読み込むファイルを直します。
 フックを無効にすると判定なしで操作が実行されるので、無効にして回避しないでください。
 
-uv、ax、brewUpdate への誘導は、代替コマンドが実行可能な場合だけ発動します。
+uv、ax、update-tools への誘導は、代替コマンドが実行可能な場合だけ発動します。
 専用の閲覧・検索ツールの有無は、適用する CLI で区別します。
 ルールに `requireEnv` を書くと、指定した環境変数がすべてその値のときだけ適用します。Herdr 前提のルールはこれで Herdr の外では発動しません。
 `curl` は用途を誤判定しないよう、URL 一つと `-f` / `-s` / `-S` / `-L` などによる単純な取得に絞ります。
