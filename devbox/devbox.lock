@@ -1654,7 +1654,7 @@
       }
     },
     "path:./semgrep#semgrep": {
-      "last_modified": "1970-01-01T00:00:00Z",
+      "last_modified": "2026-11-04T13:04:06Z",
       "resolved": "path:./semgrep#semgrep"
     },
     "php@latest": {
