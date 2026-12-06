@@ -34,7 +34,7 @@ function sessionRecord(event: unknown, ctx: unknown): Rec | undefined {
   };
 }
 
-export default function (pi: ExtensionHandlerApi): void {
+export default function sessionIndex(pi: ExtensionHandlerApi): void {
   pi.on("session_start", (event, ctx) => {
     try {
       const record = sessionRecord(event, ctx);

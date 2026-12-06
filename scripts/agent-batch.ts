@@ -167,9 +167,12 @@ export async function runBatch(settings: Settings, briefs: string[]): Promise<Re
   return results;
 }
 
+const ESCAPED_PIPE = String.raw`\|`;
+
 export function summary(results: Result[]): string {
   const rows = results.map(
-    (r) => `| ${r.slug} | ${r.verdict} | ${r.minutes} | \`${r.branch}\` | ${r.note.replaceAll("|", "\\|") || "—"} |`,
+    (r) =>
+      `| ${r.slug} | ${r.verdict} | ${r.minutes} | \`${r.branch}\` | ${r.note.replaceAll("|", ESCAPED_PIPE) || "—"} |`,
   );
   const met = results.filter((r) => r.verdict === "met").length;
   return [
@@ -208,7 +211,7 @@ gets the branch batch/<slug> in a worktree next to the repository. The verdict p
 
 function numberFlag(flags: Map<string, string>, name: string, fallback: number): number {
   const value = Number(flags.get(name) ?? fallback);
-  if (!(value > 0)) throw new UsageError(`${name} takes a positive number`);
+  if (Number.isNaN(value) || value <= 0) throw new UsageError(`${name} takes a positive number`);
   return value;
 }
 
@@ -224,8 +227,11 @@ async function main(args: string[]): Promise<number> {
   const flags = new Map<string, string>();
   const briefs: string[] = [];
   for (let index = 0; index < args.length; index += 1) {
-    if (args[index].startsWith("--")) flags.set(args[index], args[(index += 1)] ?? "");
-    else briefs.push(resolve(args[index]));
+    const arg = args[index];
+    if (arg.startsWith("--")) {
+      index += 1;
+      flags.set(arg, args[index] ?? "");
+    } else briefs.push(resolve(arg));
   }
   if (briefs.length === 0 || flags.has("--help")) throw new UsageError(USAGE);
   const missing = briefs.find((brief) => !existsSync(brief));

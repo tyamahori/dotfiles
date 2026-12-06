@@ -66,8 +66,14 @@ const DEFAULT_TIMEOUT_SECONDS = 600;
 
 class UsageError extends Error {}
 
+// Absolute paths, not PATH lookups: a git, bash, or grep planted in a writable
+// PATH directory must not run as the gate (Sonar S4036).
 function git(root: string, args: string[], input?: string): string {
-  const result = spawnSync("git", ["-C", root, ...args], { encoding: "utf8", input, maxBuffer: 256 * 1024 * 1024 });
+  const result = spawnSync("/usr/bin/git", ["-C", root, ...args], {
+    encoding: "utf8",
+    input,
+    maxBuffer: 256 * 1024 * 1024,
+  });
   if (result.status !== 0) throw new Error(`git ${args[0]} failed: ${result.stderr.trim() || result.error?.message}`);
   return result.stdout;
 }
@@ -77,14 +83,15 @@ function lines(output: string): string[] {
 }
 
 export function toplevel(cwd: string): string | undefined {
-  const result = spawnSync("git", ["-C", cwd, "rev-parse", "--show-toplevel"], { encoding: "utf8" });
+  const result = spawnSync("/usr/bin/git", ["-C", cwd, "rev-parse", "--show-toplevel"], { encoding: "utf8" });
   return result.status === 0 ? result.stdout.trim() : undefined;
 }
 
 function changedPaths(root: string, base: string): string[] {
   const tracked = lines(git(root, ["diff", "--name-only", "-z", base, "--", ".", AGENT_OUTPUT]));
   const untracked = lines(git(root, ["ls-files", "--others", "--exclude-standard", "-z", "--", ".", AGENT_OUTPUT]));
-  return [...new Set([...tracked, ...untracked])].sort();
+  // Code-unit order, as before: the worktree digest depends on it.
+  return [...new Set([...tracked, ...untracked])].sort((a, b) => (a < b ? -1 : 1));
 }
 
 /**
@@ -204,7 +211,8 @@ function parse(args: string[]): Options {
     } else if (BOOLEAN_FLAGS.has(arg)) {
       options.flags.set(arg, "true");
     } else {
-      const value = args[(index += 1)];
+      index += 1;
+      const value = args[index];
       if (value === undefined) throw new UsageError(`${arg} needs a value`);
       const list = LIST_OPTIONS[arg];
       if (list) options[list].push(value);
@@ -222,7 +230,7 @@ function required(options: Options, flag: string): string {
 
 function timeoutSeconds(options: Options): number {
   const timeout = Number(options.flags.get("--timeout") ?? DEFAULT_TIMEOUT_SECONDS);
-  if (!(timeout > 0)) throw new UsageError("--timeout takes seconds");
+  if (Number.isNaN(timeout) || timeout <= 0) throw new UsageError("--timeout takes seconds");
   return timeout;
 }
 
@@ -247,11 +255,11 @@ function appendChecks(root: string, contract: Contract, options: Options): void 
 function describe(root: string, contract: Contract): string {
   const tree = worktree(root, contract.base);
   const open = unmet(root, contract, tree);
-  const rows = contract.checks.map((check) =>
-    check.kind === "cmd"
-      ? `  ${check.id} [${check.status}, ${check.baseline === "fail" ? "red before the work" : "already green before the work"}] ${check.run}`
-      : `  ${check.id} [evidence] ${check.path}`,
-  );
+  const rows = contract.checks.map((check) => {
+    if (check.kind !== "cmd") return `  ${check.id} [evidence] ${check.path}`;
+    const before = check.baseline === "fail" ? "red before the work" : "already green before the work";
+    return `  ${check.id} [${check.status}, ${before}] ${check.run}`;
+  });
   return [
     `done-contract ${contract.id}: ${contract.goal}`,
     `scope: ${contract.scope.join(", ") || "(unrestricted)"}`,
@@ -340,7 +348,7 @@ function commandDrop(root: string, options: Options): string {
 }
 
 function runCheck(root: string, check: CommandCheck, timeoutSeconds: number): void {
-  const result = spawnSync("bash", ["-c", check.run], {
+  const result = spawnSync("/bin/bash", ["-c", check.run], {
     cwd: root,
     encoding: "utf8",
     timeout: timeoutSeconds * 1000,
@@ -399,7 +407,7 @@ function commandClose(root: string, options: Options): string {
 /** True when this session's transcript shows it created or verified the contract. */
 function ownedBy(transcriptPath: unknown, contractId: string): boolean {
   if (typeof transcriptPath !== "string" || !existsSync(transcriptPath)) return false;
-  return spawnSync("grep", ["-qF", "--", contractId, transcriptPath]).status === 0;
+  return spawnSync("/usr/bin/grep", ["-qF", "--", contractId, transcriptPath]).status === 0;
 }
 
 /**

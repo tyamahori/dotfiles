@@ -17,7 +17,13 @@ type ExtensionApi = {
 };
 
 // コマンド位置（行頭か ; & | ( の直後）の呼び出しだけを見る。status や引数中の文字列は印にしない。
-const OWNING_CALL = /(?:^|[;&|(\n])\s*(?:\S*\/)?done-contract\s+(?:new|add|verify)\b/;
+// 正規表現 1 本で書くとパス部分の照合がバックトラックで二乗時間になるので、区切ってから語で見る。
+function owningCall(command: string): boolean {
+  return command.split(/[;&|(\n]/).some((part) => {
+    const [program, subcommand] = part.trim().split(/\s+/);
+    return program?.split("/").pop() === "done-contract" && /^(?:new|add|verify)\b/.test(subcommand ?? "");
+  });
+}
 
 export default function doneGate(pi: ExtensionApi): void {
   let owner = false;
@@ -32,7 +38,7 @@ export default function doneGate(pi: ExtensionApi): void {
     // subagent 自身のセッションでは session_stop が発火しないので、印も付けない。
     if (event.toolName !== "bash" || ctx?.agent?.kind === "sub") return;
     const command = (event.input as { command?: unknown } | undefined)?.command;
-    if (typeof command === "string" && OWNING_CALL.test(command)) owner = true;
+    if (typeof command === "string" && owningCall(command)) owner = true;
   });
 
   pi.on("session_stop", (_event, ctx): StopResult => {
