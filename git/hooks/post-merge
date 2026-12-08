@@ -1,15 +1,16 @@
 #!/bin/bash
 # After `git pull` in dotfiles, run the follow-up steps here instead of
-# relying on the agent or human to remember them: relink when agents/ or
-# omp/ changed, rerun agent-tools when it changed, and say when running OMP
-# sessions need a restart. Never blocks: post-merge cannot undo the merge.
+# relying on the agent or human to remember them: relink when managed
+# placements, scripts/link, or launchd plists changed, rerun agent-tools when
+# it changed, and say when running OMP or Codex sessions need follow-up. Never
+# blocks: post-merge cannot undo the merge.
 set -uo pipefail
 
 repo_root=$(git rev-parse --show-toplevel)
 changed=$(git diff --name-only ORIG_HEAD HEAD 2>/dev/null) || exit 0
 
-if grep -qE '^(agents|omp)/' <<<"$changed"; then
-	echo "post-merge: agents/ or omp/ changed; running scripts/link" >&2
+if grep -qE '^(agents|claude|codex|copilot|dotfiles|ghostty|git|herdr|homebrew|launchd|omp|ruff|starship)/|^scripts/link$' <<<"$changed"; then
+	echo "post-merge: managed placement changed; running scripts/link" >&2
 	"$repo_root/scripts/link" || echo "post-merge: scripts/link failed (exit $?)" >&2
 fi
 if grep -qx 'scripts/agent-tools' <<<"$changed"; then
@@ -18,5 +19,8 @@ if grep -qx 'scripts/agent-tools' <<<"$changed"; then
 fi
 if grep -qE '^omp/(config\.yml|extensions/)' <<<"$changed"; then
 	echo "post-merge: omp/config.yml or omp/extensions/ changed; restart running OMP sessions to load it" >&2
+fi
+if grep -qx 'codex/hooks.json' <<<"$changed"; then
+	echo "post-merge: codex/hooks.json changed; open /hooks in Codex and trust the updated definition" >&2
 fi
 exit 0
