@@ -10,13 +10,24 @@ set -euo pipefail
 # Reads Claude-style JSON ({tool_input:{file_path}}) on stdin and emits a
 # {decision:"block"} JSON on findings. Consumers: Claude Code, Codex, and OMP.
 
-file=$(jq -r '.tool_input.file_path // empty')
-[ -n "$file" ] && [ -f "$file" ] || exit 0
+payload=$(cat)
+file=$(jq -r '.tool_input.file_path // empty' <<<"$payload")
+cwd=$(jq -r '.cwd // empty' <<<"$payload")
+[ -n "$file" ] || exit 0
+case "$file" in
+  /*) ;;
+  *) [ -n "$cwd" ] && file="${cwd%/}/$file" ;;
+esac
+[ -f "$file" ] || exit 0
+# Canonicalize the parent directory (preserving the leaf name) so dot segments
+# (`.vscode/../data.json`, `.github/./workflows/ci.yml`) and leading `-` names
+# cannot misclassify patterns or act as CLI flags.
+file="$(cd -P -- "$(dirname -- "$file")" && printf '%s/%s' "$(pwd)" "$(basename -- "$file")")"
 
 linter=
 extra_linter=
 case "$file" in
-  */.github/workflows/*.yml|*/.github/workflows/*.yaml) linter=actionlint; extra_linter=zizmor ;;
+  .github/workflows/*.yml|.github/workflows/*.yaml|*/.github/workflows/*.yml|*/.github/workflows/*.yaml) linter=actionlint; extra_linter=zizmor ;;
   # dclint's own discovery pattern: (docker-)?compose*.ya?ml on the basename
   # (a `*/compose*` case pattern would also match a directory named compose).
   *.yml|*.yaml)
@@ -31,7 +42,7 @@ case "$file" in
   # JSONC dialects (comments/trailing commas are legal there) — never jq them.
   # Same list as git/global-hooks/checks/pre-commit-json, so edit time never
   # rejects what commit time accepts.
-  *.jsonc|tsconfig*.json|*/tsconfig*.json|jsconfig*.json|*/jsconfig*.json|*/.vscode/*.json|devcontainer.json|*/devcontainer.json|*/.devcontainer/*.json|*/.devcontainer.json|*/biome.json|*/turbo.json|*/.eslintrc.json) exit 0 ;;
+  *.jsonc|tsconfig*.json|*/tsconfig*.json|jsconfig*.json|*/jsconfig*.json|.vscode/*.json|*/.vscode/*.json|devcontainer.json|*/devcontainer.json|.devcontainer/*.json|*/.devcontainer/*.json|.devcontainer.json|*/.devcontainer.json|biome.json|*/biome.json|turbo.json|*/turbo.json|.eslintrc.json|*/.eslintrc.json) exit 0 ;;
   *.json) linter=jq ;;
   *.ts|*.tsx|*.mts|*.cts|*.js|*.jsx|*.mjs|*.cjs) linter=oxlint ;;
   *.py) linter=ruff ;;

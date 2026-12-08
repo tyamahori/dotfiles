@@ -61,31 +61,44 @@ function commandReason(command: string, client: HookClient, cwd: unknown): strin
   return missing.length > 0 ? templateReason(missing) : undefined;
 }
 
+// Copilot CLI sends camelCase toolName/toolArgs for every tool (no matcher),
+// and a non-zero exit denies the call, so only its shell, read, and Slack MCP
+// tools are parsed.
+function parseCopilotArgs(raw: unknown): unknown {
+  return typeof raw === "string" ? JSON.parse(raw) : raw;
+}
+
+function evaluateCopilotCall(input: Record<string, unknown>): string | undefined {
+  const toolName = typeof input.toolName === "string" ? input.toolName : "";
+  if (toolName === "bash") {
+    const command = toolCommand(parseCopilotArgs(input.toolArgs));
+    return command === undefined ? undefined : commandReason(command, "copilot", input.cwd);
+  }
+  if (Object.hasOwn(COPILOT_READ_TOOLS, toolName)) {
+    return copilotEnvRead(toolName, parseCopilotArgs(input.toolArgs), input.cwd);
+  }
+  if (/slack/i.test(toolName)) {
+    return slackNoticeViolation(toolName, parseCopilotArgs(input.toolArgs));
+  }
+  return undefined;
+}
+
 export function denyCommandHook(client: HookClient, payload: string) {
   const input: unknown = JSON.parse(payload);
   if (!isPlainObject(input)) {
     throw new Error("hook input must be a JSON object");
   }
 
-  // Copilot CLI sends camelCase toolName/toolArgs for every tool (no matcher),
-  // and a non-zero exit denies the call, so only its shell and read tools are parsed.
-  const copilotTool = client === "copilot" && typeof input.toolName === "string" ? input.toolName : "";
-  const copilotReader = Object.hasOwn(COPILOT_READ_TOOLS, copilotTool);
-  const copilotArgs: unknown =
-    (copilotTool === "bash" || copilotReader) && typeof input.toolArgs === "string"
-      ? JSON.parse(input.toolArgs)
-      : input.toolArgs;
-  let toolInput = input.tool_input;
-  if (client === "copilot") toolInput = copilotTool === "bash" ? copilotArgs : undefined;
-  const command = toolCommand(toolInput);
-
   let reason: string | undefined;
-  if (typeof command === "string") {
-    reason = commandReason(command, client, input.cwd);
-  } else if (copilotReader) {
-    reason = copilotEnvRead(copilotTool, copilotArgs, input.cwd);
-  } else if (typeof input.tool_name === "string") {
-    reason = slackNoticeViolation(input.tool_name, toolInput);
+  if (client === "copilot") {
+    reason = evaluateCopilotCall(input);
+  } else if (typeof input.tool_name === "string" && /slack/i.test(input.tool_name)) {
+    reason = slackNoticeViolation(input.tool_name, input.tool_input);
+  } else {
+    const command = toolCommand(input.tool_input);
+    if (typeof command === "string") {
+      reason = commandReason(command, client, input.cwd);
+    }
   }
   if (!reason) return;
   // Copilot CLI reads the decision at the top level, not under hookSpecificOutput.

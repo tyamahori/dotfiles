@@ -606,7 +606,8 @@ extensions in `omp/extensions/`:
   OMP rejects raw `git worktree add` in favor of `herdr worktree create` /
   `open`. Slack MCP posting tools (send/schedule/update, not drafts) are
   rejected unless the body ends with the required automated-post notice
-  (`scripts/slack-notice.ts`; Claude matches `mcp__.*[Ss]lack.*`).
+  (`scripts/slack-notice.ts`; Claude and Codex match `mcp__.*[Ss]lack.*`, and
+  Copilot checks `preToolUse`).
   Authentication, mutations, downloads, and diagnostic curl options remain
   available. This checks agent shell calls, not commands inside existing
   scripts, and never rewrites or runs the rejected command.
