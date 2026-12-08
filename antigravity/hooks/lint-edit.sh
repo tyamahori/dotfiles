@@ -24,7 +24,8 @@ case "$file" in
 	*) file="$cwd/$file" ;;
 esac
 
-result=$(jq -n --arg file "$file" '{tool_input: {file_path: $file}}' | "$HOME/dotfiles/scripts/lint-on-edit")
+hook_input=$(jq -n --arg file "$file" '{tool_input: {file_path: $file}}')
+result=$("$HOME/dotfiles/scripts/lint-on-edit" <<<"$hook_input")
 if [ -z "$result" ]; then
 	printf '{}\n'
 	exit 0

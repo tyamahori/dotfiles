@@ -15,8 +15,8 @@ if [ "$reason_code" != "NO_TOOL_CALL" ] || [ "$fully_idle" = "false" ] || [ -z "
 	exit 0
 fi
 
-result=$(jq -n --arg id "$session_id" --arg cwd "$cwd" '{session_id: $id, cwd: $cwd}' |
-	JAPANESE_PROSE_RUNTIME=agy "$HOME/dotfiles/scripts/japanese-prose-hook-stop")
+hook_input=$(jq -n --arg id "$session_id" --arg cwd "$cwd" '{session_id: $id, cwd: $cwd}')
+result=$(JAPANESE_PROSE_RUNTIME=agy "$HOME/dotfiles/scripts/japanese-prose-hook-stop" <<<"$hook_input")
 
 if [ -z "$result" ]; then
 	printf '{"decision":"stop"}\n'

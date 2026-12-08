@@ -83,13 +83,14 @@ run_prose_hook() {
 		*.md | *.markdown | *.txt) ;;
 		*) return 0 ;;
 	esac
-	jq -n \
+	local hook_input
+	hook_input=$(jq -n \
 		--arg event "$event" \
 		--arg session_id "$session_id" \
 		--arg cwd "$cwd" \
 		--arg file "$file" \
-		'{hook_event_name: $event, session_id: $session_id, cwd: $cwd, tool_input: {file_path: $file}}' |
-		JAPANESE_PROSE_RUNTIME=agy "$HOME/dotfiles/scripts/japanese-prose-hook-edit" >/dev/null
+		'{hook_event_name: $event, session_id: $session_id, cwd: $cwd, tool_input: {file_path: $file}}')
+	JAPANESE_PROSE_RUNTIME=agy "$HOME/dotfiles/scripts/japanese-prose-hook-edit" <<<"$hook_input" >/dev/null
 }
 
 case "$event" in

@@ -195,7 +195,7 @@ test("Antigravity prose Stop hook translates findings into continue on NO_TOOL_C
   expect(
     runHook(
       "japanese-prose-stop.sh",
-      { conversationId: "conv-stop-1", cwd: home, terminationReason: "NO_TOOL_CALL" },
+      { conversationId: "conv-stop-".repeat(8000), cwd: home, terminationReason: "NO_TOOL_CALL" },
       env,
     ),
   ).toEqual({ decision: "continue", reason: "prose finding" });
