@@ -15,6 +15,7 @@ import argparse
 import json
 import re
 import statistics
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -40,53 +41,82 @@ def epoch(iso: str) -> float:
     return datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp()
 
 
+def parse_record(line: str, cutoff: float) -> tuple[dict, float] | None:
+    try:
+        record = json.loads(line)
+    except json.JSONDecodeError:
+        return None
+    if record.get("type") != "message" or "timestamp" not in record:
+        return None
+    end = epoch(record["timestamp"])
+    if end < cutoff:
+        return None
+    return record.get("message") or {}, end
+
+
+def assistant_step(message: dict, end: float, previous: float, previous_tool: str | None) -> float:
+    start = message.get("timestamp", end * 1000) / 1000
+    gap = start - previous
+    step = max(0.0, end - start)
+    if 0 <= gap < IDLE_SECONDS and previous_tool != "ask":
+        step += gap
+    return step
+
+
+def count_turn_reviews(message: dict, names: dict[str, str]) -> int:
+    content = message.get("content")
+    if not isinstance(content, list):
+        return 0
+    added = 0
+    for call in content:
+        if isinstance(call, dict) and call.get("type") == "toolCall":
+            names[call.get("id")] = call.get("name")
+            added += int(is_review(call))
+    return added
+
+
+@dataclass
+class SessionAccumulator:
+    names: dict[str, str] = field(default_factory=dict)
+    previous: float | None = None
+    previous_tool: str | None = None
+    reviews: int = 0
+    active: float = 0.0
+    tail: float = 0.0
+
+    def observe(self, message: dict, end: float) -> None:
+        role = message.get("role")
+        if role == "user":
+            self.previous, self.previous_tool = end, None
+            return
+        if role == "toolResult":
+            self.previous_tool = self.names.get(message.get("toolCallId") or "", self.previous_tool)
+            return
+        if role == "assistant" and self.previous is not None:
+            step = assistant_step(message, end, self.previous, self.previous_tool)
+            self.active += step
+            if self.reviews >= 2:
+                self.tail += step
+            self.reviews += count_turn_reviews(message, self.names)
+            self.previous, self.previous_tool = end, None
+
+
 def session_stats(path: Path, cutoff: float) -> tuple[int, float, float]:
     """(レビュー呼出数, 稼働秒, 2 回目のレビュー呼出より後の稼働秒) を返す。
 
     稼働 = 各 assistant 応答の生成時間 + 直前の event からの間隔。間隔は 1 時間以上か
     ask の回答待ちなら数えない。
     """
-    names: dict[str, str] = {}
-    previous: float | None = None
-    previous_tool: str | None = None
-    reviews = 0
-    active = tail = 0.0
+    acc = SessionAccumulator()
     with path.open(encoding="utf-8", errors="replace") as lines:
         for line in lines:
-            try:
-                record = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if record.get("type") != "message" or "timestamp" not in record:
-                continue
-            message = record.get("message") or {}
-            end = epoch(record["timestamp"])
-            if end < cutoff:
-                continue
-            role = message.get("role")
-            if role == "user":
-                previous, previous_tool = end, None
-            elif role == "toolResult":
-                previous_tool = names.get(message.get("toolCallId") or "", previous_tool)
-            elif role == "assistant" and previous is not None:
-                start = message.get("timestamp", end * 1000) / 1000
-                gap = start - previous
-                step = max(0.0, end - start)
-                if 0 <= gap < IDLE_SECONDS and previous_tool != "ask":
-                    step += gap
-                active += step
-                if reviews >= 2:
-                    tail += step
-                content = message.get("content")
-                for call in content if isinstance(content, list) else []:
-                    if call.get("type") == "toolCall":
-                        names[call.get("id")] = call.get("name")
-                        reviews += is_review(call)
-                previous, previous_tool = end, None
-    return reviews, active, tail
+            parsed = parse_record(line, cutoff)
+            if parsed is not None:
+                acc.observe(*parsed)
+    return acc.reviews, acc.active, acc.tail
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--days", type=int, default=7)
     parser.add_argument("--root", type=Path, default=Path.home() / ".omp/agent/sessions")
@@ -112,7 +142,7 @@ def main(argv: list[str] | None = None) -> int:
     print()
     if not rows or active == 0:
         print("(該当セッションなし)")
-        return 0
+        return
     print(f"- main セッション: {len(rows)}、稼働 {active / 3600:.1f}h")
     if counts:
         print(
@@ -121,8 +151,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print("- レビューを含むセッション: 0")
     print(f"- 2 回目のレビュー呼出より後の稼働: {tail / 3600:.1f}h（全稼働の {tail / active:.0%}）")
-    return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()
