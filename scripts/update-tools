@@ -85,8 +85,21 @@ fi
 
 # Devbox resolves the local semgrep flake relative to the caller's directory
 # and may still write an absolute path into its lock entry (README).
+nix_gc=true
 if has devbox; then
-	(cd "$(devbox global path)" && devbox global update) || fail $? "devbox global update"
+	global=$(devbox global path)
+	# Devbox keeps one profile generation, so the update below leaves the old
+	# closure unrooted. A session started before it may still spawn from that
+	# closure, and runtime roots cover only files open right now. Root it until
+	# the next run moves this link; GC waits when the root cannot be made.
+	profile="$global/.devbox/nix/profile/default"
+	if [ -e "$profile" ]; then
+		root=${XDG_STATE_HOME:-$HOME/.local/state}/update-tools/devbox-previous
+		{ prev=$(realpath "$profile") && mkdir -p "${root%/*}" &&
+			nix-store --realise --add-root "$root" "$prev" >/dev/null; } ||
+			{ fail $? "devbox previous-generation GC root"; nix_gc=false; }
+	fi
+	(cd "$global" && devbox global update) || fail $? "devbox global update"
 	lock="$repo/devbox/devbox.lock"
 	semgrep='path:./semgrep#semgrep'
 	if [ -f "$lock" ] && ! jq -e --arg p "$semgrep" '.packages[$p] | . == null or .resolved == $p' "$lock" >/dev/null; then
@@ -187,9 +200,21 @@ if $macos; then
 		echo "update-tools: skipped brew cleanup after the failed upgrade" >&2
 	# Nonzero also covers "could not inspect": cleanup is the part that can wait.
 	elif "$here/tool-restart" --cleanup-check; then
-		run brew cleanup
+		# --prune=all also drops the download cache, which is only kept for reinstalls.
+		run brew cleanup --prune=all
 	else
 		echo "update-tools: skipping brew cleanup; run tool-restart --apply outside Herdr, then update-tools again" >&2
+	fi
+fi
+
+# nix-collect-garbage -d drops old generations of the user's Nix profiles, then
+# collects the store (no separate nix-store --gc); the devbox root above keeps
+# the closure from before this run's update.
+if has nix-collect-garbage; then
+	if $nix_gc; then
+		run nix-collect-garbage -d
+	else
+		echo "update-tools: skipping nix-collect-garbage until the devbox closure is rooted" >&2
 	fi
 fi
 

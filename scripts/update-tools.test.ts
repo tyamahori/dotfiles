@@ -6,6 +6,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   utimesSync,
@@ -125,6 +126,33 @@ echo '${JSON.stringify(rewritten)}' >"$HOME/devbox/devbox.lock"`,
       "bat@latest": { resolved: "github:NixOS/nixpkgs/abc#bat" },
     },
   });
+});
+
+test.each([
+  ["the pre-update devbox closure is rooted", "none", 0],
+  ["rooting the pre-update devbox closure fails", "nix-store", 3],
+])("when %s, nix GC runs only after the root exists (exit %i)", (_, fail, status) => {
+  const { home, bin, run } = sandbox();
+  const generation = join(home, "store/profile-1");
+  mkdirSync(generation, { recursive: true });
+  mkdirSync(join(home, "global/.devbox/nix/profile"), { recursive: true });
+  symlinkSync(generation, join(home, "global/.devbox/nix/profile/default"));
+  stub(join(bin, "devbox"), `[ "$2" = path ] && { echo "$HOME/global"; exit 0; }\necho "devbox $*" >>"$HOME/nix.log"`);
+  stub(join(bin, "nix-store"), 'echo "nix-store $*" >>"$HOME/nix.log"; [ "$FAIL" = nix-store ] && exit 3; exit 0');
+  stub(join(bin, "nix-collect-garbage"), 'echo "nix-collect-garbage $*" >>"$HOME/nix.log"');
+
+  const result = run("Darwin", fail);
+
+  expect(result.exitCode).toBe(status);
+  const root = join(home, ".local/state/update-tools/devbox-previous");
+  const rooting = `nix-store --realise --add-root ${root} ${realpathSync(generation)}`;
+  const log = readFileSync(join(home, "nix.log"), "utf8").trim().split("\n");
+  if (fail === "none") {
+    expect(log).toEqual([rooting, "devbox global update", "nix-collect-garbage -d"]);
+  } else {
+    expect(log).toEqual([rooting, "devbox global update"]);
+    expect(result.stderr.toString()).toContain("skipping nix-collect-garbage");
+  }
 });
 
 test("Claude plugins update once each in user scope, skipping project-only and builtin ones", () => {

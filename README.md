@@ -1157,11 +1157,21 @@ This command does not schedule updates or upgrade installed tools.
    `agent-fail-fast`), the herdr skill, `skill-sync --check`, and
    `tool-release-review`.
 8. On macOS, in an interactive terminal outside Herdr and Sheprd,
-   `tool-restart --apply`; then `brew cleanup` unless
-   `tool-restart --cleanup-check` still finds a running tool on an old or
-   unidentifiable executable. Inside Herdr, run `tool-restart --apply` from
-   Terminal.app and rerun `update-tools` to finish cleanup.
-9. Reports any AI CLI (claude, codex, omp, herdr, grok, cursor-agent,
+   `tool-restart --apply`; then `brew cleanup --prune=all` (old kegs and the
+   whole download cache) unless `tool-restart --cleanup-check` still finds a
+   running tool on an old or unidentifiable executable. Inside Herdr, run
+   `tool-restart --apply` from Terminal.app and rerun `update-tools` to finish
+   cleanup.
+9. `nix-collect-garbage -d`: drops old Nix profile generations and every store
+   path no root keeps, such as packages replaced by an earlier
+   `devbox global update`. Before each update, `update-tools` roots the devbox
+   profile it is about to replace at
+   `~/.local/state/update-tools/devbox-previous`, so sessions started before
+   the update can keep spawning from it until the next run; when that root
+   cannot be made, the GC is skipped. Rollback to an older generation is gone
+   afterwards. Devbox owns the Nix packages, so the default Nix profile stays
+   empty and needs no `nix profile upgrade`.
+10. Reports any AI CLI (claude, codex, omp, herdr, grok, cursor-agent,
    kiro-cli, copilot, plannotator, and others) that has a second, different
    copy on PATH: the first one runs and the updated one never does. Remove
    the copy the owning layer does not manage.
