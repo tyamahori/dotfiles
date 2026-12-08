@@ -9,8 +9,12 @@ payload=$(cat)
 event=$(jq -r '.hookEventName // empty' <<<"$payload")
 
 # Command substitution strips trailing newlines, so reject control characters in
-# raw JSON before extracting the path string.
-if jq -e '(.toolCall.args.Path // .toolCall.args.TargetFile // "") | (contains("\n") or contains("\r") or contains("\u0000"))' <<<"$payload" >/dev/null 2>&1; then
+# raw JSON before extracting path strings, and validate every present path field
+# (Path and TargetFile) so one safe field cannot shadow another.
+if jq -e '
+	[ .toolCall.args.Path, .toolCall.args.TargetFile | select(. != null) ]
+	| any((type != "string") or (. == "") or contains("\n") or contains("\r") or contains("\u0000"))
+' <<<"$payload" >/dev/null 2>&1; then
 	if [ "$event" = "PreToolUse" ]; then
 		printf '{"decision":"ask"}\n'
 	else
@@ -70,12 +74,27 @@ in_workspace() {
 	return 1
 }
 
-case "$file" in
-	"") ;;
-	"~"/*) file="$HOME/${file#\~/}" ;;
-	/*) ;;
-	*) file="$cwd/$file" ;;
-esac
+expand_path() {
+	case "$1" in
+		"") ;;
+		"~"/*) printf '%s\n' "$HOME/${1#\~/}" ;;
+		/*) printf '%s\n' "$1" ;;
+		*) printf '%s\n' "$cwd/$1" ;;
+	esac
+}
+
+all_targets_in_workspace() {
+	local found=0 candidate full
+	while IFS= read -r candidate; do
+		[ -n "$candidate" ] || continue
+		found=1
+		full=$(expand_path "$candidate")
+		in_workspace "$full" || return 1
+	done < <(jq -r '.toolCall.args.Path // empty, .toolCall.args.TargetFile // empty' <<<"$payload")
+	[ "$found" -eq 1 ]
+}
+
+file=$(expand_path "$file")
 
 run_prose_hook() {
 	[ -n "$session_id" ] || return 0
@@ -96,7 +115,7 @@ run_prose_hook() {
 case "$event" in
 	PreToolUse)
 		decision="ask"
-		if [ -n "$file" ] && in_workspace "$file"; then
+		if all_targets_in_workspace; then
 			decision="allow"
 			run_prose_hook || true
 		fi
