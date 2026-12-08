@@ -32,10 +32,32 @@ const COPILOT_GREP_SCOPE_REASON =
   "The grep/rg tools only search explicitly listed regular files on this machine: a directory, a missing path, or no path at all can pull `.env`-style credential files into context whatever the glob says. List the specific files to search in `path`/`paths`.";
 const AGY_ENV_READ_REASON =
   "`.env`-style credential files are blocked from read_file and shell readers. These files hold plaintext secrets — don't load one into context unless the user explicitly asked you to inspect that exact file.";
+const AGY_RESTRICTED_READ_REASON =
+  "Credential directories under $HOME (.ssh, .aws, .gnupg, .config/gh, .config/gcloud, .config/op, .config/sonar-quality-gate) are blocked from read_file.";
 const AGY_OP_REASON = "1Password CLI (`op`) is blocked for agents on this machine.";
+const AGY_GH_REPO_DELETE_REASON = "`gh repo delete` is blocked for agents on this machine.";
 const ENV_NAME = /(?:^|\/)(?:\.env(?:\.[^/]*)?|[^/]+\.env)$/i;
 const SHELL_ENV_READERS = new Set(["grep", "egrep", "fgrep", "zgrep", "rg", "awk", "gawk", "sed", "gsed"]);
-const RESTRICTED_HOME_DIRS = [".ssh", ".aws", ".config/gh", ".gnupg"];
+const RESTRICTED_HOME_DIRS = [
+  ".ssh",
+  ".aws",
+  ".config/gcloud",
+  ".config/gh",
+  ".config/op",
+  ".config/sonar-quality-gate",
+  ".gnupg",
+];
+const GIT_VALUE_FLAGS = new Set([
+  "-C",
+  "-c",
+  "--git-dir",
+  "--work-tree",
+  "--namespace",
+  "--super-prefix",
+  "--config-env",
+]);
+const GH_VALUE_FLAGS = new Set(["-R", "--repo", "--hostname"]);
+const DOCKER_VALUE_FLAGS = new Set(["-c", "--context", "-H", "--host", "--config", "-l", "--log-level"]);
 
 // Mirrors omp/extensions/deny-env-reads.ts for Copilot's native readers, by
 // name and by symlink target. grep/rg is limited to explicit regular files
@@ -90,117 +112,326 @@ function canonicalPath(path: string): string | undefined {
   }
 }
 
-function workspaceRoots(raw: unknown, fallback: string): string[] {
-  const listed = Array.isArray(raw)
-    ? raw.filter((item): item is string => typeof item === "string" && item !== "")
-    : [];
-  return listed.length > 0 ? listed : [fallback];
-}
-
 function underPrefix(actual: string, root: string): boolean {
   const prefix = root.endsWith(sep) ? root : `${root}${sep}`;
   return actual === root || actual.startsWith(prefix);
 }
 
-function isRestrictedHomePath(actual: string): boolean {
-  const home = canonicalPath(homedir()) ?? homedir();
-  return RESTRICTED_HOME_DIRS.some((rel) => underPrefix(actual, join(home, rel)));
+function userHome(): string {
+  return process.env.HOME || homedir();
 }
 
-function agyTargetPath(args: Record<string, unknown>): string | undefined {
-  const target = typeof args.Path === "string" ? args.Path : args.AbsolutePath;
-  if (typeof target !== "string" || target === "" || /[\r\n\0]/.test(target)) return undefined;
-  return target;
+function isRestrictedHomePath(candidate: string): boolean {
+  const rawHome = userHome();
+  const realHome = canonicalPath(rawHome) ?? rawHome;
+  return RESTRICTED_HOME_DIRS.some(
+    (rel) => underPrefix(candidate, join(rawHome, rel)) || underPrefix(candidate, join(realHome, rel)),
+  );
+}
+
+function agyTargetPaths(args: Record<string, unknown>): string[] | undefined {
+  const present = [args.Path, args.AbsolutePath].filter((v) => v !== undefined);
+  if (present.length === 0) return undefined;
+  const strings = present.filter((v): v is string => typeof v === "string" && v !== "" && !/[\r\n\0]/.test(v));
+  return strings.length === present.length ? strings : undefined;
 }
 
 function isAnyEnvName(...paths: (string | undefined)[]): boolean {
   return paths.some((candidate) => candidate !== undefined && ENV_NAME.test(candidate));
 }
 
-function withinRoots(actual: string, roots: string[]): boolean {
-  return roots.some((root) => {
-    const canonRoot = canonicalPath(resolve(root));
-    return canonRoot !== undefined && underPrefix(actual, canonRoot);
-  });
-}
-
-function agyReadDecision(args: Record<string, unknown>, base: string, roots: string[]): AgyDecision {
-  const target = agyTargetPath(args);
-  if (!target) return { decision: "ask" };
-  const expanded = resolve(base, target.replace(/^~(?=\/|$)/, homedir()));
+function agySinglePathDecision(target: string, base: string): AgyDecision {
+  const expanded = resolve(base, target.replace(/^~(?=\/|$)/, userHome()));
   const actual = canonicalPath(expanded);
   if (isAnyEnvName(target, expanded, actual)) return { decision: "deny", reason: AGY_ENV_READ_REASON };
-  if (!actual || isRestrictedHomePath(actual)) return { decision: "ask" };
-  return { decision: withinRoots(actual, roots) ? "allow" : "ask" };
+  if (isRestrictedHomePath(expanded) || (actual !== undefined && isRestrictedHomePath(actual))) {
+    return { decision: "deny", reason: AGY_RESTRICTED_READ_REASON };
+  }
+  return { decision: actual ? "allow" : "ask" };
 }
 
-function isEnvOperand(word: string, base: string): boolean {
+function agyReadDecision(args: Record<string, unknown>, base: string): AgyDecision {
+  const targets = agyTargetPaths(args);
+  if (!targets) return { decision: "ask" };
+  let fallback: AgyDecision = { decision: "allow" };
+  for (const target of targets) {
+    const res = agySinglePathDecision(target, base);
+    if (res.decision === "deny") return res;
+    if (res.decision === "ask") fallback = res;
+  }
+  return fallback;
+}
+
+function secretOperandReason(word: string, base: string): string | undefined {
   const clean = word.replace(/^--?[^=]*=/, "");
-  if (ENV_NAME.test(clean)) return true;
+  if (ENV_NAME.test(clean)) return AGY_ENV_READ_REASON;
   if (/[*?[{]/.test(clean)) {
     const glob = new Bun.Glob(clean.slice(clean.lastIndexOf("/") + 1).toLowerCase());
-    if ([".env", ".env.local", "x.env"].some((sample) => glob.match(sample))) return true;
+    if ([".env", ".env.local", "x.env"].some((sample) => glob.match(sample))) return AGY_ENV_READ_REASON;
   }
-  const actual = canonicalPath(resolve(base, clean.replace(/^~(?=\/|$)/, homedir())));
-  return actual !== undefined && ENV_NAME.test(actual);
-}
-
-function agyShellEnvOrOpReason(command: string, base: string): string | undefined {
-  for (const { words } of segments(command)) {
-    const index = commandIndex(words);
-    const exe = (words[index] ?? "").slice((words[index] ?? "").lastIndexOf("/") + 1);
-    if (exe === "op") return AGY_OP_REASON;
-    const isGitGrep = exe === "git" && words.slice(index + 1).includes("grep");
-    if (!SHELL_ENV_READERS.has(exe) && !isGitGrep) continue;
-    const start = isGitGrep ? words.indexOf("grep", index + 1) + 1 : index + 1;
-    const operands = words.slice(start).filter((word) => !word.startsWith("-"));
-    // First non-flag word is the pattern or awk/sed script; remaining words are target paths.
-    if (operands.slice(1).some((word) => isEnvOperand(word, base))) return AGY_ENV_READ_REASON;
+  const expanded = resolve(base, clean.replace(/^~(?=\/|$)/, userHome()));
+  const actual = canonicalPath(expanded);
+  if (actual !== undefined && ENV_NAME.test(actual)) return AGY_ENV_READ_REASON;
+  if (isRestrictedHomePath(expanded) || (actual !== undefined && isRestrictedHomePath(actual))) {
+    return AGY_RESTRICTED_READ_REASON;
   }
   return undefined;
 }
 
-function isDestructiveGit(args: string[]): boolean {
-  const sub = args.find((word) => !word.startsWith("-"));
-  if (sub === "reset") return args.includes("--hard");
-  if (sub === "clean") return args.some((word) => /^-[a-z]*f/i.test(word) || word === "--force");
-  if (sub === "push") {
-    return args.some((word) => word.startsWith("--force") || /^-[a-z]*f/i.test(word) || /^\+\S/.test(word));
+function skipGlobalFlags(args: string[], valueFlags: Set<string>): string[] {
+  for (let index = 0; index < args.length; index += 1) {
+    const word = args[index] ?? "";
+    if (valueFlags.has(word)) {
+      index += 1;
+      continue;
+    }
+    if (word === "--") return args.slice(index + 1);
+    if (!word.startsWith("-")) return args.slice(index);
   }
-  if (sub === "checkout") return args.includes("--") || args.includes(".") || args.some((w) => /^-[a-z]*f/i.test(w));
-  return false;
+  return [];
 }
 
-function isDestructiveRm(args: string[]): boolean {
-  const hasR = args.some((w) => /^-[a-z]*r/i.test(w) || w === "--recursive");
-  const hasF = args.some((w) => /^-[a-z]*f/i.test(w) || w === "--force");
-  return hasR && hasF;
+const ENV_WRAPPER_VALUE_FLAGS = new Set(["-u", "--unset", "-C", "--chdir", "-P", "-S", "--split-string"]);
+const TIMEOUT_VALUE_FLAGS = new Set(["-k", "--kill-after", "-s", "--signal"]);
+
+function unwrapEnv(rest: string[]): string[] {
+  for (let i = 0; i < rest.length; i += 1) {
+    const w = rest[i] ?? "";
+    if (ENV_WRAPPER_VALUE_FLAGS.has(w)) i += 1;
+    else if (w === "--") return rest.slice(i + 1);
+    else if (!w.startsWith("-") && !/^[A-Za-z_]\w*=/.test(w)) return rest.slice(i);
+  }
+  return [];
+}
+
+function unwrapCommandBuiltin(rest: string[]): string[] {
+  for (let i = 0; i < rest.length; i += 1) {
+    const w = rest[i] ?? "";
+    if (/^-[p]*[vV]/.test(w)) return ["command", ...rest];
+    if (w === "--") return rest.slice(i + 1);
+    if (!w.startsWith("-")) return rest.slice(i);
+  }
+  return [];
+}
+
+function unwrapTimeout(rest: string[]): string[] {
+  for (let i = 0; i < rest.length; i += 1) {
+    const w = rest[i] ?? "";
+    if (TIMEOUT_VALUE_FLAGS.has(w)) i += 1;
+    else if (w === "--") return rest.slice(i + 2);
+    else if (!w.startsWith("-")) return rest.slice(i + 1);
+  }
+  return [];
+}
+
+const WRAPPER_UNWRAPPERS: Record<string, (rest: string[]) => string[]> = {
+  command: unwrapCommandBuiltin,
+  env: unwrapEnv,
+  nice: (rest) => (rest[0] === "-n" ? rest.slice(2) : rest.filter((_, i) => i > 0 || !rest[0]?.startsWith("-"))),
+  nohup: (rest) => (rest[0] === "--" ? rest.slice(1) : rest),
+  timeout: unwrapTimeout,
+};
+
+function initialSegmentWords(words: string[]): string[] {
+  const start = commandIndex(words);
+  return start > 0 && words[start - 1] === "command" ? words.slice(start - 1) : words.slice(start);
+}
+
+// Antigravity's permission engine unwraps transparent wrappers (env, timeout,
+// nohup, nice); unwrap them here too so wrapped destructive or secret commands
+// cannot ride an inner command's allow rule.
+function unwrapSegmentWords(words: string[]): string[] {
+  let current = initialSegmentWords(words);
+  for (let depth = 0; depth < 6 && current.length > 0; depth += 1) {
+    const exe = (current[0] ?? "").slice((current[0] ?? "").lastIndexOf("/") + 1);
+    const unwrap = Object.hasOwn(WRAPPER_UNWRAPPERS, exe) ? WRAPPER_UNWRAPPERS[exe] : undefined;
+    if (!unwrap) break;
+    const next = unwrap(current.slice(1));
+    if (next.length === 0 || (next[0] === current[0] && next.length === current.length)) break;
+    current = initialSegmentWords(next);
+  }
+  return current;
+}
+
+function ghPositionals(args: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const w = args[i] ?? "";
+    if (GH_VALUE_FLAGS.has(w)) i += 1;
+    else if (!w.startsWith("-")) out.push(w);
+  }
+  return out;
+}
+
+function isGhRepoDelete(exe: string, args: string[]): boolean {
+  if (exe !== "gh") return false;
+  const pos = ghPositionals(args);
+  return pos[0] === "repo" && pos[1] === "delete";
+}
+
+const SHELL_DIRECT_READERS = new Set(["cat", "head", "tail", "less", "more", "strings", "od", "xxd", "base64", "tee"]);
+const SEARCH_VALUE_FLAGS = new Set([
+  "-A",
+  "-B",
+  "-C",
+  "-m",
+  "-t",
+  "-T",
+  "--after-context",
+  "--before-context",
+  "--context",
+  "--max-count",
+  "--type",
+  "--type-not",
+]);
+const SEARCH_PATTERN_FLAGS = new Set(["-e", "--regexp", "--expression"]);
+const SEARCH_FILE_GLOB_FLAGS = new Set(["-f", "--file", "-g", "--glob", "--iglob", "--include"]);
+
+function checkAttachedSearchFlag(w: string, base: string): { isPattern: boolean; hit?: string } {
+  if (/^--(?:i?glob|include|file)=/.test(w)) {
+    return { isPattern: w.startsWith("--file="), hit: secretOperandReason(w, base) };
+  }
+  if (/^-g.+/.test(w) || /^-[A-Za-z]*f.+/.test(w)) {
+    const idx = w.startsWith("-g") ? 2 : w.indexOf("f") + 1;
+    return { isPattern: !w.startsWith("-g"), hit: secretOperandReason(w.slice(idx), base) };
+  }
+  return { isPattern: /^-(?:[A-Za-z]*e|--?(?:regexp|expression)=)/.test(w) };
+}
+
+function checkDirectOperands(operands: string[], base: string): string | undefined {
+  for (const operand of operands) {
+    const hit = secretOperandReason(operand, base);
+    if (hit) return hit;
+  }
+  return undefined;
+}
+
+type SearchTokenStep = { skip: number; isPattern: boolean; hit?: string; operand?: string };
+
+function stepSearchToken(tokens: string[], i: number, base: string): SearchTokenStep {
+  const w = tokens[i] ?? "";
+  if (w === "--") return { skip: 0, isPattern: false };
+  if (SEARCH_PATTERN_FLAGS.has(w)) return { skip: 1, isPattern: true };
+  if (SEARCH_FILE_GLOB_FLAGS.has(w)) {
+    return {
+      hit: secretOperandReason(tokens[i + 1] ?? "", base),
+      isPattern: w === "-f" || w === "--file",
+      skip: 1,
+    };
+  }
+  if (SEARCH_VALUE_FLAGS.has(w)) return { skip: 1, isPattern: false };
+  if (w.startsWith("-")) return { skip: 0, ...checkAttachedSearchFlag(w, base) };
+  return { operand: w, skip: 0, isPattern: false };
+}
+
+function checkSearchTokens(tokens: string[], base: string): string | undefined {
+  let hasExplicitPattern = false;
+  const operands: string[] = [];
+  for (let i = 0; i < tokens.length; i += 1) {
+    const step = stepSearchToken(tokens, i, base);
+    if (step.hit) return step.hit;
+    if (step.isPattern) hasExplicitPattern = true;
+    if (step.operand !== undefined) operands.push(step.operand);
+    i += step.skip;
+  }
+  return checkDirectOperands(hasExplicitPattern ? operands : operands.slice(1), base);
+}
+
+function shellSecretReadReason(exe: string, rest: string[], base: string): string | undefined {
+  if (SHELL_DIRECT_READERS.has(exe))
+    return checkDirectOperands(
+      rest.filter((w) => !w.startsWith("-")),
+      base,
+    );
+  if (SHELL_ENV_READERS.has(exe)) return checkSearchTokens(rest, base);
+  if (exe !== "git") return undefined;
+  const gitRest = skipGlobalFlags(rest, GIT_VALUE_FLAGS);
+  if (gitRest[0] === "grep") return checkSearchTokens(gitRest.slice(1), base);
+  if (gitRest[0] === "diff" && gitRest.includes("--no-index")) {
+    return checkDirectOperands(
+      gitRest.slice(1).filter((w) => !w.startsWith("-")),
+      base,
+    );
+  }
+  return undefined;
+}
+
+function agyShellDenyReason(command: string, base: string): string | undefined {
+  for (const { words } of segments(command)) {
+    const unwrapped = unwrapSegmentWords(words);
+    const head = unwrapped[0] ?? "";
+    const exe = head.slice(head.lastIndexOf("/") + 1);
+    const rest = unwrapped.slice(1);
+    if (exe === "op") return AGY_OP_REASON;
+    if (isGhRepoDelete(exe, rest)) return AGY_GH_REPO_DELETE_REASON;
+    const wrappedPolicy =
+      head !== (words[commandIndex(words)] ?? "") ? commandReason(unwrapped.join(" "), "agy", base) : undefined;
+    if (wrappedPolicy) return wrappedPolicy;
+    const secretHit = shellSecretReadReason(exe, rest, base);
+    if (secretHit) return secretHit;
+  }
+  return undefined;
+}
+
+const hasForceFlag = (args: string[]) => args.some((word) => /^-[a-z0-9]*f/i.test(word) || word === "--force");
+const isConfirmPushArg = (w: string) =>
+  w.startsWith("--force") ||
+  w === "--delete" ||
+  w === "--mirror" ||
+  w === "--prune" ||
+  /^-[a-z0-9]*[fd]/i.test(w) ||
+  /^[+:]\S/.test(w);
+
+const GIT_CONFIRM_HANDLERS: Record<string, (rest: string[]) => boolean> = {
+  checkout: (rest) => rest.includes("--") || rest.includes(".") || hasForceFlag(rest),
+  clean: hasForceFlag,
+  push: (rest) => rest.some(isConfirmPushArg),
+  reset: (rest) => rest.includes("--hard"),
+  restore: (rest) => !rest.includes("--staged") || rest.includes("--worktree") || rest.includes("-W"),
+  worktree: (rest) => rest[0] === "remove" && hasForceFlag(rest.slice(1)),
+};
+
+function isDestructiveGit(args: string[]): boolean {
+  const [sub, ...rest] = skipGlobalFlags(args, GIT_VALUE_FLAGS);
+  const check = sub && Object.hasOwn(GIT_CONFIRM_HANDLERS, sub) ? GIT_CONFIRM_HANDLERS[sub] : undefined;
+  return check?.(rest) ?? false;
 }
 
 function isDestructiveDocker(args: string[]): boolean {
-  if (args[0] === "volume") return args[1] === "rm" || args[1] === "prune";
-  return args[0] === "system" && args[1] === "prune";
+  const [sub, action] = skipGlobalFlags(args, DOCKER_VALUE_FLAGS);
+  if (sub === "volume") return action === "rm" || action === "prune";
+  return sub === "system" && action === "prune";
+}
+
+function isGhApiDelete(args: string[]): boolean {
+  return args.some((w, i) => {
+    if (/^--method=delete$/i.test(w) || /^-[A-Za-z]*Xdelete$/i.test(w)) return true;
+    if ((w === "--method" || /^-[A-Za-z]*X$/.test(w)) && /^delete$/i.test(args[i + 1] ?? "")) return true;
+    return false;
+  });
 }
 
 function isDestructiveGh(args: string[]): boolean {
-  if (args[0] === "repo") return ["delete", "archive", "rename", "edit"].includes(args[1] ?? "");
-  if (args[0] !== "api") return false;
-  return args.some((w, i) => w === "-XDELETE" || ((w === "-X" || w === "--method") && args[i + 1] === "DELETE"));
+  const [sub, action] = ghPositionals(args);
+  if (sub === "pr") return action === "ready";
+  if (sub === "repo") return ["archive", "rename", "edit"].includes(action ?? "");
+  if (sub === "api") return isGhApiDelete(args);
+  return false;
 }
 
 const DESTRUCTIVE_HANDLERS: Record<string, (args: string[]) => boolean> = {
   docker: isDestructiveDocker,
   gh: isDestructiveGh,
   git: isDestructiveGit,
-  rm: isDestructiveRm,
 };
 
 function needsAgyConfirmation(command: string): boolean {
   for (const { words } of segments(command)) {
-    const index = commandIndex(words);
-    const exe = (words[index] ?? "").slice((words[index] ?? "").lastIndexOf("/") + 1);
+    const unwrapped = unwrapSegmentWords(words);
+    const head = unwrapped[0] ?? "";
+    const exe = head.slice(head.lastIndexOf("/") + 1);
     const check = Object.hasOwn(DESTRUCTIVE_HANDLERS, exe) ? DESTRUCTIVE_HANDLERS[exe] : undefined;
-    if (check?.(words.slice(index + 1))) return true;
+    if (check?.(unwrapped.slice(1))) return true;
   }
   return false;
 }
@@ -209,32 +440,41 @@ function agyRunCommandDecision(args: Record<string, unknown>, base: string): Agy
   if (typeof args.CommandLine !== "string") {
     throw new TypeError("hook input toolCall.args.CommandLine must be a string");
   }
-  const reason = commandReason(args.CommandLine, "agy", base) ?? agyShellEnvOrOpReason(args.CommandLine, base);
+  const reason = commandReason(args.CommandLine, "agy", base) ?? agyShellDenyReason(args.CommandLine, base);
   if (reason) return { decision: "deny", reason };
-  if (args.BypassSandbox || needsAgyConfirmation(args.CommandLine)) {
-    return { decision: "ask" };
-  }
+  if (needsAgyConfirmation(args.CommandLine)) return { decision: "ask" };
   return { decision: "allow" };
 }
 
-// Antigravity requires an explicit decision string on PreToolUse stdout.
-// Never auto-allow BypassSandbox commands, destructive commands, out-of-workspace
-// file reads, or external MCP calls: return "ask" so Antigravity's own
-// confirmation and "Always Allow" cache remain in charge.
+function agyCallMcpDecision(args: Record<string, unknown>): AgyDecision {
+  const server = typeof args.ServerName === "string" ? args.ServerName : "";
+  const tool = typeof args.ToolName === "string" ? args.ToolName : "";
+  const combined = `${server}_${tool}`;
+  if (!/slack/i.test(combined)) return { decision: "allow" };
+  const reason = slackNoticeViolation(combined, args.Arguments);
+  return reason ? { decision: "deny", reason } : { decision: "allow" };
+}
+
+function agyToolDecision(name: string, args: Record<string, unknown>, base: string): AgyDecision {
+  if (name === "run_command") return agyRunCommandDecision(args, base);
+  if (name === "read_file" || name === "view_file") return agyReadDecision(args, base);
+  if (name === "call_mcp_tool") return agyCallMcpDecision(args);
+  const reason = slackNoticeViolation(name, args);
+  return reason ? { decision: "deny", reason } : { decision: "allow" };
+}
+
+// Antigravity PreToolUse `"allow"` delegates to the next hook and Antigravity's
+// own permission engine (`Deny > Ask > Allow` in settings.json plus `agentMode`;
+// only `"auto_approve"` bypasses prompts). Return `"deny"` on policy violations,
+// `"ask"` on flag-order-sensitive destructive commands, and `"allow"` otherwise.
 function agyDecision(input: Record<string, unknown>): AgyDecision {
   if (!isPlainObject(input.toolCall) || typeof input.toolCall.name !== "string") {
     throw new TypeError("hook input toolCall.name must be a string");
   }
   const args = input.toolCall.args ?? {};
   if (!isPlainObject(args)) throw new TypeError("hook input toolCall.args must be a JSON object");
-  const name = input.toolCall.name;
   const base = typeof input.cwd === "string" ? input.cwd : process.cwd();
-  if (name === "run_command") return agyRunCommandDecision(args, base);
-  if (name === "read_file" || name === "view_file") {
-    return agyReadDecision(args, base, workspaceRoots(input.workspacePaths, base));
-  }
-  const reason = slackNoticeViolation(name, args);
-  return reason ? { decision: "deny", reason } : { decision: "ask" };
+  return agyToolDecision(input.toolCall.name, args, base);
 }
 
 // Copilot CLI sends camelCase toolName/toolArgs for every tool (no matcher),

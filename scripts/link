@@ -216,13 +216,18 @@ fi
 
 # Antigravity (agy CLI, IDE, and desktop app): one native plugin bundles the
 # global rule (rules/AGENTS.md -> agents/global-instructions.md), lifecycle
-# guard hooks, and MCP servers so everything turns on as a unit.
+# guard hooks, and MCP servers so everything turns on as a unit. CLI fine-grained
+# permission rules reused from Claude Code, Codex, and OMP are merged into
+# ~/.gemini/antigravity-cli/settings.json without touching user-owned keys.
 mkdir -p "$HOME/.gemini/config/plugins"
 agy_plugin_target="$HOME/.gemini/config/plugins/dotfiles"
 if [[ -e $agy_plugin_target && ! -L $agy_plugin_target ]]; then
 	echo "link: $agy_plugin_target is a local directory; move it aside to use ${REPO_ROOT}/antigravity/plugins/dotfiles" >&2
 else
 	ln -snfv "${REPO_ROOT}/antigravity/plugins/dotfiles" "$agy_plugin_target"
+fi
+if [[ -x "${REPO_ROOT}/scripts/sync-antigravity-settings" ]] && command -v jq >/dev/null 2>&1; then
+	"${REPO_ROOT}/scripts/sync-antigravity-settings"
 fi
 
 # Copilot CLI loads every ~/.copilot/hooks/*.json at startup; inline hooks in

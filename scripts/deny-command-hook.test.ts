@@ -165,67 +165,131 @@ test("Slack MCP posts must end with the notice across Claude, Codex, and Copilot
   expect(slackEntry?.hooks[0]?.command).toContain('deny-command-hook.ts" codex');
 });
 
-test("Antigravity PreToolUse blocks denied commands, .env reads, and un-noticed Slack posts while keeping BypassSandbox and external paths on ask", () => {
+test("Antigravity PreToolUse denies secret/policy violations, asks on flag-order destructive ops, and delegates normal calls to native permissions", () => {
   const dir = mkdtempSync(join(tmpdir(), "agy-guard-"));
   const outside = mkdtempSync(join(tmpdir(), "agy-outside-"));
+  const fakeHome = mkdtempSync(join(tmpdir(), "agy-home-"));
+  const origHome = process.env.HOME;
+  process.env.HOME = fakeHome;
   try {
+    mkdirSync(join(fakeHome, ".ssh"), { recursive: true });
+    writeFileSync(join(fakeHome, ".ssh/id_ed25519"), "FAKE_KEY\n");
     writeFileSync(join(dir, "app.ts"), "export const ok = 1;\n");
     writeFileSync(join(dir, ".env.local"), "FAKE_SECRET=1\n");
     writeFileSync(join(outside, "ext.txt"), "outside\n");
     symlinkSync(join(dir, ".env.local"), join(dir, "env-link.txt"));
+    symlinkSync(join(dir, ".env.local"), join(dir, "env-link.log"));
     symlinkSync(join(dir, ".env.local"), join(dir, "a:b"));
     symlinkSync(join(outside, "ext.txt"), join(dir, "escape-link.txt"));
     symlinkSync(join(outside, "missing.txt"), join(dir, "dangling-escape.txt"));
     symlinkSync(outside, join(dir, "ext-dir"));
+    symlinkSync(join(fakeHome, ".ssh"), join(dir, "ssh-link"));
 
     const agy = (name: string, args: unknown, workspacePaths: unknown = [dir]) =>
       denyCommandHook("agy", JSON.stringify({ cwd: dir, workspacePaths, toolCall: { id: "t1", name, args } }));
 
     expect(agy("run_command", { CommandLine: "python3 app.py" })).toMatchObject({ decision: "deny" });
     expect(agy("run_command", { CommandLine: "op item list" })).toMatchObject({ decision: "deny" });
+    expect(agy("run_command", { CommandLine: "env op item list" })).toMatchObject({ decision: "deny" });
+    expect(agy("run_command", { CommandLine: "command -p cat .env.local" })).toMatchObject({ decision: "deny" });
+    expect(agy("run_command", { CommandLine: "command -v op" })).toEqual({ decision: "allow" });
+    expect(agy("run_command", { CommandLine: "gh repo delete owner/repo" })).toMatchObject({ decision: "deny" });
+    expect(agy("run_command", { CommandLine: "gh -R owner/repo repo delete" })).toMatchObject({ decision: "deny" });
+    expect(agy("run_command", { CommandLine: "gh repo -R owner/repo delete --yes" })).toMatchObject({
+      decision: "deny",
+    });
+    expect(agy("run_command", { CommandLine: "gh -- repo delete owner/repo" })).toMatchObject({ decision: "deny" });
     expect(agy("run_command", { CommandLine: "rg SECRET .env.local" })).toMatchObject({ decision: "deny" });
+    expect(agy("run_command", { CommandLine: "rg -eSECRET .env.local" })).toMatchObject({ decision: "deny" });
+    expect(agy("run_command", { CommandLine: "rg --regexp=SECRET .env.local" })).toMatchObject({ decision: "deny" });
+    expect(agy("run_command", { CommandLine: "rg -uu -g .env.local SECRET" })).toMatchObject({ decision: "deny" });
+    expect(agy("run_command", { CommandLine: "grep --include=.env.local -rn SECRET ." })).toMatchObject({
+      decision: "deny",
+    });
+    expect(agy("run_command", { CommandLine: "rg . ~/.ssh/id_ed25519" })).toMatchObject({ decision: "deny" });
+    expect(agy("run_command", { CommandLine: "head -n 50 env-link.log" })).toMatchObject({ decision: "deny" });
+    expect(agy("run_command", { CommandLine: "base64 env-link.txt" })).toMatchObject({ decision: "deny" });
     expect(agy("run_command", { CommandLine: "awk 1 env-link.txt" })).toMatchObject({ decision: "deny" });
-    expect(agy("run_command", { CommandLine: "git grep SECRET -- .env.local" })).toMatchObject({ decision: "deny" });
+    expect(agy("run_command", { CommandLine: "git -C . grep -eSECRET -- .env.local" })).toMatchObject({
+      decision: "deny",
+    });
     // Searching for the literal pattern ".env" inside regular source stays allowed.
     expect(agy("run_command", { CommandLine: "rg .env app.ts" })).toEqual({ decision: "allow" });
-    expect(agy("run_command", { CommandLine: "git reset --hard HEAD" })).toEqual({ decision: "ask" });
+
+    // Flag-order-sensitive destructive commands always pause for confirmation.
+    expect(agy("run_command", { CommandLine: "git reset HEAD~1 --hard" })).toEqual({ decision: "ask" });
+    expect(agy("run_command", { CommandLine: "env git reset --hard" })).toEqual({ decision: "ask" });
+    expect(agy("run_command", { CommandLine: "git -C repo reset --hard HEAD" })).toEqual({ decision: "ask" });
     expect(agy("run_command", { CommandLine: "git clean -fd" })).toEqual({ decision: "ask" });
-    expect(agy("run_command", { CommandLine: "git push --force origin feat" })).toEqual({ decision: "ask" });
+    expect(agy("run_command", { CommandLine: "git push origin feat --force" })).toEqual({ decision: "ask" });
+    expect(agy("run_command", { CommandLine: "git push -4f origin main" })).toEqual({ decision: "ask" });
+    expect(agy("run_command", { CommandLine: "git push --delete origin feat" })).toEqual({ decision: "ask" });
+    expect(agy("run_command", { CommandLine: "git push origin +feat" })).toEqual({ decision: "ask" });
     expect(agy("run_command", { CommandLine: "git checkout -- src/app.ts" })).toEqual({ decision: "ask" });
-    expect(agy("run_command", { CommandLine: "rm -rf build" })).toEqual({ decision: "ask" });
-    expect(agy("run_command", { CommandLine: "docker volume prune" })).toEqual({ decision: "ask" });
-    expect(agy("run_command", { CommandLine: "gh repo delete owner/repo" })).toEqual({ decision: "ask" });
-    expect(agy("run_command", { CommandLine: "gh api -X DELETE repos/o/r" })).toEqual({ decision: "ask" });
+    expect(agy("run_command", { CommandLine: "git restore ." })).toEqual({ decision: "ask" });
+    expect(agy("run_command", { CommandLine: "git restore --staged app.ts" })).toEqual({ decision: "allow" });
+    expect(agy("run_command", { CommandLine: "git worktree remove wt --force" })).toEqual({ decision: "ask" });
+    expect(agy("run_command", { CommandLine: "docker --context orbstack volume prune" })).toEqual({ decision: "ask" });
+    expect(agy("run_command", { CommandLine: "docker system prune" })).toEqual({ decision: "ask" });
+    expect(agy("run_command", { CommandLine: "gh pr ready 27" })).toEqual({ decision: "ask" });
+    expect(agy("run_command", { CommandLine: "gh pr -R o/r ready 27" })).toEqual({ decision: "ask" });
+    expect(agy("run_command", { CommandLine: "gh -R o/r repo archive" })).toEqual({ decision: "ask" });
+    expect(agy("run_command", { CommandLine: "gh api repos/o/r --method=delete" })).toEqual({ decision: "ask" });
+    expect(agy("run_command", { CommandLine: "gh api -iX DELETE repos/o/r" })).toEqual({ decision: "ask" });
+
     expect(agy("run_command", { CommandLine: "cat app.ts" })).toMatchObject({
       decision: "deny",
       reason: expect.stringContaining("read_file"),
     });
+    // Allowed commands delegate via `"allow"` (even with BypassSandbox) so Antigravity's
+    // own settings.json permission rules and auto mode decide without duplicate prompts.
     expect(agy("run_command", { CommandLine: "uv run app.py", BypassSandbox: false })).toEqual({ decision: "allow" });
-    expect(agy("run_command", { CommandLine: "uv run app.py" })).toEqual({ decision: "allow" });
-    expect(agy("run_command", { CommandLine: "uv run app.py", BypassSandbox: true })).toEqual({ decision: "ask" });
+    expect(agy("run_command", { CommandLine: "uv run app.py", BypassSandbox: true })).toEqual({ decision: "allow" });
+    expect(agy("run_command", { CommandLine: "git reset", BypassSandbox: true })).toEqual({ decision: "allow" });
+    expect(agy("run_command", { CommandLine: "rm -rf .agent-msgs/scratch/tmp" })).toEqual({ decision: "allow" });
 
     expect(agy("read_file", { Path: join(dir, ".env.local") })).toMatchObject({ decision: "deny" });
     expect(agy("read_file", { Path: join(dir, "env-link.txt") })).toMatchObject({ decision: "deny" });
     expect(agy("read_file", { Path: join(dir, "a:b") })).toMatchObject({ decision: "deny" });
+    expect(agy("read_file", { Path: "~/.ssh/id_ed25519" })).toMatchObject({ decision: "deny" });
+    expect(agy("read_file", { Path: "~/.config/gh/hosts.yml" })).toMatchObject({ decision: "deny" });
+    expect(agy("read_file", { Path: "~/.config/gcloud/credentials.db" })).toMatchObject({ decision: "deny" });
+    expect(agy("read_file", { Path: join(dir, "ssh-link/id_ed25519") })).toMatchObject({ decision: "deny" });
     expect(agy("read_file", { Path: `${join(dir, "app.ts")}\n` })).toEqual({ decision: "ask" });
+    expect(agy("read_file", { Path: join(dir, "dangling-escape.txt") })).toEqual({ decision: "ask" });
+    expect(agy("read_file", {})).toEqual({ decision: "ask" });
+    expect(agy("view_file", { Path: join(dir, "app.ts"), AbsolutePath: join(dir, ".env.local") })).toMatchObject({
+      decision: "deny",
+    });
     expect(agy("read_file", { Path: join(dir, "app.ts") })).toEqual({ decision: "allow" });
     expect(agy("view_file", { AbsolutePath: join(dir, "missing-new.ts") })).toEqual({ decision: "allow" });
-    expect(agy("read_file", { Path: join(outside, "ext.txt") })).toEqual({ decision: "ask" });
-    expect(agy("read_file", { Path: join(dir, "escape-link.txt") })).toEqual({ decision: "ask" });
-    expect(agy("read_file", { Path: join(dir, "dangling-escape.txt") })).toEqual({ decision: "ask" });
-    expect(agy("read_file", { Path: join(dir, "ext-dir/missing-sub/file.txt") })).toEqual({ decision: "ask" });
-    expect(agy("read_file", {})).toEqual({ decision: "ask" });
+    expect(agy("read_file", { Path: join(outside, "ext.txt") })).toEqual({ decision: "allow" });
+    expect(agy("read_file", { Path: join(dir, "escape-link.txt") })).toEqual({ decision: "allow" });
+    expect(agy("read_file", { Path: join(dir, "ext-dir/missing-sub/file.txt") })).toEqual({ decision: "allow" });
 
     const notice = "[自動投稿です。玉堀の秘書システムによるものです。]";
     expect(agy("mcp_slack_slack_send_message", { message: "hi" })).toMatchObject({ decision: "deny" });
-    expect(agy("mcp_slack_slack_send_message", { message: `hi\n${notice}` })).toEqual({ decision: "ask" });
-    expect(agy("mcp_slack_slack_read_channel", { channel_id: "C1" })).toEqual({ decision: "ask" });
+    expect(agy("mcp_slack_slack_send_message", { message: `hi\n${notice}` })).toEqual({ decision: "allow" });
+    expect(agy("mcp_slack_slack_read_channel", { channel_id: "C1" })).toEqual({ decision: "allow" });
+    expect(
+      agy("call_mcp_tool", { ServerName: "slack", ToolName: "slack_post_message", Arguments: { text: "hi" } }),
+    ).toMatchObject({ decision: "deny" });
+    expect(
+      agy("call_mcp_tool", {
+        ServerName: "slack",
+        ToolName: "slack_post_message",
+        Arguments: { text: `hi\n${notice}` },
+      }),
+    ).toEqual({ decision: "allow" });
 
     expect(() => denyCommandHook("agy", '{"toolCall":{}}')).toThrow();
     expect(() => agy("run_command", { CommandLine: 123 })).toThrow();
     expect(() => agy("run_command", "not-an-object")).toThrow();
   } finally {
+    if (origHome === undefined) delete process.env.HOME;
+    else process.env.HOME = origHome;
     rmSync(dir, { recursive: true, force: true });
     rmSync(outside, { recursive: true, force: true });
+    rmSync(fakeHome, { recursive: true, force: true });
   }
 });

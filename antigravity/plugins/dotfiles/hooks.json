@@ -26,7 +26,7 @@
             "type": "command"
           }
         ],
-        "matcher": "run_command|read_file|view_file|.*[sS][lL][aA][cC][kK].*"
+        "matcher": "run_command|read_file|view_file|call_mcp_tool|.*[sS][lL][aA][cC][kK].*"
       },
       {
         "hooks": [

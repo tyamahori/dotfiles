@@ -8,6 +8,7 @@ import {
   readdirSync,
   readlinkSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -125,6 +126,22 @@ test("Antigravity edit and lint hooks keep workspace bounds and report lint issu
   );
   expect(preNewline).toEqual({ decision: "ask" });
 
+  const preShadow = runHook(
+    "japanese-prose-edit.sh",
+    {
+      hookEventName: "PreToolUse",
+      conversationId: "conv-edit-1",
+      cwd: work,
+      workspacePaths: [work],
+      toolCall: {
+        name: "replace_file_content",
+        args: { Path: join(work, "doc.md"), TargetFile: join(outside, "note.md") },
+      },
+    },
+    env,
+  );
+  expect(preShadow).toEqual({ decision: "ask" });
+
   const preEnv = runHook(
     "japanese-prose-edit.sh",
     {
@@ -223,7 +240,7 @@ test("scripts/link wires the Antigravity plugin, Codex skill disables, Grok dedu
   writeFileSync(join(bin, "git"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
 
   const r = Bun.spawnSync(["/bin/bash", join(repoRoot, "scripts/link")], {
-    env: { HOME: home, PATH: `${bin}:/opt/homebrew/bin:/usr/bin:/bin` },
+    env: { HOME: home, PATH: `${bin}:${process.env.PATH ?? "/opt/homebrew/bin:/usr/bin:/bin"}` },
   });
   expect(r.exitCode).toBe(0);
 
@@ -231,6 +248,34 @@ test("scripts/link wires the Antigravity plugin, Codex skill disables, Grok dedu
     join(repoRoot, "antigravity/plugins/dotfiles"),
   );
   expect(existsSync(join(home, ".grok/AGENTS.md"))).toBe(false);
+
+  const settingsPath = join(home, ".gemini/antigravity-cli/settings.json");
+  expect(statSync(settingsPath).mode & 0o777).toBe(0o600);
+  const settingsRaw = readFileSync(settingsPath, "utf8");
+  expect(settingsRaw).not.toContain("@HOME@");
+  expect(settingsRaw).not.toContain("@REPO_ROOT@");
+  const settings = JSON.parse(settingsRaw) as {
+    $schema: string;
+    permissions: { allow: string[]; ask: string[]; deny: string[] };
+  };
+  expect(settings.$schema).toBe("https://antigravity.google/schemas/v1/settings.json");
+  const rulePattern = /^(command|read_file|write_file|read_url|execute_url|mcp|unsandboxed)\(.*\)$/;
+  for (const rule of [...settings.permissions.allow, ...settings.permissions.ask, ...settings.permissions.deny]) {
+    expect(rule).toMatch(rulePattern);
+  }
+  expect(settings.permissions.allow).toContain("command(git commit)");
+  expect(settings.permissions.allow).toContain("command(gh pr)");
+  expect(settings.permissions.allow).toContain("command(uv run)");
+  expect(settings.permissions.allow).toContain("command(oxlint)");
+  expect(settings.permissions.allow).toContain("read_file(/nix)");
+  expect(settings.permissions.allow).toContain(`read_file(${home}/.local/share/devbox)`);
+  expect(settings.permissions.allow).not.toContain("command(git push)");
+  expect(settings.permissions.ask).toContain("command(git push)");
+  expect(settings.permissions.ask).toContain("command(gh pr ready)");
+  expect(settings.permissions.ask).toContain("command(git reset --hard)");
+  expect(settings.permissions.deny).toContain("command(gh repo delete)");
+  expect(settings.permissions.deny).toContain(`read_file(${home}/.ssh)`);
+  expect(settings.permissions.deny).toContain(`read_file(${home}/.config/gh)`);
 
   const codexUser = readFileSync(join(home, ".codex/config.toml"), "utf8");
   for (const disabled of ["terminal-browser", "freee-api-skill", "mcp-builder"]) {
@@ -243,4 +288,85 @@ test("scripts/link wires the Antigravity plugin, Codex skill disables, Grok dedu
   expect(profiles).toContain("custom-user");
   expect(profiles).not.toContain("omp-reflect");
   expect(profiles.length).toBeLessThanOrEqual(32);
+});
+
+test("sync-antigravity-settings preserves user settings, converges removed or moved rules, and leaves malformed JSON untouched", () => {
+  const { root } = sandboxHome();
+  const home = join(root, "sync-home");
+  const settingsDir = join(home, ".gemini/antigravity-cli");
+  const settingsPath = join(settingsDir, "settings.json");
+  const templatePath = join(root, "permissions.json");
+  mkdirSync(settingsDir, { recursive: true });
+
+  writeFileSync(
+    settingsPath,
+    JSON.stringify({
+      colorScheme: "tokyo night",
+      model: "Gemini 4",
+      trustedWorkspaces: ["/tmp/my-project"],
+      permissions: {
+        allow: ["command(my-custom-tool)"],
+        ask: ["command(my-custom-ask)"],
+        deny: ["read_file(/tmp/secret)"],
+      },
+    }),
+    { mode: 0o644 },
+  );
+  writeFileSync(
+    templatePath,
+    JSON.stringify({
+      permissions: {
+        allow: ["command(git status)", "command(temp-rule)", "read_file(@HOME@/.bun)"],
+        ask: ["command(gh pr ready)"],
+        deny: ["read_file(@HOME@/.ssh)"],
+      },
+    }),
+  );
+
+  const runSync = () =>
+    Bun.spawnSync(["/bin/bash", join(repoRoot, "scripts/sync-antigravity-settings"), templatePath, settingsPath], {
+      env: { HOME: home, PATH: process.env.PATH ?? "/opt/homebrew/bin:/usr/bin:/bin" },
+    });
+
+  expect(runSync().exitCode).toBe(0);
+  expect(statSync(settingsPath).mode & 0o777).toBe(0o600);
+  const first = JSON.parse(readFileSync(settingsPath, "utf8")) as {
+    colorScheme: string;
+    model: string;
+    trustedWorkspaces: string[];
+    permissions: { allow: string[]; ask: string[]; deny: string[] };
+  };
+  expect(first.colorScheme).toBe("tokyo night");
+  expect(first.model).toBe("Gemini 4");
+  expect(first.trustedWorkspaces).toEqual(["/tmp/my-project"]);
+  expect(first.permissions.allow).toEqual([
+    "command(git status)",
+    "command(my-custom-tool)",
+    "command(temp-rule)",
+    `read_file(${home}/.bun)`,
+  ]);
+  expect(first.permissions.ask).toEqual(["command(gh pr ready)", "command(my-custom-ask)"]);
+  expect(first.permissions.deny).toEqual([`read_file(${home}/.ssh)`, "read_file(/tmp/secret)"].sort());
+
+  // Move temp-rule from allow to ask and drop git status: rerun converges without losing user rules.
+  writeFileSync(
+    templatePath,
+    JSON.stringify({
+      permissions: {
+        allow: ["read_file(@HOME@/.bun)"],
+        ask: ["command(gh pr ready)", "command(temp-rule)"],
+        deny: ["read_file(@HOME@/.ssh)"],
+      },
+    }),
+  );
+  expect(runSync().exitCode).toBe(0);
+  const second = JSON.parse(readFileSync(settingsPath, "utf8")) as typeof first;
+  expect(second.permissions.allow).toEqual(["command(my-custom-tool)", `read_file(${home}/.bun)`]);
+  expect(second.permissions.ask).toEqual(["command(gh pr ready)", "command(my-custom-ask)", "command(temp-rule)"]);
+
+  // Malformed settings.json is refused and left byte-identical.
+  writeFileSync(settingsPath, "{not-valid-json\n");
+  const failed = runSync();
+  expect(failed.exitCode).toBe(1);
+  expect(readFileSync(settingsPath, "utf8")).toBe("{not-valid-json\n");
 });
