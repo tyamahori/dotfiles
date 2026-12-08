@@ -151,7 +151,9 @@ if [ -x "$HOME/.local/bin/plannotator" ]; then
 	fi
 fi
 
-[ -x "$HOME/.bun/bin/bun" ] && run "$HOME/.bun/bin/bun" upgrade
+# OMP sessions export BUN_OPTIONS=--preload=…, which bun upgrade reads as a
+# package name and refuses to run.
+[ -x "$HOME/.bun/bin/bun" ] && run env -u BUN_OPTIONS "$HOME/.bun/bin/bun" upgrade
 run "$here/python"
 has uv && run uv tool upgrade --all
 # ~/.npm-global: CLIs installed with npm -g (Linux codex among them).

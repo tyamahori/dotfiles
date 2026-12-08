@@ -40,9 +40,9 @@ function sandbox() {
   stub(join(bin, "brew"), 'echo "$*" >>"$HOME/brew.log"; [ "$FAIL" = "$1" ] && exit 3; exit 0');
   stub(join(bin, "uname"), 'echo "$OS"');
   symlinkSync(Bun.which("jq")!, join(bin, "jq"));
-  const run = (os: string, fail: string, extraPath: string[] = []) =>
+  const run = (os: string, fail: string, extraPath: string[] = [], extraEnv: Record<string, string> = {}) =>
     Bun.spawnSync(["/bin/bash", join(scripts, "update-tools")], {
-      env: { HOME: home, PATH: [bin, ...extraPath, "/usr/bin", "/bin"].join(":"), OS: os, FAIL: fail },
+      env: { HOME: home, PATH: [bin, ...extraPath, "/usr/bin", "/bin"].join(":"), OS: os, FAIL: fail, ...extraEnv },
       timeout: 10_000,
     });
   return { home, bin, run };
@@ -153,6 +153,17 @@ test.each([
     expect(log).toEqual([rooting, "devbox global update"]);
     expect(result.stderr.toString()).toContain("skipping nix-collect-garbage");
   }
+});
+
+test("bun upgrade still runs when the caller's environment sets BUN_OPTIONS", () => {
+  const { home, run } = sandbox();
+  // Real bun upgrade refuses to run when BUN_OPTIONS carries a --preload.
+  stub(join(home, ".bun/bin/bun"), '[ -n "${BUN_OPTIONS+x}" ] && exit 3; echo "$*" >>"$HOME/bun.log"');
+
+  const result = run("Darwin", "none", [], { BUN_OPTIONS: "--preload=/tmp/hook.cjs" });
+
+  expect(result.exitCode).toBe(0);
+  expect(readFileSync(join(home, "bun.log"), "utf8")).toBe("upgrade\n");
 });
 
 test("Claude plugins update once each in user scope, skipping project-only and builtin ones", () => {
