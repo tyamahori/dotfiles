@@ -69,6 +69,8 @@ gh auth login
 - Claude Code：`claude` を起動してログインする。
 - Codex：`codex` を起動してログインし、`/hooks` を開いてリンク済みフック定義と ponytail / plannotator のライフサイクルフックを trust する（README の「Japanese prose review」節、`docs/ponytail.md`、`docs/diagram-workflow.md`）。
 - OMP：`omp` を起動して各プロバイダにログインする。資格情報は `~/.omp/agent/agent.db` に入る（機械ローカル）。
+- Antigravity CLI：`agy` を起動してログインする。共有指示・ガードフック・MCP 設定は `scripts/link` が `~/.gemini/config/plugins/dotfiles` へリンクする。
+- Grok Build：`grok login` でログインする。共有指示とフックは `~/.claude/` を互換設定として読む。
 
 ponytail は 6節までのスクリプトで自動導入される（OMP は `scripts/omp-plugins`、Codex は `scripts/agent-tools`、Claude Code は `claude/settings.json` の宣言）。図表/レビュー系では、plannotator も `scripts/agent-tools` でバイナリと共通 skills、Claude Code は `claude/settings.json` で plugin、OMP は `scripts/omp-plugins` で pi-extension を再現する。archify と frontend-design・unslop などのデザイン系 skill は `scripts/agent-tools` が global skill として補完する。Codex の hook trust だけ手動。詳細は `docs/ponytail.md`、`docs/diagram-workflow.md`、`docs/design-skills.md`。
 

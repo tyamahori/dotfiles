@@ -283,15 +283,18 @@ files do not configure.
 ## Agent instructions
 
 `agents/global-instructions.md` is a single set of guidance for the LLM coding
-CLIs on this machine (Claude Code, OpenAI Codex, GitHub Copilot CLI, and OMP).
-`scripts/link` symlinks it into the native global instruction locations:
+CLIs on this machine (Claude Code, OpenAI Codex, GitHub Copilot CLI, Grok Build,
+OMP, and Antigravity CLI). `scripts/link` wires it into each host's native
+global instruction location:
 
-- Claude Code → `~/.claude/CLAUDE.md`
-- Codex       → `~/.codex/AGENTS.md`
-- Copilot CLI → `~/.copilot/copilot-instructions.md`
-- OMP         → discovers the Claude and Codex user-level files above
+- Claude Code     → `~/.claude/CLAUDE.md` (and `~/.claude-team`, `~/.claude-personal`)
+- Codex           → `~/.codex/AGENTS.md`
+- Copilot CLI     → `~/.copilot/copilot-instructions.md`
+- OMP             → `~/.omp/agent/AGENTS.md`
+- Antigravity CLI → `~/.gemini/config/plugins/dotfiles/rules/AGENTS.md`
+- Grok Build      → inherits `~/.claude/CLAUDE.md` via its Claude compatibility layer (`~/.grok/AGENTS.md` is intentionally left unlinked so the file is not loaded twice)
 
-Edit that one file to change the always-loaded rules for all four. It currently
+Edit that one file to change the always-loaded rules across all six. It currently
 tells the agents to default to the uv-managed Python (`scripts/python`) rather
 than system, Homebrew, or nix interpreters.
 
@@ -381,8 +384,9 @@ macOS では「システム設定 → 通知 → terminal-notifier」で通知�
 例外は `[[skills.config]]`（skill 単位の有効/無効）で、system 層では無視され
 user 層でしか効かない（0.153.2 で実測）。`scripts/link` が
 `~/.codex/config.toml` へ一度だけ追記し、terminal-browser の default 版
-（`~/.agents/skills`）を無効化して codex 版（`~/.codex/skills`）との二重掲載
-を防ぐ。パスは Codex 側で `~` を展開するので home の場所に依存しない。
+（`~/.agents/skills`）と、Claude Code / OMP でも抑止している `freee-api-skill`・
+`mcp-builder` を無効化して、二重掲載と不要な説明文による枠の圧迫を防ぐ。パスは
+Codex 側で `~` を展開するので home の場所に依存しない。
 
 通常は permission profile `dev`（`:workspace` を継承し、ネットワークを許可）を
 `default_permissions` にし、`approval_policy = "on-request"` と
@@ -554,10 +558,12 @@ Global skills that were removed on purpose (Cloudflare vendor packs,
 `scripts/link`; a reinstall shows up as a warning on the next `link` run.
 
 Claude Code caps its skill listing at `contextWindow × 4 × 0.01` characters
-(8k) and drops whole descriptions past that cap, priority order; this machine
-lists 53 skills (~17k chars, 9 of them name-only at 16k), so
-`claude/settings.json` raises `skillListingBudgetFraction` to `0.03125`
-(1/32: exact in binary, so every JSON writer prints the same text).
+(8k on a 200k window) and drops whole descriptions past that cap in priority
+order; `claude/settings.json` raises `skillListingBudgetFraction` to `0.03125`
+(1/32: exact in binary, so every JSON writer prints the same text) and sets 60
+rarely invoked global skills (marketing, Strix, `mcp-builder`) to `name-only`
+plus `freee-api-skill` to `off`, keeping `/skill` invocation available without
+carrying their full descriptions on every 1M-window turn.
 
 Claude Code runs Bash inside its OS sandbox (`sandbox.enabled`) so shell
 commands cannot read `.env` files: `sandbox.filesystem.denyRead` plus the
@@ -580,34 +586,40 @@ matching `.env` deny there.
 
 ### Runtime guard hooks
 
-The same three runtimes share a set of guard hooks. Claude Code and Codex
-wire them through `claude/settings.json` / `codex/hooks.json`; OMP uses
-extensions in `omp/extensions/`:
+Claude Code, Codex, Grok Build, OMP, Copilot CLI, and Antigravity CLI share a
+set of guard hooks. Claude Code and Codex wire them through
+`claude/settings.json` (which Grok Build also inherits) and `codex/hooks.json`;
+Antigravity CLI loads the native plugin `antigravity/plugins/dotfiles` (linked
+at `~/.gemini/config/plugins/dotfiles`); OMP uses extensions in
+`omp/extensions/`:
 
 - **command substitution guard** — `agents/command-rules.json` declares
   client-specific rules. All runtimes use `scripts/command-policy.ts`;
-  Claude/Codex/Copilot CLI invoke `scripts/deny-command-hook.ts` with Bun
-  (Copilot through `copilot/hooks/dotfiles.json`, sharing Codex's rules), and OMP loads
+  Claude/Codex/Copilot CLI/Antigravity CLI invoke `scripts/deny-command-hook.ts`
+  with Bun (Copilot through `copilot/hooks/dotfiles.json`, sharing Codex's
+  rules; Antigravity through `antigravity/plugins/dotfiles/hooks.json`, keeping
+  `BypassSandbox: true` commands, destructive commands, and out-of-workspace
+  `read_file` calls on `ask` while denying `.env`-style reads), and OMP loads
   `omp/extensions/deny-commands.ts`. The guard redirects bare Python to uv,
   simple curl web fetches to ax, and `brew upgrade` to `scripts/update-tools`
   only when the replacement executable is available. Shell reads
-  (`cat`/`head`/`tail`/`sed -n`) redirect to the read tool in Claude/OMP, not
-  Codex. Shell search (`grep`/`rg`/`find`) redirects only in OMP: Claude
-  Code's native build has no Grep/Glob tool and searches through Bash, where
-  the sandbox's `.env` read deny above is the guard. `sleep` of
-  10 s or more is rejected as polling; agents wait on the event instead
+  (`cat`/`head`/`tail`/`sed -n`) redirect to the read tool in
+  Claude/OMP/Antigravity, not Codex. Shell search (`grep`/`rg`/`find`) redirects
+  only in OMP: Claude Code's native build has no Grep/Glob tool and searches
+  through Bash, where the sandbox's `.env` read deny above is the guard. `sleep`
+  of 10 s or more is rejected as polling; agents wait on the event instead
   (`gh pr checks --watch` in a background command). Ad hoc global installs
   (`brew install`, `npm i -g`, `pip install`, `go install`, `cargo install`,
   `uv tool install`) point to the owning file (`~/.Brewfile`,
   `devbox/devbox.json`, `scripts/python`, `scripts/apps`). Sweeping stages
   (`git add -A/./-u`, `git commit -a`) and agent-launched `hunk diff --watch`
-  are rejected; Claude/OMP also reject `sed -i` / `perl -pi` in favor of the
-  edit tools. Inside a Herdr pane (`HERDR_ENV=1`, rule field `requireEnv`),
+  are rejected; Claude/OMP/Antigravity also reject `sed -i` / `perl -pi` in
+  favor of the edit tools. Inside a Herdr pane (`HERDR_ENV=1`, rule field `requireEnv`),
   OMP rejects raw `git worktree add` in favor of `herdr worktree create` /
   `open`. Slack MCP posting tools (send/schedule/update, not drafts) are
   rejected unless the body ends with the required automated-post notice
-  (`scripts/slack-notice.ts`; Claude and Codex match `mcp__.*[Ss]lack.*`, and
-  Copilot checks `preToolUse`).
+  (`scripts/slack-notice.ts`; Claude and Codex match `mcp__.*[Ss]lack.*`,
+  Antigravity matches `.*[sS][lL][aA][cC][kK].*`, and Copilot checks `preToolUse`).
   Authentication, mutations, downloads, and diagnostic curl options remain
   available. This checks agent shell calls, not commands inside existing
   scripts, and never rewrites or runs the rejected command.
@@ -647,12 +659,14 @@ extensions in `omp/extensions/`:
   environment files/variables and the same `-f` override files used at runtime.
   It is not run per edited file because override fragments need not be valid
   standalone configurations. These checks do not build or start services.
-- **jbcontext clobber check** — `scripts/jbcontext-clobber-check` warns at
-  session start when `agents/global-instructions.md`, `claude/settings.json`,
-  or `codex/hooks.json` carry uncommitted changes — the signature of a
-  jbcontext setup-agent run or auto-update rewriting them through the
-  symlinks. Prevention is `jbcontext config set skip-agents-on-upgrade true`
-  (machine-local; see `docs/new-machine.md`).
+- **agent config clobber check** — `scripts/jbcontext-clobber-check` warns at
+  session start when `agents/global-instructions.md`,
+  `antigravity/plugins/dotfiles/hooks.json`, `claude/settings.json`,
+  `codex/hooks.json`, or `copilot/hooks/dotfiles.json` carry uncommitted
+  changes — the signature of an external CLI installer or auto-updater (`rex`,
+  `herdr`, `plannotator`, `jbcontext`) rewriting them through the home-directory
+  symlinks. For `jbcontext`, prevention is `jbcontext config set
+  skip-agents-on-upgrade true` (machine-local; see `docs/new-machine.md`).
 - **worktree include sweep** — `scripts/worktree-copy-hook` runs
   `worktree-include-copy` automatically after a raw `git worktree add`
   (see "Worktree-local files" below).
@@ -680,9 +694,10 @@ extensions in `omp/extensions/`:
   session and feeds it the note.
 - **done contract** — `scripts/done-contract` lets the agent declare a task's
   goal, acceptance checks, and scope before the first edit; the `Stop` hook
-  (Claude Code, Codex) and `omp/extensions/done-gate.ts` (OMP) refuse to end
-  the turn while a check is unrun, failing, or older than the last edit, or
-  while a changed file lies outside the scope. See `docs/done-contract.md`.
+  (Claude Code, Codex, Grok Build, Antigravity CLI) and
+  `omp/extensions/done-gate.ts` (OMP) refuse to end the turn while a check is
+  unrun, failing, or older than the last edit, or while a changed file lies
+  outside the scope. See `docs/done-contract.md`.
 - **unattended batches** — `scripts/agent-batch` runs several briefs in
   parallel, each in its own worktree with a done contract opened from the
   brief, and reports which ones its own `done-contract verify` found met.
@@ -697,9 +712,9 @@ extensions in `omp/extensions/`:
   repository root (ignored globally via `git/ignore`) holds per-project
   personal rules. OMP loads it natively (`contextFiles.extra` in
   `omp/config.yml`, also from the primary checkout inside a linked
-  worktree); Claude Code and Codex get it from
-  `scripts/agents-local-context` on `SessionStart`
-  (`startup|clear|compact`), with the same worktree fallback.
+  worktree); Claude Code, Codex, Grok Build, and Antigravity CLI get it from
+  `scripts/agents-local-context` on `SessionStart`, with the same worktree
+  fallback.
 
 ### Worktree-local files
 Repository-local `.worktreeinclude` files are the shared allowlist for
