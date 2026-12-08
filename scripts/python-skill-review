@@ -3,7 +3,7 @@
 # (launchd/com.tyamahori.python-skill-review.plist). Report-only: proposals
 # land in a dated markdown file, a human applies them to the skill.
 set -euo pipefail
-export PATH="$HOME/.local/bin:$HOME/.nix-profile/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+export PATH="$HOME/.local/share/devbox/global/default/.devbox/nix/profile/default/bin:$HOME/.local/bin:/nix/var/nix/profiles/default/bin:$HOME/.nix-profile/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 notify() { osascript -e "display notification \"$1\" with title \"python-skill-review\"" || true; }
 # Under launchd a failed run is otherwise silent: set -e exits without a word.
 # EXIT, not ERR: bash 3.2 skips the ERR trap when a `| while` pipeline fails.
@@ -12,10 +12,10 @@ on_exit() {
 	((rc == 0)) || notify "レビューが失敗しました（exit ${rc}）${INPUT:+。入力: ${INPUT/#$HOME/~}}"
 }
 trap on_exit EXIT
-# launchd env has no devbox profile, and uv lives there — without this the
-# audit script's uv shebang fails inside the headless session; devbox itself
-# is /usr/local/bin on one machine, ~/.nix-profile/bin on the other
-eval "$(devbox global shellenv)"
+# launchd env has no devbox profile, and uv/gh live there. Address the profile
+# bin directly on PATH above (as agent-usage-weekly does) instead of `eval
+# "$(devbox global shellenv)"`: without nix on PATH, devbox prints prose to
+# stdout ("Nix is not installed...") and attempts an interactive install.
 
 REPO_ROOT="$(cd -P "$(dirname "$0")/.." && pwd)"
 STATE_DIR="$HOME/.local/state/python-usage-audit"

@@ -18,7 +18,7 @@
 	<key>EnvironmentVariables</key>
 	<dict>
 		<key>PATH</key>
-		<string>@HOME@/.bun/bin:/opt/homebrew/bin:@HOME@/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+		<string>@HOME@/.npm-global/bin:@HOME@/.local/bin:@HOME@/.local/share/devbox/global/default/.devbox/nix/profile/default/bin:@HOME@/.bun/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
 	</dict>
 	<key>StandardOutPath</key>
 	<string>@HOME@/.local/state/tool-restart/launchd.log</string>
