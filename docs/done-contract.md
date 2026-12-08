@@ -105,9 +105,10 @@ jq -s 'map({goal, blockedStops: (.blockedStops // 0), amendments: (.amendments |
 
 | ホスト | 配線 |
 | --- | --- |
-| Claude Code | `claude/settings.json` の `Stop` hook が `scripts/done-contract.ts stop claude` を呼ぶ |
+| Claude Code / Grok | `claude/settings.json` の `Stop` hook が `scripts/done-contract.ts stop claude` を呼ぶ |
 | Codex | `codex/hooks.json` の `Stop` hook が `scripts/done-contract.ts stop codex` を呼ぶ |
+| Antigravity CLI | `antigravity/plugins/dotfiles/hooks.json` の `Stop` hook が `scripts/done-contract.ts stop agy` を呼ぶ |
 | OMP | `omp/extensions/done-gate.ts`。extension は起動時に読み込まれるので、追加や変更のあとは稼働中のセッションを再起動する |
 | CLI | `scripts/link` が `~/.local/bin/done-contract` を張る |
 
-外すときは、二つの `Stop` hook の項目と `omp/extensions/done-gate.ts` を消し、`agents/global-instructions.md` の「done contract」の段落を削ります。
+外すときは、三つの `Stop` hook の項目と `omp/extensions/done-gate.ts` を消し、`agents/global-instructions.md` の「done contract」の段落を削ります。

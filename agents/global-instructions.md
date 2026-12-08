@@ -1,6 +1,6 @@
 # Global agent instructions
 
-Shared by Claude Code, Codex, Copilot CLI, and OMP through symlinks to
+Shared by Claude Code, Codex, Copilot CLI, Grok, OMP, and Antigravity CLI via
 `~/dotfiles/agents/global-instructions.md`; edit that file. What belongs here
 is defined in `docs/software-engineering.md`; evidence for rules marked
 (measured) is in `agents/measured-notes.md`. If a file this document tells you
@@ -22,8 +22,8 @@ requested scope, verification, and failure evidence when shortening a path.
   next to the prose: Mermaid for structure, a Markdown table for numbers, a
   screenshot for UI changes. One visual per idea, drawn only from what you
   verified, not repeated in prose. Content with none of these needs no visual.
-  Claude Code and Codex chat shows Mermaid raw, so draw structure there as
-  plain-text ASCII; OMP renders Mermaid.
+  Claude Code, Codex, and Grok chat shows Mermaid raw, so draw structure there
+  as plain-text ASCII; OMP and Antigravity render Mermaid.
 - One opening line, then a self-contained result. Interim updates only for
   findings, blockers, or changed plans.
 - Mention an earlier mistake only when it changes the user's code,
@@ -92,8 +92,8 @@ outlive a commit in ADRs; don't write design docs that restate the code.
 ## Per-project personal rules
 
 `AGENTS.local.md` at a repository root holds my personal rules for that
-project and is loaded automatically (OMP `contextFiles.extra`; Claude Code and
-Codex through `scripts/agents-local-context`). It refines the shared
+project and is loaded automatically (OMP `contextFiles.extra`; Claude Code,
+Codex, Grok, and Antigravity via `SessionStart` hooks). It refines the shared
 AGENTS.md/CLAUDE.md for my sessions; explicit instructions in the conversation
 still win. It is gitignored: never commit it or copy its content into shared
 files.
@@ -189,8 +189,8 @@ then end the turn (measured).
   edits. After compaction, recover requirements from sources; don't guess.
 - Pass bulky material as a file path.
 - Use non-interactive output and keep TUIs out of pipelines. Give unattended
-  CLI calls (`codex exec`, `claude -p`) an explicit stdin (`</dev/null`, a
-  heredoc, or a file) so they cannot block waiting for input.
+  CLI calls (`codex exec`, `claude -p`, `agy -p`) an explicit stdin
+  (`</dev/null`, a heredoc, or a file) so they cannot block waiting for input.
 - Don't switch models mid-session; the new model starts with an empty cache.
   Start fresh with a handoff instead. Automatic quota fallback is exempt.
 
@@ -221,16 +221,12 @@ Without a Git toplevel, skip the copy and say so.
 
 ## Machine facts
 
-- Python runs only through uv (`uv run`, `uvx`, `uv venv`/`uv sync`), never
-  bare interpreters, global pip, pyenv, or asdf. A denied bare invocation
-  means switch to uv.
+- Python runs only through uv (`uv run`, `uvx`, `uv venv`/`uv sync`).
 - `jq` for repo-durable scripts, `jaq` for conversion or in-place edits; never
   alias one to the other.
 - Tool ownership: devbox (`scripts/devbox`) for cross-platform toolchains,
-  Homebrew (`~/.Brewfile`) for macOS tools, Apple for `curl` and `git`. Edit
-  the owning file and run its script; never install ad hoc or duplicate
-  layers. Upgrade via `update-tools`, never bare `brew upgrade` (its
-  cleanup deletes omp kegs that running sessions use).
+  Homebrew (`~/.Brewfile`) for macOS tools, Apple for `curl` and `git`.
+  Declare globals in their owner and upgrade only via `update-tools`.
 - Structural edits: language-server rename/references when available; for
   repeated rewrites, OMP `ast_edit` or `structural-edit`/`ast-grep`. Preview
   first; parse errors are failures.

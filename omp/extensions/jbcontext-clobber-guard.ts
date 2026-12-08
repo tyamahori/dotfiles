@@ -1,12 +1,9 @@
-// session_start で ~/dotfiles のエージェント管理ファイル
-// (agents/global-instructions.md, claude/settings.json, codex/hooks.json)の
-// 未コミット差分を検知して通知する。jbcontext setup-agent とその AutoUpdater が
-// symlink 越しにこれらを書き換える事故(2026-08-26 日誌: 0.9.9->0.9.10 自動更新で
-// 中立指示ブロックが Codex テンプレに置換された。2026-09-09 の 0.9.12 更新では
-// codex/hooks.json からこの検知フック自体が消された)を、数日後の謎 diff 調査では
-// なくセッション開始時の即時警告に変える。予防は `jbcontext config set
-// skip-agents-on-upgrade true`(0.9.12+)で、ここはその取りこぼしの検知。
-// Claude/Codex は scripts/jbcontext-clobber-check(SessionStart hook)で同じ検査を行う。
+// session_start で ~/dotfiles のエージェント管理ファイルの未コミット差分を検知して通知する。
+// 外部ツールの setup / 自動更新（rex, herdr, plannotator, jbcontext setup-agent /
+// AutoUpdater 等）が symlink 越しにこれらを書き換える事故（2026-08-26 jbcontext 自動更新、
+// 2026-12-07 rex session-start 注入など）を、数日後の謎 diff 調査ではなくセッション
+// 開始時の即時警告に変える。Claude/Codex/Antigravity は scripts/jbcontext-clobber-check
+// で同じ検査を行う。
 
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -14,7 +11,13 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 const REPO = join(homedir(), "dotfiles");
-const WATCHED = ["agents/global-instructions.md", "claude/settings.json", "codex/hooks.json"];
+const WATCHED = [
+  "agents/global-instructions.md",
+  "antigravity/plugins/dotfiles/hooks.json",
+  "claude/settings.json",
+  "codex/hooks.json",
+  "copilot/hooks/dotfiles.json",
+];
 
 type Ctx = {
   hasUI?: boolean;
@@ -43,8 +46,8 @@ export default function (pi: ExtensionHandlerApi): void {
     if (!dirty) return;
     ctx.ui?.notify?.(
       `jbcontext-clobber-guard: ~/dotfiles のエージェント管理ファイルに未コミット差分(${dirty.replace(/\n/g, ", ")})。` +
-        `意図した編集でなければ jbcontext setup-agent / AutoUpdater の書き換えを疑い、` +
-        `~/.jbcontext/logs/jbcontext.log の AutoUpdater 行と mtime を突き合わせて復旧する`,
+        `意図した編集でなければ外部 CLI（rex / herdr / plannotator / jbcontext 等）による symlink 越しの書き換えを疑い、` +
+        `git -C ~/dotfiles diff で内容を確認して正式反映または checkout で復旧する`,
     );
   });
 }

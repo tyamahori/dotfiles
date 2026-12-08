@@ -45,6 +45,7 @@ function setupRepo() {
 }
 
 test.each<[string, string[], string]>([
+  ["antigravity/plugins/dotfiles/hooks.json", ["link"], ""],
   ["launchd/com.tyamahori.tool-restart.plist", ["link"], ""],
   ["scripts/link", ["link"], ""],
   ["codex/hooks.json", ["link"], "open /hooks in Codex"],

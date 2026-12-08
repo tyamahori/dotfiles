@@ -2,7 +2,7 @@ import { homedir } from "node:os";
 import { resolve } from "node:path";
 import ruleTable from "../agents/command-rules.json";
 
-type Client = "claude" | "codex" | "omp" | "copilot";
+type Client = "claude" | "codex" | "omp" | "copilot" | "agy";
 type CommandMatch = {
   executables: string[];
   // Narrows this entry to some of the rule's clients. Claude Code's native

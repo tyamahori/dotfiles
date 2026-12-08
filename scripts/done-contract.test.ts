@@ -250,3 +250,49 @@ test("a contract whose checks all pass before the work is refused unless declare
   expect(guard.status).toBe(0);
   expect(guard.out).toContain("guard only");
 });
+
+test("Antigravity Stop hook continues on NO_TOOL_CALL when unmet, checks transcript_full.jsonl, and allows non-normal terminations", () => {
+  const p = project("agy-stop");
+  const opened = p.run("new", "--goal", "ship v2", "--check", "grep -q v2 src/app.txt");
+  const match = /dc-[0-9a-f]{8}/.exec(opened.out);
+  expect(match).not.toBeNull();
+  const id = match![0];
+  const logsDir = join(dir, "agy-logs");
+  mkdirSync(logsDir, { recursive: true });
+  const compact = join(logsDir, "transcript.jsonl");
+  const full = join(logsDir, "transcript_full.jsonl");
+  writeFileSync(compact, '{"truncated":true}\n');
+  writeFileSync(full, `{"out":"${id}"}\n`);
+
+  const stopAgy = (payload: Record<string, unknown>) => {
+    const r = Bun.spawnSync([cli, "stop", "agy"], {
+      cwd: dir,
+      env: gitEnv,
+      stdin: Buffer.from(JSON.stringify(payload)),
+    });
+    expect(r.exitCode).toBe(0);
+    return JSON.parse(r.stdout.toString()) as { decision: string; reason?: string };
+  };
+
+  expect(stopAgy({ cwd: p.root, transcriptPath: compact, terminationReason: "USER_CANCELED" })).toEqual({
+    decision: "stop",
+  });
+  // Background tasks or subagents still running: let the turn pause for wakeup.
+  expect(
+    stopAgy({ cwd: p.root, transcriptPath: compact, terminationReason: "NO_TOOL_CALL", fullyIdle: false }),
+  ).toEqual({
+    decision: "stop",
+  });
+  expect(stopAgy({ cwd: p.root, transcriptPath: join(dir, "other.jsonl"), terminationReason: "NO_TOOL_CALL" })).toEqual(
+    { decision: "stop" },
+  );
+  const held = stopAgy({ cwd: p.root, transcriptPath: compact, terminationReason: "NO_TOOL_CALL" });
+  expect(held.decision).toBe("continue");
+  expect(held.reason).toContain("c1 not run");
+
+  p.write("src/app.txt", "v2\n");
+  expect(p.run("verify").status).toBe(0);
+  expect(stopAgy({ cwd: p.root, transcriptPath: compact, terminationReason: "NO_TOOL_CALL" })).toEqual({
+    decision: "stop",
+  });
+});
