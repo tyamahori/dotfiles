@@ -87,7 +87,7 @@ jobs:
         run: |
           scripts/link >/dev/null
           test "$(readlink -f "$HOME/dotfiles")" = "$GITHUB_WORKSPACE"
-          for link in .claude/settings.json .codex/hooks.json .copilot/hooks/dotfiles.json .omp/agent/config.yml .config/git/ignore; do
+          for link in .claude/settings.json .codex/hooks.json .copilot/hooks/dotfiles.json .gemini/config/plugins/dotfiles/plugin.json .omp/agent/config.yml .config/git/ignore; do
             test -e "$HOME/$link" || { echo "missing $HOME/$link" >&2; exit 1; }
           done
 

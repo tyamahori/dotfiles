@@ -195,6 +195,15 @@
           }
         ],
         "matcher": "^(startup|resume|clear|compact|fork)$"
+      },
+      {
+        "hooks": [
+          {
+            "command": "/bin/sh -c 'rex __internal session-start --agent claude --feature-session-naming=false 2>/dev/null || true'",
+            "timeout": 5,
+            "type": "command"
+          }
+        ]
       }
     ],
     "Stop": [
@@ -435,6 +444,7 @@
     "marketing-loops": "name-only",
     "marketing-plan": "name-only",
     "marketing-psychology": "name-only",
+    "mcp-builder": "name-only",
     "offers": "name-only",
     "onboarding": "name-only",
     "owasp-top-10-testing": "name-only",

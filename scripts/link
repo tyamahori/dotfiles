@@ -196,7 +196,11 @@ for skill_name in "${retired_global_skills[@]}"; do
 	fi
 done
 
-# global agent instructions, shared across Claude Code, Codex, Copilot, and OMP
+# global agent instructions, shared across Claude Code, Codex, Copilot, and OMP.
+# Grok Build inherits ~/.claude/CLAUDE.md via its Claude compatibility layer
+# (verified with `grok inspect --json`), so do NOT also link ~/.grok/AGENTS.md
+# or Grok loads the file twice. Antigravity gets the same file through the
+# native plugin linked at ~/.gemini/config/plugins/dotfiles below.
 for agent_target in \
 	"${claude_homes[@]/%//CLAUDE.md}" \
 	"$HOME/.codex/AGENTS.md" \
@@ -205,6 +209,21 @@ for agent_target in \
 	mkdir -p "$(dirname "$agent_target")"
 	ln -snfv "${AGENTS_DIR}/global-instructions.md" "$agent_target"
 done
+if [[ -L "$HOME/.grok/AGENTS.md" && "$(readlink "$HOME/.grok/AGENTS.md")" == "${AGENTS_DIR}/global-instructions.md" ]]; then
+	rm "$HOME/.grok/AGENTS.md"
+	echo "Removed duplicate $HOME/.grok/AGENTS.md (Grok already loads ~/.claude/CLAUDE.md)" >&2
+fi
+
+# Antigravity (agy CLI, IDE, and desktop app): one native plugin bundles the
+# global rule (rules/AGENTS.md -> agents/global-instructions.md), lifecycle
+# guard hooks, and MCP servers so everything turns on as a unit.
+mkdir -p "$HOME/.gemini/config/plugins"
+agy_plugin_target="$HOME/.gemini/config/plugins/dotfiles"
+if [[ -e $agy_plugin_target && ! -L $agy_plugin_target ]]; then
+	echo "link: $agy_plugin_target is a local directory; move it aside to use ${REPO_ROOT}/antigravity/plugins/dotfiles" >&2
+else
+	ln -snfv "${REPO_ROOT}/antigravity/plugins/dotfiles" "$agy_plugin_target"
+fi
 
 # Copilot CLI loads every ~/.copilot/hooks/*.json at startup; inline hooks in
 # ~/.copilot/settings.json are not used, so the repo file is linked in there.
@@ -248,27 +267,31 @@ codex_system_config=/etc/codex/config.toml
 if [[ "$(readlink "$codex_system_config" 2>/dev/null)" != "${REPO_ROOT}/codex/config.toml" ]]; then
 	echo "link: $codex_system_config is not linked; run: sudo mkdir -p /etc/codex && sudo ln -snf ${REPO_ROOT}/codex/config.toml $codex_system_config" >&2
 fi
-# terminal-browser installs a codex flavor (~/.codex/skills) and a default
-# flavor (~/.agents/skills); Codex reads both roots and lists the skill twice,
-# and the duplicate row eats the shared skills-context budget that shortens
-# every other description. [[skills.config]] is only honored in the user file
-# (ignored in the system layer, verified 0.153.2), so append it here once;
-# Codex expands ~ in the path itself, so the literal tilde keeps the entry
-# valid if the home directory moves; the shell must not expand it.
+# Codex reads both ~/.codex/skills and ~/.agents/skills: terminal-browser lists
+# twice unless its ~/.agents copy is hidden, and freee-api-skill / mcp-builder
+# are disabled in Claude Code and OMP so hiding them here keeps Codex's shared
+# skills-context budget for active descriptions. [[skills.config]] is only
+# honored in the user file (ignored in the system layer, verified 0.153.2), so
+# append missing entries once; Codex expands ~ in the path itself.
 codex_user_config="$HOME/.codex/config.toml"
 # shellcheck disable=SC2088
-codex_tb_skill='~/.agents/skills/terminal-browser/SKILL.md'
-if ! grep -Fq "path = \"$codex_tb_skill\"" "$codex_user_config" 2>/dev/null; then
-	cat >>"$codex_user_config" <<EOF
+codex_disabled_skills=(
+	'~/.agents/skills/terminal-browser/SKILL.md'
+	'~/.agents/skills/freee-api-skill/SKILL.md'
+	'~/.agents/skills/mcp-builder/SKILL.md'
+)
+for codex_skill_path in "${codex_disabled_skills[@]}"; do
+	if ! grep -Fq "path = \"$codex_skill_path\"" "$codex_user_config" 2>/dev/null; then
+		cat >>"$codex_user_config" <<EOF
 
-# Managed by dotfiles/scripts/link: hide the duplicate default-flavor
-# terminal-browser row (the codex flavor in ~/.codex/skills stays).
+# Managed by dotfiles/scripts/link: hide duplicate or disabled global skill.
 [[skills.config]]
-path = "$codex_tb_skill"
+path = "$codex_skill_path"
 enabled = false
 EOF
-	echo "link: added terminal-browser skills.config entry to $codex_user_config" >&2
-fi
+		echo "link: added $codex_skill_path skills.config entry to $codex_user_config" >&2
+	fi
+done
 
 # ghostty config. macOS reads the Application Support path; on Linux ghostty
 # is XDG-only, so the same file is linked to ~/.config/ghostty/config.

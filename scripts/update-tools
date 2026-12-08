@@ -195,7 +195,7 @@ fi
 
 # A copy earlier on PATH wins over the one updated above and never moves (a
 # stale ~/.local/bin/grok once shadowed the grok-build cask).
-for tool in claude codex omp herdr grok agent cursor-agent kiro-cli copilot qwen plannotator hunk jbcontext ollama; do
+for tool in claude codex omp herdr grok agy agent cursor-agent kiro-cli copilot qwen plannotator hunk jbcontext ollama; do
 	found=$(type -ap "$tool")
 	[ -n "$found" ] || continue
 	copies=$(printf '%s\n' "$found" | while IFS= read -r path; do realpath "$path"; done | sort -u | wc -l)

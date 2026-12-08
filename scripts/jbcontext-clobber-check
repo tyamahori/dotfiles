@@ -1,14 +1,14 @@
 #!/bin/bash
-# Shared SessionStart hook (Claude/Codex; OMP uses
-# omp/extensions/jbcontext-clobber-guard.ts): warn when the repo-managed agent
-# files have uncommitted changes. jbcontext setup-agent runs and its
-# AutoUpdater rewrite these files through the home-directory symlinks
-# (measured 2026-08-26: the 0.9.9->0.9.10 auto-update replaced the neutral
-# instructions block and churned claude/settings.json). Detecting the dirt at
-# session start turns a mystery diff hunted days later into an immediate,
-# attributable warning. Prints plain text; Claude injects SessionStart stdout
-# as context. The first character must not be `[` or `{`: Codex parses such
-# stdout as JSON and fails the hook ("invalid session start JSON output").
+# Shared SessionStart hook (Claude/Codex/Antigravity; OMP uses
+# omp/extensions/jbcontext-clobber-guard.ts): warn when repo-managed agent
+# config files carry uncommitted changes. External CLI installers and updaters
+# (rex, herdr integration install, plannotator, jbcontext setup-agent /
+# AutoUpdater) rewrite these files through the home-directory symlinks.
+# Detecting the dirt at session start turns a mystery diff hunted days later
+# into an immediate, attributable warning. Prints plain text; Claude injects
+# SessionStart stdout as context. The first character must not be `[` or `{`:
+# Codex parses such stdout as JSON and fails the hook ("invalid session start
+# JSON output").
 set -euo pipefail
 
 repo="$HOME/dotfiles"
@@ -16,18 +16,21 @@ command -v git >/dev/null 2>&1 || exit 0
 [ -e "$repo/.git" ] || exit 0
 
 dirty=$(git -C "$repo" status --porcelain -- \
-	agents/global-instructions.md claude/settings.json codex/hooks.json 2>/dev/null) || exit 0
+	agents/global-instructions.md \
+	antigravity/plugins/dotfiles/hooks.json \
+	claude/settings.json \
+	codex/hooks.json \
+	copilot/hooks/dotfiles.json 2>/dev/null) || exit 0
 [ -n "$dirty" ] || exit 0
 
 cat <<EOF
 jbcontext-clobber-check: Repo-managed agent files in ~/dotfiles have
 uncommitted changes:
 $dirty
-If these were not edited intentionally in a current session, a jbcontext
-setup-agent run or its auto-updater likely rewrote them through the symlinks.
-Diagnose by matching the file mtime against AutoUpdater lines in
-~/.jbcontext/logs/jbcontext.log. Recover with git -C ~/dotfiles diff /
-checkout, then re-check that \`jbcontext config get skip-agents-on-upgrade\`
-still prints true (0.9.12+; a setup-agent run does not change it).
+If these were not edited intentionally in a current session, an external CLI
+installer or auto-updater (e.g. rex, herdr, plannotator, or jbcontext) likely
+rewrote them through the home-directory symlinks. Inspect who changed them with
+\`git -C ~/dotfiles diff\`, then either fold intentional entries into the repo
+(sorted with \`jq --sort-keys\`) or restore with \`git -C ~/dotfiles checkout -- <file>\`.
 EOF
 exit 0

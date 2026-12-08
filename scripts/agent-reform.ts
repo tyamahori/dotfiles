@@ -55,7 +55,49 @@ export function skillLedger(root: string): Skill[] {
     .sort((a, b) => b.listed - a.listed);
 }
 
-type HookFile = { hooks: Record<string, { matcher?: string; hooks: unknown[] }[]> };
+/** Third-party global skill declarations and per-host suppression counts. */
+export function globalSkillSummary(root: string): string[] {
+  const tools = read(root, "scripts/agent-tools");
+  const arrayBody = /global_skills=\(([\s\S]*?)\n\)/.exec(tools)?.[1] ?? "";
+  const declared = arrayBody.split("\n").filter((line) => /^\s*"/.test(line)).length;
+  const bulkPacks = (tools.match(/npx\s+-y\s+skills@latest\s+add\s+\S+\s+-g\s+--skill\s+'\*'/g) ?? []).length;
+  const claudeSettings = JSON.parse(read(root, "claude/settings.json")) as {
+    skillOverrides?: Record<string, string>;
+  };
+  const overrides = Object.values(claudeSettings.skillOverrides ?? {});
+  const nameOnly = overrides.filter((mode) => mode === "name-only").length;
+  const off = overrides.filter((mode) => mode === "off").length;
+  const ompConfig = Bun.YAML.parse(read(root, "omp/config.yml")) as {
+    skills?: { ignoredSkills?: unknown[] };
+  };
+  const ompIgnored = ompConfig.skills?.ignoredSkills?.length ?? 0;
+  return [
+    `- scripts/agent-tools declares ${declared} individual global skills plus ${bulkPacks} bulk '--skill *' pack(s)`,
+    `- host suppressions: claude skillOverrides (${nameOnly} name-only, ${off} off), omp ignoredSkills (${ompIgnored})`,
+  ];
+}
+
+type HookGroup = { matcher?: string; hooks: unknown[] };
+type HookFile = { hooks: Record<string, HookGroup[]> };
+type AgyHookSpec = Record<string, boolean | (HookGroup | { command: string })[]>;
+type AgyPluginHooks = Record<string, AgyHookSpec>;
+
+function formatAgyEvent(file: string, event: string, items: (HookGroup | { command: string })[]): string[] {
+  if (items.length === 0 || !("hooks" in items[0])) return [`- ${file} ${event} [*]: ${items.length}`];
+  return (items as HookGroup[]).map((group) => `- ${file} ${event} [${group.matcher ?? "*"}]: ${group.hooks.length}`);
+}
+
+function appendAgyHooks(root: string, lines: string[]): void {
+  const file = "antigravity/plugins/dotfiles/hooks.json";
+  if (!existsSync(join(root, file))) return;
+  const parsed = JSON.parse(read(root, file)) as AgyPluginHooks;
+  for (const events of Object.values(parsed)) {
+    if (events.enabled === false) continue;
+    for (const [event, items] of Object.entries(events)) {
+      if (Array.isArray(items)) lines.push(...formatAgyEvent(file, event, items));
+    }
+  }
+}
 
 /** Processes started per event: the latency every tool call pays before the model continues. */
 export function hookLedger(root: string): string[] {
@@ -68,6 +110,7 @@ export function hookLedger(root: string): string[] {
       }
     }
   }
+  appendAgyHooks(root, lines);
   const extensions = readdirSync(join(root, "omp/extensions")).filter((name) => name.endsWith(".ts"));
   lines.push(`- omp/extensions: ${extensions.length} extensions loaded in every session`);
   return lines;
@@ -87,7 +130,7 @@ type Rule = { id: string; clients: string[] };
 /** Guards that hold on some hosts only: the same mistake is still possible on the others. */
 export function guardGaps(root: string): string[] {
   const { rules } = JSON.parse(read(root, "agents/command-rules.json")) as { rules: Rule[] };
-  const hosts = ["claude", "codex", "omp"];
+  const hosts = ["claude", "codex", "omp", "agy"];
   return rules.flatMap((rule) => {
     const missing = hosts.filter((host) => !rule.clients.includes(host));
     return missing.length > 0 && rule.clients.some((client) => hosts.includes(client))
@@ -108,6 +151,7 @@ export function report(root: string): string {
     "",
     `## Skill listing: ${skills.length} skills, ${listed} of ${budget(root).skillDescriptions} bytes of descriptions in every session`,
     ...skills.slice(0, 8).map((skill) => `- ${skill.listed}  ${skill.name} (body ${skill.body})`),
+    ...globalSkillSummary(root),
     "",
     `## Skills no instruction, hint, or routing doc names (${unrouted.length}): invoked by the user, or unused; the snapshot tells which`,
     ...unrouted.map((skill) => `- ${skill.name}`),

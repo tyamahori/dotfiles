@@ -30,7 +30,11 @@ test("the queue lists the judgments that are not mechanized, and none that are",
 });
 
 test("hook load and host gaps come from the configuration files themselves", () => {
-  expect(hookLedger(root)).toContain("- claude/settings.json PostToolUse [Bash]: 3");
+  const hooks = hookLedger(root);
+  expect(hooks).toContain("- claude/settings.json PostToolUse [Bash]: 3");
+  expect(hooks).toContain(
+    "- antigravity/plugins/dotfiles/hooks.json PreToolUse [run_command|read_file|view_file|.*[sS][lL][aA][cC][kK].*]: 1",
+  );
   expect(guardGaps(root)).toContain("- shell-read-search: not on codex");
   // A rule every host enforces is not a gap.
   expect(guardGaps(root).join("\n")).not.toContain("bare-python");
