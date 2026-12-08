@@ -226,7 +226,9 @@ if [[ -e $agy_plugin_target && ! -L $agy_plugin_target ]]; then
 else
 	ln -snfv "${REPO_ROOT}/antigravity/plugins/dotfiles" "$agy_plugin_target"
 fi
-"${REPO_ROOT}/scripts/sync-antigravity-settings"
+if [[ -x "${REPO_ROOT}/scripts/sync-antigravity-settings" ]] && command -v jq >/dev/null 2>&1; then
+	"${REPO_ROOT}/scripts/sync-antigravity-settings"
+fi
 
 # Copilot CLI loads every ~/.copilot/hooks/*.json at startup; inline hooks in
 # ~/.copilot/settings.json are not used, so the repo file is linked in there.

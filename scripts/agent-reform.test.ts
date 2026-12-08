@@ -33,7 +33,7 @@ test("hook load and host gaps come from the configuration files themselves", () 
   const hooks = hookLedger(root);
   expect(hooks).toContain("- claude/settings.json PostToolUse [Bash]: 3");
   expect(hooks).toContain(
-    "- antigravity/plugins/dotfiles/hooks.json PreToolUse [run_command|read_file|view_file|.*[sS][lL][aA][cC][kK].*]: 1",
+    "- antigravity/plugins/dotfiles/hooks.json PreToolUse [run_command|read_file|view_file|call_mcp_tool|.*[sS][lL][aA][cC][kK].*]: 1",
   );
   expect(guardGaps(root)).toContain("- shell-read-search: not on codex");
   // A rule every host enforces is not a gap.
