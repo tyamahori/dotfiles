@@ -1578,7 +1578,7 @@
     },
     "nodejs@latest": {
       "last_modified": "2026-12-01T01:59:09Z",
-      "plugin_version": "0.0.5",
+      "plugin_version": "0.0.6",
       "resolved": "github:NixOS/nixpkgs/478c8314389ef60a6286b825d8ab363ab62f73bd#nodejs_26",
       "source": "devbox-search",
       "version": "26.14.0",
