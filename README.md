@@ -263,12 +263,16 @@ This repository's CI (`.github/workflows/ci.yml`) also runs three of these
 scanners over the whole repository, with no baseline: `semgrep-quality-gate`
 (`.semgrep.yaml` plus the Compose security rules, on files Git does not
 ignore), gitleaks on the tree committed at `HEAD` (ignored or generated files
-and older history are not scanned), and `zizmor --offline` on the workflows.
-Any finding, tool error, or missing scanner fails the job. gitleaks and
-zizmor use the versions `devbox/devbox.lock` resolves; semgrep uses the
-version pinned in the workflow. The job covers this repository only: other
-repositories get the hooks, not this CI. Whether a failure blocks a merge
-depends on branch protection, which these files do not configure.
+and older history are not scanned), and `zizmor --offline` on the workflows,
+alongside Biome formatting, oxlint correctness, dclint and canonical Compose
+checks, JSON formatting, shellcheck (including sourced `# shellcheck shell=`
+libraries), and the Bun and Python skill test suites.
+Any finding, tool error, or missing scanner fails the job. Release-downloaded
+linters use the versions `devbox/devbox.lock` resolves (`scripts/ci-pins.test.ts`
+guards against drift); semgrep uses the version pinned in the workflow. The job
+covers this repository only: other repositories get the hooks, not this CI.
+Whether a failure blocks a merge depends on branch protection, which these
+files do not configure.
 
 ## OMP (Oh My Pi)
 

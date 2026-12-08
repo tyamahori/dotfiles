@@ -33,26 +33,25 @@ jobs:
         run: |
           bin="$HOME/.local/bin"
           mkdir -p "$bin"
-          curl -fsSLo "$bin/hadolint" https://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-linux-x86_64
-          echo "c7187db94eeeeca956519a6af171adc31453941a1e777961f6e680f697c8c507  $bin/hadolint" | sha256sum -c -
-          chmod +x "$bin/hadolint"
-          curl -fsSLo "$RUNNER_TEMP/sqruff.tgz" https://github.com/quarylabs/sqruff/releases/download/v0.41.0/sqruff-linux-x86_64-musl.tar.gz
-          echo "bec91903368ec57668c70c87cf9e382b227b3978001339ae8597d0a93328672e  $RUNNER_TEMP/sqruff.tgz" | sha256sum -c -
-          tar xzf "$RUNNER_TEMP/sqruff.tgz" -C "$bin"
           # Same versions devbox.lock resolves locally.
-          curl -fsSLo "$bin/biome" https://github.com/biomejs/biome/releases/download/%40biomejs%2Fbiome%402.5.15/biome-linux-x64
-          echo "5d867a0b2ccea1755b7e508b01d836a8c64e31a1e4d11ec24b43b6b4eec8b3b6  $bin/biome" | sha256sum -c -
+          curl -fsSLo "$bin/hadolint" https://github.com/hadolint/hadolint/releases/download/v2.14.0/hadolint-linux-x86_64
+          echo "6bf226944684f56c84dd014e8b979d27425c0148f61b3bd99bcc6f39e9dc5a47  $bin/hadolint" | sha256sum -c -
+          chmod +x "$bin/hadolint"
+          curl -fsSLo "$RUNNER_TEMP/sqruff.tgz" https://github.com/quarylabs/sqruff/releases/download/v0.40.0/sqruff-linux-x86_64-musl.tar.gz
+          echo "8a377bdfdfaf46483c33cce46d3b4eb46bcec4b9557f6d0106adc85cc926660e  $RUNNER_TEMP/sqruff.tgz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/sqruff.tgz" -C "$bin"
+          curl -fsSLo "$bin/biome" https://github.com/biomejs/biome/releases/download/%40biomejs%2Fbiome%402.6.8/biome-linux-x64
+          echo "fc1cb7c6664d6fa315144f58bd03096ee5d035e641538840a80262d59203d5dd  $bin/biome" | sha256sum -c -
           chmod +x "$bin/biome"
-          curl -fsSLo "$RUNNER_TEMP/oxlint.tgz" https://github.com/oxc-project/oxc/releases/download/oxlint_v1.88.0/oxlint-x86_64-unknown-linux-gnu.tar.gz
-          echo "ce05865b75d9a51a03052c256068e63501ba2d4e6327376b2affbe14bf975b3c  $RUNNER_TEMP/oxlint.tgz" | sha256sum -c -
+          curl -fsSLo "$RUNNER_TEMP/oxlint.tgz" https://github.com/oxc-project/oxc/releases/download/oxlint_v1.95.0/oxlint-x86_64-unknown-linux-gnu.tar.gz
+          echo "180d51ffd469995f394ba379a4b6f73c55ddb98443df442e3e456951d874a5f1  $RUNNER_TEMP/oxlint.tgz" | sha256sum -c -
           tar xzf "$RUNNER_TEMP/oxlint.tgz" -C "$RUNNER_TEMP"
           install -m 755 "$RUNNER_TEMP/oxlint-x86_64-unknown-linux-gnu" "$bin/oxlint"
-          # Same versions devbox.lock resolves locally.
           curl -fsSLo "$RUNNER_TEMP/gitleaks.tgz" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
           echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c -
           tar xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$bin" gitleaks
-          curl -fsSLo "$RUNNER_TEMP/zizmor.tgz" https://github.com/zizmorcore/zizmor/releases/download/v1.31.1/zizmor-x86_64-unknown-linux-gnu.tar.gz
-          echo "d185f726bdaf92df78273217dfdd24ebcd6b0ef48cf3ce776ff5762b6e138c99  $RUNNER_TEMP/zizmor.tgz" | sha256sum -c -
+          curl -fsSLo "$RUNNER_TEMP/zizmor.tgz" https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-x86_64-unknown-linux-gnu.tar.gz
+          echo "3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43  $RUNNER_TEMP/zizmor.tgz" | sha256sum -c -
           tar xzf "$RUNNER_TEMP/zizmor.tgz" -C "$bin" zizmor
           echo "$bin" >>"$GITHUB_PATH"
           # Same version devbox.lock resolves locally; pipx puts it in ~/.local/bin.
@@ -95,11 +94,33 @@ jobs:
       - name: shellcheck
         run: |
           git ls-files -z | while IFS= read -r -d '' file; do
-            [[ $(head -n 1 "$file") =~ ^\#!.*[/\ ](ba)?sh(\ |$) ]] && printf '%s\0' "$file"
+            if [[ $(head -n 1 "$file") =~ ^\#(!.*[/\ ](ba)?sh(\ |$)|[[:space:]]*shellcheck[[:space:]]+shell=(ba)?sh(\ |$)) ]]; then
+              printf '%s\0' "$file"
+            fi
           done | xargs -0 shellcheck
+
+      - name: biome, oxlint, compose, and json
+        run: |
+          git ls-files -z '*.ts' '*.tsx' '*.mts' '*.cts' '*.js' '*.jsx' '*.mjs' '*.cjs' |
+            xargs -0 biome format --no-errors-on-unmatched
+          oxlint -A all -D correctness --deny-warnings scripts omp
+          tools/dclint/node_modules/.bin/dclint --max-warnings 0 sonarqube/compose.yaml
+          scripts/compose-canonical-check sonarqube/compose.yaml
+          while IFS= read -r -d '' file; do
+            case "$file" in
+            *.jsonc | tsconfig*.json | */tsconfig*.json | jsconfig*.json | */jsconfig*.json | .vscode/*.json | */.vscode/*.json | devcontainer.json | */devcontainer.json | .devcontainer/*.json | */.devcontainer/*.json | .devcontainer.json | */.devcontainer.json | biome.json | */biome.json | turbo.json | */turbo.json | .eslintrc.json | */.eslintrc.json) continue ;;
+            esac
+            jq empty "$file"
+            if [[ $(git check-attr filter -- "$file") == *': filter: jq-sort-keys' ]]; then
+              cmp -s "$file" <(jq --sort-keys . "$file") || { echo "ci: $file is not jq --sort-keys formatted" >&2; exit 1; }
+            fi
+          done < <(git ls-files -z '*.json')
 
       - name: bun test
         run: bun test ./scripts/*.test.ts ./omp/tests/*.test.ts
 
-      - name: omp-herdr-collab review-flow tests
-        run: agents/skills/omp-herdr-collab/tests/test_review_flow.py
+      - name: python skill tests
+        run: |
+          for test_file in agents/skills/*/tests/test_*.py; do
+            "$test_file"
+          done
