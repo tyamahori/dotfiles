@@ -100,3 +100,43 @@ test("a TS file outside any git repository gets every oxlint finding", () => {
   writeFileSync(file, "debugger;\n");
   expect(lintOnEdit(file).reason).toContain("no-debugger");
 });
+
+test("relative file_path entries honor JSONC exclusions and workflow checks with or without cwd", () => {
+  home = mkdtempSync(join(tmpdir(), "lint-on-edit-"));
+  const repo = join(home, "proj");
+  const bin = join(home, "bin");
+  mkdirSync(join(repo, ".vscode"), { recursive: true });
+  mkdirSync(join(repo, ".github/workflows"), { recursive: true });
+  mkdirSync(bin);
+  writeFileSync(join(bin, "actionlint"), '#!/bin/sh\necho "workflow finding"\nexit 1\n', { mode: 0o755 });
+
+  const jsonc = '// comment\n{"a": 1}\n';
+  writeFileSync(join(repo, "biome.json"), jsonc);
+  writeFileSync(join(repo, ".eslintrc.json"), jsonc);
+  writeFileSync(join(repo, ".vscode/settings.json"), jsonc);
+  writeFileSync(join(repo, "data.json"), jsonc);
+  writeFileSync(join(repo, ".github/workflows/ci.yml"), "name: ci\n");
+
+  const runRelative = (payload: object, cwd: string) =>
+    Bun.spawnSync([hook], {
+      cwd,
+      env: { PATH: `${bin}:${process.env.PATH ?? "/usr/bin:/bin"}`, HOME: home! },
+      stdin: Buffer.from(JSON.stringify(payload)),
+    }).stdout.toString();
+
+  // With .cwd in payload and a different process working directory:
+  expect(runRelative({ cwd: repo, tool_input: { file_path: "biome.json" } }, home)).toBe("");
+  expect(runRelative({ cwd: repo, tool_input: { file_path: "data.json" } }, home)).toContain('"block"');
+  expect(runRelative({ cwd: repo, tool_input: { file_path: ".github/workflows/ci.yml" } }, home)).toContain(
+    "workflow finding",
+  );
+
+  // Without .cwd in payload, running inside the repository directory:
+  expect(runRelative({ tool_input: { file_path: "biome.json" } }, repo)).toBe("");
+  expect(runRelative({ tool_input: { file_path: ".eslintrc.json" } }, repo)).toBe("");
+  expect(runRelative({ tool_input: { file_path: ".vscode/settings.json" } }, repo)).toBe("");
+  expect(runRelative({ tool_input: { file_path: "data.json" } }, repo)).toContain('"block"');
+  expect(runRelative({ tool_input: { file_path: ".vscode/../data.json" } }, repo)).toContain('"block"');
+  expect(runRelative({ tool_input: { file_path: ".github/workflows/ci.yml" } }, repo)).toContain("workflow finding");
+  expect(runRelative({ tool_input: { file_path: ".github/./workflows/ci.yml" } }, repo)).toContain("workflow finding");
+});
