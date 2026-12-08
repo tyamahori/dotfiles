@@ -1,0 +1,62 @@
+{
+  "dotfiles-guards": {
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "\"$HOME/dotfiles/antigravity/hooks/japanese-prose-edit.sh\"",
+            "timeout": 10,
+            "type": "command"
+          },
+          {
+            "command": "\"$HOME/dotfiles/antigravity/hooks/lint-edit.sh\"",
+            "timeout": 15,
+            "type": "command"
+          }
+        ],
+        "matcher": "edit_file|write_file|replace_file_content|multi_replace_file_content"
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "\"$HOME/.bun/bin/bun\" \"$HOME/dotfiles/scripts/deny-command-hook.ts\" agy",
+            "timeout": 10,
+            "type": "command"
+          }
+        ],
+        "matcher": "run_command|read_file|view_file|.*[sS][lL][aA][cC][kK].*"
+      },
+      {
+        "hooks": [
+          {
+            "command": "\"$HOME/dotfiles/antigravity/hooks/japanese-prose-edit.sh\"",
+            "timeout": 120,
+            "type": "command"
+          }
+        ],
+        "matcher": "edit_file|write_file|replace_file_content|multi_replace_file_content"
+      }
+    ],
+    "SessionStart": [
+      {
+        "command": "\"$HOME/dotfiles/antigravity/hooks/session-start.sh\"",
+        "timeout": 10,
+        "type": "command"
+      }
+    ],
+    "Stop": [
+      {
+        "command": "\"$HOME/dotfiles/antigravity/hooks/japanese-prose-stop.sh\"",
+        "timeout": 120,
+        "type": "command"
+      },
+      {
+        "command": "\"$HOME/.bun/bin/bun\" \"$HOME/dotfiles/scripts/done-contract.ts\" stop agy",
+        "timeout": 60,
+        "type": "command"
+      }
+    ]
+  }
+}

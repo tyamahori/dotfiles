@@ -1,0 +1,7 @@
+{
+  "description": "Shared global agent instructions, command and .env guards, lint-on-edit, Japanese prose review, done-contract, and MCP servers from ~/dotfiles.",
+  "displayName": "Dotfiles",
+  "logo": "assets/logo.svg",
+  "name": "dotfiles",
+  "version": "1.0.0"
+}

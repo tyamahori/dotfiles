@@ -4,9 +4,10 @@
       "id": "bare-python",
       "matcher": "command",
       "commands": [{ "executables": ["python", "python3"] }],
-      "clients": ["claude", "codex", "omp"],
+      "clients": ["claude", "codex", "omp", "agy"],
       "replacement": { "type": "command", "value": "uv" },
       "reasons": {
+        "agy": "Bare python/python3 is blocked. Load `efficient-python` if needed, then use `uv run script.py`, `uv run python -c ...`, `uv run --with <pkg> ...`, or `uvx <tool>`.",
         "claude": "Bare python/python3 is blocked. Load `efficient-python` if needed, then use `uv run script.py`, `uv run python -c ...`, `uv run --with <pkg> ...`, or `uvx <tool>`.",
         "codex": "Bare python/python3 is blocked. Load `efficient-python` if needed, then use `uv run script.py`, `uv run python -c ...`, `uv run --with <pkg> ...`, or `uvx <tool>`.",
         "omp": "Bare python/python3 is blocked. Read skill://efficient-python if needed, then use `uv run script.py`, `uv run python -c ...`, `uv run --with <pkg> ...`, or `uvx <tool>`."
@@ -35,9 +36,10 @@
         { "executables": ["cat"], "requireNoRedirection": true }
       ],
       "excludeAfterPipe": true,
-      "clients": ["claude", "omp"],
+      "clients": ["claude", "omp", "agy"],
       "replacement": { "type": "native-tool" },
       "reasons": {
+        "agy": "Shell file reads are blocked on this machine. Use read_file with StartLine/EndLine instead of cat/head/tail/sed -n; search with grep/rg/find, which stay allowed. Also allowed: mid-pipeline filters, write-mode cat, and head/tail on .agent-msgs/scratch/, /tmp/, or *.log.",
         "claude": "Shell file reads are blocked on this machine. Use Read with offset/limit instead of cat/head/tail/sed -n; search with grep/rg/find, which stay allowed. Also allowed: mid-pipeline filters, write-mode cat, and head/tail on .agent-msgs/scratch/, /tmp/, or *.log.",
         "omp": "Shell read/search commands are blocked on this machine. Use grep instead of shell grep/rg, read with a bounded selector instead of cat/head/tail/sed -n, and glob instead of find. Allowed: mid-pipeline filters, write-mode cat, grep -c/-l/-q, and grep/head/tail on .agent-msgs/scratch/, /tmp/, or *.log."
       }
@@ -53,7 +55,7 @@
     {
       "id": "curl-web-fetch",
       "matcher": "curl-web-fetch",
-      "clients": ["claude", "codex", "omp"],
+      "clients": ["claude", "codex", "omp", "agy"],
       "commands": [{ "executables": ["curl"] }],
       "replacement": { "type": "command", "value": "ax" },
       "reason": "Simple curl webpage fetches are blocked. Prefer the host's dedicated read/browser tools; when using ax, read ~/.agents/skills/ax/SKILL.md before the first fetch, then use ax to read or extract the page. Authenticated, API, download, diagnostic, and unsupported curl options remain allowed."
@@ -62,7 +64,7 @@
       "id": "brew-upgrade",
       "matcher": "command",
       "commands": [{ "executables": ["brew"], "subcommand": "upgrade" }],
-      "clients": ["claude", "codex", "omp"],
+      "clients": ["claude", "codex", "omp", "agy"],
       "replacement": { "type": "command", "value": "scripts/update-tools" },
       "reason": "`brew upgrade` is blocked because it may remove running OMP kegs. Use `update-tools` (~/dotfiles/scripts/update-tools) instead."
     },
@@ -76,9 +78,10 @@
           "anyArgGlobSamples": [".env", ".env.local", "x.env"]
         }
       ],
-      "clients": ["claude", "codex", "omp"],
+      "clients": ["claude", "codex", "omp", "agy"],
       "replacement": { "type": "native-tool" },
       "reasons": {
+        "agy": "Shell reads of `.env`-style credential files are blocked; a matching PreToolUse rule blocks read_file the same way. These files hold plaintext secrets — don't load one into context unless the user explicitly asked you to inspect that exact file.",
         "claude": "Shell reads of `.env`-style credential files are blocked; a matching `Read` deny rule blocks the Read tool the same way. These files hold plaintext secrets — don't load one into context unless the user explicitly asked you to inspect that exact file.",
         "codex": "Shell reads of `.env`-style credential files are blocked. These files hold plaintext secrets — don't load one into context unless the user explicitly asked you to inspect that exact file.",
         "omp": "Shell and `read`/`grep` reads of `.env`-style credential files are blocked. These files hold plaintext secrets — don't load one into context unless the user explicitly asked you to inspect that exact file."
@@ -95,7 +98,7 @@
           "noArgPattern": "^(?:--draft|-d)(?:=true)?$"
         }
       ],
-      "clients": ["claude", "codex", "omp"],
+      "clients": ["claude", "codex", "omp", "agy"],
       "replacement": { "type": "command", "value": "gh" },
       "reason": "PRs are created as drafts on this machine. Re-run `gh pr create` with `--draft`; mark it ready only when the user asks."
     },
@@ -109,7 +112,7 @@
           "anyArgPattern": "^(?:--no-ff|--ff|--ff=false)$"
         }
       ],
-      "clients": ["claude", "codex", "omp"],
+      "clients": ["claude", "codex", "omp", "agy"],
       "replacement": { "type": "command", "value": "git" },
       "reason": "`git pull` cannot override fast-forward-only with `--no-ff` or `--ff=false`. Remove the conflicting option and use `git pull --ff-only`."
     },
@@ -123,7 +126,7 @@
           "noArgPattern": "^(?:--ff-only|--ff-only=.+)$"
         }
       ],
-      "clients": ["claude", "codex", "omp"],
+      "clients": ["claude", "codex", "omp", "agy"],
       "replacement": { "type": "command", "value": "git" },
       "reason": "Remote pulls must be fast-forward-only. Re-run `git pull --ff-only` so an agent cannot create an implicit merge."
     },
@@ -131,9 +134,10 @@
       "id": "sleep-polling",
       "matcher": "command",
       "commands": [{ "executables": ["sleep"], "nextArgPattern": "^(?:[1-9]\\d+(?:\\.\\d+)?s?|\\d+(?:\\.\\d+)?[mhd])$" }],
-      "clients": ["claude", "codex", "omp"],
+      "clients": ["claude", "codex", "omp", "agy"],
       "replacement": { "type": "native-tool" },
       "reasons": {
+        "agy": "Sleeps of 10s or more are blocked: don't poll. Wait on the event itself in one background run_command (WaitMsBeforeAsync: 500 with NotificationTimeoutSeconds): `gh pr checks <PR> --watch --fail-fast`, `gh run watch <id> --exit-status`, or `fswatch -1 <dir>`, or use the `schedule` tool for timers.",
         "claude": "Sleeps of 10s or more are blocked: don't poll. Wait on the event itself in one background command (`run_in_background`): `gh pr checks <PR> --watch --fail-fast`, `gh run watch <id> --exit-status`, or a readiness loop with a short sleep. For a marker file or pane output: `fswatch -1 <dir>`, or in Herdr `herdr agent wait <name>` / `herdr pane wait-output <pane> --match <text>`.",
         "codex": "Sleeps of 10s or more are blocked: don't poll. Wait on the event itself in one command: `gh pr checks <PR> --watch --fail-fast`, `gh run watch <id> --exit-status`, or a readiness loop with a short sleep. For a marker file or pane output: `fswatch -1 <dir>`, or in Herdr `herdr agent wait <name>` / `herdr pane wait-output <pane> --match <text>`.",
         "omp": "Sleeps of 10s or more are blocked: don't poll. Run one async bash that waits on the event itself (`gh pr checks <PR> --watch --fail-fast`, `gh run watch <id> --exit-status`); its result is delivered automatically. For servers use a named bash service with `ready`. For a marker file or pane output: `fswatch -1 <dir>`, or in Herdr `herdr agent wait <name>` / `herdr pane wait-output <pane> --match <text>`."
@@ -149,7 +153,7 @@
         { "executables": ["pip", "pip3", "pipx", "gem", "cargo", "go"], "subcommand": "install" },
         { "executables": ["uv"], "subcommand": "tool", "anyArgPattern": "^install$" }
       ],
-      "clients": ["claude", "codex", "omp"],
+      "clients": ["claude", "codex", "omp", "agy"],
       "replacement": { "type": "native-tool" },
       "reason": "Ad hoc global installs are blocked: every tool has an owning file. Ask the user first, then declare it there and run the owner — macOS tools: `~/.Brewfile` + `brew bundle --file ~/.Brewfile`; cross-platform toolchains: `~/dotfiles/devbox/devbox.json` + `~/dotfiles/scripts/devbox`; uv tools: `~/dotfiles/scripts/python`; npm CLIs: `~/dotfiles/scripts/apps`. Project-local installs (`npm install`, `uv add`, `go get`) stay allowed."
     },
@@ -160,7 +164,7 @@
         { "executables": ["git"], "subcommand": "add", "anyArgPattern": "^(?:-A|--all|-u|--update|\\.|\\./|:/|\\*)$" },
         { "executables": ["git"], "subcommand": "commit", "anyArgPattern": "^(?:-[A-Za-z]*a[A-Za-z]*|--all)$" }
       ],
-      "clients": ["claude", "codex", "omp"],
+      "clients": ["claude", "codex", "omp", "agy"],
       "replacement": { "type": "native-tool" },
       "reason": "Sweeping stages (`git add -A/./-u`, `git commit -a`) are blocked: they pick up the user's unrelated edits. Stage the paths you changed explicitly: `git add path/a path/b`, then check `git diff --cached --stat`."
     },
@@ -168,7 +172,7 @@
       "id": "git-commit-subject-only",
       "matcher": "git-commit-subject-only",
       "commands": [{ "executables": ["git"], "subcommand": "commit" }],
-      "clients": ["claude", "codex", "omp"],
+      "clients": ["claude", "codex", "omp", "agy"],
       "replacement": { "type": "command", "value": "git" },
       "reason": "Subject-only `git commit -m` is blocked: the commit-msg hook rejects it for changes over 3 lines after pre-commit has already run. Put the Why in a body: add a second `-m \"<why: problem, constraint, context>\"`, or pass the whole message with `-F -` and a heredoc. A genuinely trivial change may use `--no-verify`."
     },
@@ -188,9 +192,10 @@
         { "executables": ["sed", "gsed"], "anyArgPattern": "^(?:-[Enrsuz]*i|--in-place(?:=|$))" },
         { "executables": ["perl"], "anyArgPattern": "^-[pnlaw0-9]*i" }
       ],
-      "clients": ["claude", "omp"],
+      "clients": ["claude", "omp", "agy"],
       "replacement": { "type": "native-tool" },
       "reasons": {
+        "agy": "In-place shell edits (`sed -i`, `perl -pi`) are blocked. Use edit_file/write_file; for the same rewrite across many files use ast-grep (`structural-edit` skill).",
         "claude": "In-place shell edits (`sed -i`, `perl -pi`) are blocked. Use Edit/Write; for the same rewrite across many files use ast-grep (`structural-edit` skill).",
         "omp": "In-place shell edits (`sed -i`, `perl -pi`) are blocked. Use `edit`/`write`; for the same rewrite across many files use the `ast_edit` command."
       }
@@ -199,7 +204,7 @@
       "id": "hunk-watch",
       "matcher": "command",
       "commands": [{ "executables": ["hunk"], "subcommand": "diff", "anyArgPattern": "^--watch$" }],
-      "clients": ["claude", "codex", "omp"],
+      "clients": ["claude", "codex", "omp", "agy"],
       "replacement": { "type": "native-tool" },
       "reason": "`hunk diff --watch` is the human's review surface; agents never launch it. Ask the user to open it (Herdr: cmd+r beside the current pane, cmd+shift+r in a new tab), then use the `hunk-review` skill against the live session."
     }

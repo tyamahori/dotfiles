@@ -407,15 +407,41 @@ function commandClose(root: string, options: Options): string {
 /** True when this session's transcript shows it created or verified the contract. */
 function ownedBy(transcriptPath: unknown, contractId: string): boolean {
   if (typeof transcriptPath !== "string" || !existsSync(transcriptPath)) return false;
-  return spawnSync("/usr/bin/grep", ["-qF", "--", contractId, transcriptPath]).status === 0;
+  const full = transcriptPath.endsWith("/transcript.jsonl")
+    ? transcriptPath.replace(/\/transcript\.jsonl$/, "/transcript_full.jsonl")
+    : undefined;
+  const files = full && existsSync(full) ? [transcriptPath, full] : [transcriptPath];
+  return spawnSync("/usr/bin/grep", ["-qF", "--", contractId, ...files]).status === 0;
+}
+
+function isNormalAgyStop(input: { terminationReason?: unknown; fullyIdle?: unknown }): boolean {
+  if (input.fullyIdle === false) return false;
+  return input.terminationReason === undefined || input.terminationReason === "NO_TOOL_CALL";
+}
+
+function agyStop(input: { cwd?: unknown; transcriptPath?: unknown; terminationReason?: unknown; fullyIdle?: unknown }) {
+  if (!isNormalAgyStop(input)) return { decision: "stop" };
+  const root = toplevel(typeof input.cwd === "string" ? input.cwd : process.cwd());
+  const contract = root ? load(root) : undefined;
+  if (!root || !contract || !ownedBy(input.transcriptPath, contract.id)) return { decision: "stop" };
+  const decision = decideStop(root, contract);
+  return decision && "block" in decision ? { decision: "continue", reason: decision.block } : { decision: "stop" };
 }
 
 /**
- * Stop hook for Claude Code and Codex. Two sessions can share a checkout, so
- * the gate applies only to the session whose transcript carries the contract id.
+ * Stop hook for Claude Code, Codex, and Antigravity. Two sessions can share a
+ * checkout, so the gate applies only to the session whose transcript carries
+ * the contract id.
  */
-export function stopHook(payload: string): Record<string, unknown> | undefined {
-  const input = JSON.parse(payload) as { cwd?: unknown; transcript_path?: unknown };
+export function stopHook(payload: string, client = "claude"): Record<string, unknown> | undefined {
+  const input = JSON.parse(payload) as {
+    cwd?: unknown;
+    transcript_path?: unknown;
+    transcriptPath?: unknown;
+    terminationReason?: unknown;
+    fullyIdle?: unknown;
+  };
+  if (client === "agy") return agyStop(input);
   const root = toplevel(typeof input.cwd === "string" ? input.cwd : process.cwd());
   if (!root) return undefined;
   const contract = load(root);
@@ -471,7 +497,7 @@ function dispatch(root: string, command: string, options: Options): { text: stri
 async function main(args: string[]): Promise<number> {
   const [command, ...rest] = args;
   if (command === "stop") {
-    const response = stopHook(await Bun.stdin.text());
+    const response = stopHook(await Bun.stdin.text(), rest[0]);
     if (response) console.log(JSON.stringify(response));
     return 0;
   }

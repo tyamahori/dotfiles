@@ -25,6 +25,7 @@ rules:
       - pattern-not-inside: echo ... | grep -q
     paths:
       include:
+        - antigravity
         - scripts
         - git
 
