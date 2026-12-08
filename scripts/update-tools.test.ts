@@ -1,4 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import {
   copyFileSync,
   existsSync,
@@ -168,4 +169,48 @@ test.each([
 
   expect(result.exitCode).toBe(status);
   expect(result.stderr.toString().includes(join(other, "codex"))).toBe(!sameFile);
+});
+
+test("on Linux, update-tools updates ~/.local/bin/ax only when behind and checksum matches", () => {
+  const { home, bin, run } = sandbox();
+  stub(join(bin, "uname"), '[ "$1" = -m ] && echo x86_64 || echo "$OS"');
+
+  const oldBody = "#!/bin/bash\necho 0.1.20\n";
+  const newBody = "#!/bin/bash\necho 0.1.25\n";
+  const fixture = join(home, "ax-fixture");
+  writeFileSync(fixture, newBody);
+  const validSha = createHash("sha256").update(newBody).digest("hex");
+  writeFileSync(join(bin, "ax"), oldBody, { mode: 0o755 });
+
+  const makeCurl = (sha: string) =>
+    stub(
+      join(bin, "curl"),
+      `echo "$*" >>"$HOME/curl.log"
+if [ "$1" = -fsSI ]; then
+  printf 'https://github.com/yusukebe/ax/releases/tag/v0.1.25'
+  exit 0
+fi
+case "$2" in
+  */ax-linux-x64) cp "${fixture}" "$4" ;;
+  */checksums.txt) printf '%s  ax-linux-x64\\n' '${sha}' >"$4" ;;
+  *) exit 1 ;;
+esac`,
+    );
+
+  // Refused case: tampered checksum fails and preserves the existing ax binary.
+  makeCurl("0".repeat(64));
+  const tampered = run("Linux", "none");
+  expect(tampered.exitCode).toBe(1);
+  expect(tampered.stderr.toString()).toContain("ax update failed");
+  expect(readFileSync(join(bin, "ax"), "utf8")).toBe(oldBody);
+
+  // Allowed case: valid checksum installs the new binary.
+  makeCurl(validSha);
+  expect(run("Linux", "none").exitCode).toBe(0);
+  expect(readFileSync(join(bin, "ax"), "utf8")).toBe(newBody);
+
+  // Up-to-date case: no binary fetch when version already matches.
+  writeFileSync(join(home, "curl.log"), "");
+  expect(run("Linux", "none").exitCode).toBe(0);
+  expect(readFileSync(join(home, "curl.log"), "utf8")).not.toContain("ax-linux-x64");
 });

@@ -119,7 +119,8 @@ if [ ! -x "$HOME/.local/bin/omp" ]; then
 fi
 
 # ax (web fetch CLI the shared agent instructions call) is a Homebrew tap on
-# macOS and absent from nixpkgs, so Linux takes the upstream release binary.
+# macOS and absent from nixpkgs, so Linux takes the upstream release binary
+# verified against the release's checksums.txt.
 if ! command -v ax >/dev/null 2>&1; then
 	case "$(uname -m)" in
 	x86_64) ax_arch=x64 ;;
@@ -129,7 +130,25 @@ if ! command -v ax >/dev/null 2>&1; then
 		exit 1
 		;;
 	esac
+	ax_asset="ax-linux-${ax_arch}"
+	ax_tmp="$(mktemp -d)"
+	trap 'rm -rf "${installer:-}" "$ax_tmp"' EXIT
+	ax_latest="$(curl -fsSI -o /dev/null -w '%{redirect_url}' https://github.com/yusukebe/ax/releases/latest)"
+	ax_tag="${ax_latest##*/}"
+	if [[ ! $ax_tag =~ ^v[0-9][0-9A-Za-z._-]*$ ]]; then
+		echo "apps: failed to resolve latest ax release tag" >&2
+		exit 1
+	fi
+	curl -fsSL "https://github.com/yusukebe/ax/releases/download/${ax_tag}/${ax_asset}" -o "$ax_tmp/$ax_asset"
+	curl -fsSL "https://github.com/yusukebe/ax/releases/download/${ax_tag}/checksums.txt" -o "$ax_tmp/checksums.txt"
+	ax_sum="$(awk -v f="$ax_asset" '$2 == f && $1 ~ /^[0-9a-f]{64}$/ { print $1 }' "$ax_tmp/checksums.txt")"
+	# sha256sum exists on Linux coreutils; shasum fallback lets macOS tests exercise the script.
+	ax_sha256=(sha256sum -c -)
+	command -v sha256sum >/dev/null 2>&1 || ax_sha256=(shasum -a 256 -c -)
+	if [ -z "$ax_sum" ] || ! printf '%s  %s\n' "$ax_sum" "$ax_tmp/$ax_asset" | "${ax_sha256[@]}" >/dev/null; then
+		echo "apps: ax checksum verification failed" >&2
+		exit 1
+	fi
 	mkdir -p ~/.local/bin
-	curl -fsSL "https://github.com/yusukebe/ax/releases/latest/download/ax-linux-${ax_arch}" -o ~/.local/bin/ax
-	chmod +x ~/.local/bin/ax
+	install -m 0755 "$ax_tmp/$ax_asset" ~/.local/bin/ax
 fi

@@ -38,9 +38,49 @@ if $macos; then
 	# upgrade never reconciles against the Brewfile; surface drift here.
 	brew bundle check --file "$HOME/.Brewfile" >/dev/null ||
 		echo "update-tools: ~/.Brewfile is not satisfied; see brew bundle check --verbose" >&2
-elif [ -x "$HOME/.local/bin/omp" ]; then
-	# Linux OMP is the upstream binary (scripts/apps), which brew never sees.
-	run "$HOME/.local/bin/omp" update
+elif ! $macos; then
+	# Linux OMP and ax are upstream binaries in ~/.local/bin (scripts/apps), which brew never sees.
+	[ -x "$HOME/.local/bin/omp" ] && run "$HOME/.local/bin/omp" update
+	if [ -x "$HOME/.local/bin/ax" ]; then
+		case "$(uname -m)" in
+		x86_64) ax_arch=x64 ;;
+		aarch64 | arm64) ax_arch=arm64 ;;
+		*) ax_arch= ;;
+		esac
+		ax_latest=$(curl -fsSI -o /dev/null -w '%{redirect_url}' https://github.com/yusukebe/ax/releases/latest)
+		ax_tag="${ax_latest##*/}"
+		ax_current=$("$HOME/.local/bin/ax" --version 2>/dev/null || true)
+		if [ -z "$ax_arch" ]; then
+			fail 1 "ax architecture $(uname -m)"
+		elif [[ ! $ax_tag =~ ^v[0-9][0-9A-Za-z._-]*$ ]]; then
+			fail 1 "ax release lookup"
+		elif [ "${ax_current##* }" != "${ax_tag#v}" ]; then
+			ax_asset="ax-linux-${ax_arch}"
+			ax_sha256=(sha256sum -c -)
+			has sha256sum || ax_sha256=(shasum -a 256 -c -)
+			ax_tmp=
+			if ax_tmp=$(mktemp -d) && [ -n "$ax_tmp" ] &&
+				curl -fsSL "https://github.com/yusukebe/ax/releases/download/${ax_tag}/${ax_asset}" -o "$ax_tmp/$ax_asset" &&
+				curl -fsSL "https://github.com/yusukebe/ax/releases/download/${ax_tag}/checksums.txt" -o "$ax_tmp/checksums.txt" &&
+				ax_sum=$(awk -v f="$ax_asset" '$2 == f && $1 ~ /^[0-9a-f]{64}$/ { print $1 }' "$ax_tmp/checksums.txt") &&
+				[ -n "$ax_sum" ] &&
+				printf '%s  %s\n' "$ax_sum" "$ax_tmp/$ax_asset" | "${ax_sha256[@]}" >/dev/null &&
+				install -m 0755 "$ax_tmp/$ax_asset" "$HOME/.local/bin/ax"; then
+				:
+			else
+				fail 1 "ax update"
+			fi
+			[ -n "$ax_tmp" ] && rm -rf "$ax_tmp"
+		fi
+	fi
+	if has apt-cache && has dpkg && dpkg -s claude-code >/dev/null 2>&1; then
+		claude_policy=$(apt-cache policy claude-code 2>/dev/null || true)
+		claude_inst=$(awk '/Installed:/ { print $2 }' <<<"$claude_policy")
+		claude_cand=$(awk '/Candidate:/ { print $2 }' <<<"$claude_policy")
+		if [ -n "$claude_inst" ] && [ -n "$claude_cand" ] && [ "$claude_cand" != "(none)" ] && [ "$claude_inst" != "$claude_cand" ]; then
+			echo "update-tools: claude-code apt update available ($claude_inst -> $claude_cand); run: sudo apt-get update && sudo apt-get install --only-upgrade claude-code" >&2
+		fi
+	fi
 fi
 
 # Devbox resolves the local semgrep flake relative to the caller's directory

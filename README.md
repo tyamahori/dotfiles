@@ -1110,7 +1110,8 @@ This command does not schedule updates or upgrade installed tools.
 `scripts/link`) updates every machine-global tool in one pass:
 
 1. Homebrew formulae and casks (`--greedy`) with install cleanup deferred, or
-   `omp update` on Linux.
+   `omp update`, verified `ax` binary update, and an apt `claude-code` upgrade
+   notice on Linux.
 2. `devbox global update`.
 3. `scripts/agent-tools`: installs newly declared agent tooling and, in an
    interactive terminal, updates herdr plugins after herdr's own preview.
