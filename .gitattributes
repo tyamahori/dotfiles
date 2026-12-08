@@ -3,6 +3,7 @@
 # dotfiles/.gitconfig, stores jq --sort-keys output, so a key-order-only
 # rewrite shows no diff and every commit records the canonical form.
 # git/global-hooks/checks/pre-commit-json reads this list.
+antigravity/permissions.json filter=jq-sort-keys
 antigravity/plugins/dotfiles/*.json filter=jq-sort-keys
 claude/settings.json filter=jq-sort-keys
 codex/hooks.json filter=jq-sort-keys

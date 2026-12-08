@@ -1,0 +1,117 @@
+#!/bin/bash
+# Merge repository-managed Antigravity CLI permission rules into
+# ~/.gemini/antigravity-cli/settings.json without clobbering machine-local keys
+# (trustedWorkspaces, model, orchestrator, gcp) or rules the user added in
+# /permissions. Tracks previously synced rules in a sibling state file so
+# removing or moving a rule in antigravity/permissions.json converges on rerun.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
+
+template_file="${1:-${REPO_ROOT}/antigravity/permissions.json}"
+settings_file="${2:-${HOME}/.gemini/antigravity-cli/settings.json}"
+settings_dir="$(dirname "$settings_file")"
+state_file="${settings_dir}/.dotfiles-managed-permissions.json"
+active_tmp=""
+trap 'rm -f "${active_tmp:-}"' EXIT
+
+if ! command -v jq >/dev/null 2>&1; then
+	echo "sync-antigravity-settings: jq is required" >&2
+	exit 1
+fi
+
+if ! jq -s -e 'length == 1 and (.[0] | type == "object") and (.[0].permissions | type == "object")' "$template_file" >/dev/null 2>&1; then
+	echo "sync-antigravity-settings: invalid template $template_file" >&2
+	exit 1
+fi
+
+if [[ -L $settings_file ]] || [[ -e $settings_file && ! -f $settings_file ]]; then
+	echo "sync-antigravity-settings: $settings_file is not a regular file; refusing to overwrite" >&2
+	exit 1
+fi
+
+if [[ -L $state_file ]] || [[ -e $state_file && ! -f $state_file ]]; then
+	echo "sync-antigravity-settings: $state_file is not a regular file; refusing to overwrite" >&2
+	exit 1
+fi
+
+current_json='{}'
+if [[ -f $settings_file ]]; then
+	if ! jq -s -e 'length == 1 and (.[0] | type == "object")' "$settings_file" >/dev/null 2>&1; then
+		echo "sync-antigravity-settings: $settings_file is not a valid JSON object; leaving it untouched" >&2
+		exit 1
+	fi
+	current_json="$(cat "$settings_file")"
+fi
+
+prev_managed='{"allow":[],"ask":[],"deny":[]}'
+if [[ -f $state_file ]] && jq -s -e '
+	length == 1
+	and (.[0] | type == "object")
+	and ((.[0].allow // []) | type == "array")
+	and ((.[0].ask // []) | type == "array")
+	and ((.[0].deny // []) | type == "array")
+' "$state_file" >/dev/null 2>&1; then
+	prev_managed="$(cat "$state_file")"
+fi
+
+managed_json="$(
+	jq --sort-keys \
+		--arg home "$HOME" \
+		--arg repo "$REPO_ROOT" \
+		'
+		def expand: gsub("@HOME@"; $home) | gsub("@REPO_ROOT@"; $repo);
+		{
+			allow: ((.permissions.allow // []) | map(expand) | unique),
+			ask: ((.permissions.ask // []) | map(expand) | unique),
+			deny: ((.permissions.deny // []) | map(expand) | unique)
+		}
+		' "$template_file"
+)"
+
+merged_json="$(
+	jq --sort-keys \
+		--argjson managed "$managed_json" \
+		--argjson prev "$prev_managed" \
+		'
+		($managed.allow + $managed.ask + $managed.deny) as $all_managed
+		| def keep_user($list; $prev_list):
+			[ (if ($list | type) == "array" then $list else [] end)[]
+			  | select(type == "string")
+			  | select((. as $item | ($prev_list | index($item))) == null)
+			  | select((. as $item | ($all_managed | index($item))) == null)
+			];
+		{
+			"$schema": (."$schema" // "https://antigravity.google/schemas/v1/settings.json")
+		}
+		+ .
+		+ {
+			permissions: ((if (.permissions | type) == "object" then .permissions else {} end) + {
+				allow: (($managed.allow + keep_user(.permissions.allow; ($prev.allow // []))) | unique),
+				ask: (($managed.ask + keep_user(.permissions.ask; ($prev.ask // []))) | unique),
+				deny: (($managed.deny + keep_user(.permissions.deny; ($prev.deny // []))) | unique)
+			})
+		}
+		' <<<"$current_json"
+)"
+
+umask 077
+mkdir -p "$settings_dir"
+
+write_atomic() {
+	local target=$1 content=$2 label=$3
+	if [[ -f $target && ! -L $target ]] && cmp -s "$target" <(printf '%s\n' "$content"); then
+		chmod 600 "$target"
+		return 0
+	fi
+	active_tmp="$(mktemp "${settings_dir}/.agy-sync.XXXXXX")"
+	printf '%s\n' "$content" >"$active_tmp"
+	chmod 600 "$active_tmp"
+	mv "$active_tmp" "$target"
+	active_tmp=""
+	[[ -z $label ]] || echo "synced $label -> $target"
+}
+
+write_atomic "$settings_file" "$merged_json" "$template_file"
+write_atomic "$state_file" "$managed_json" ""
