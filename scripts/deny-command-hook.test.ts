@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, spyOn, test, type Mock } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { denyCommandHook } from "./deny-command-hook";
 
 let which: Mock<typeof Bun.which>;
@@ -126,17 +126,41 @@ test("malformed hook envelopes fail instead of becoming silent approvals", () =>
   }
 });
 
-test("Slack MCP posts must end with the notice; drafts and reads pass", () => {
+test("Slack MCP posts must end with the notice across Claude, Codex, and Copilot; drafts and reads pass", () => {
   const notice = "[自動投稿です。玉堀の秘書システムによるものです。]";
-  const slack = (tool_name: string, tool_input: object) =>
-    denyCommandHook("claude", JSON.stringify({ tool_name, tool_input }));
-  expect(
-    slack("mcp__claude_ai_Slack__slack_send_message", { channel_id: "C1", message: "deploy done" })?.hookSpecificOutput
-      .permissionDecision,
-  ).toBe("deny");
-  expect(slack("mcp__slack__slack_send_message", { message: `deploy done\n${notice}\n` })).toBeDefined();
-  expect(slack("mcp__slack__slack_schedule_message", { channel_id: "C1" })).toBeDefined();
-  expect(slack("mcp__slack__slack_send_message", { message: `deploy done\n\n${notice}` })).toBeUndefined();
-  expect(slack("mcp__slack__slack_send_message_draft", { message: "draft" })).toBeUndefined();
-  expect(slack("mcp__slack__slack_read_channel", { channel_id: "C1" })).toBeUndefined();
+  for (const client of ["claude", "codex"] as const) {
+    const slack = (tool_name: string, tool_input: object) =>
+      denyCommandHook(client, JSON.stringify({ tool_name, tool_input }));
+    expect(
+      slack("mcp__claude_ai_Slack__slack_send_message", { channel_id: "C1", message: "deploy done" })
+        ?.hookSpecificOutput.permissionDecision,
+    ).toBe("deny");
+    // An extra command property in tool_input must not steer a Slack MCP call into shell evaluation.
+    expect(
+      slack("mcp__slack__slack_send_message", { channel_id: "C1", message: "deploy done", command: "" })
+        ?.hookSpecificOutput.permissionDecision,
+    ).toBe("deny");
+    expect(slack("mcp__slack__slack_send_message", { message: `deploy done\n${notice}\n` })).toBeDefined();
+    expect(slack("mcp__slack__slack_schedule_message", { channel_id: "C1" })).toBeDefined();
+    expect(slack("mcp__slack__slack_send_message", { message: `deploy done\n\n${notice}` })).toBeUndefined();
+    expect(slack("mcp__slack__slack_send_message_draft", { message: "draft" })).toBeUndefined();
+    expect(slack("mcp__slack__slack_read_channel", { channel_id: "C1" })).toBeUndefined();
+  }
+
+  const copilotSlack = (toolName: string, toolArgs: unknown) =>
+    denyCommandHook("copilot", JSON.stringify({ cwd: "/tmp", toolName, toolArgs }));
+  expect(copilotSlack("mcp__slack__slack_post_message", JSON.stringify({ text: "deploy done" }))).toMatchObject({
+    permissionDecision: "deny",
+  });
+  expect(copilotSlack("mcp__slack__slack_post_message", { text: `deploy done\n\n${notice}` })).toBeUndefined();
+  expect(copilotSlack("mcp__slack__slack_send_message_draft", JSON.stringify({ text: "draft" }))).toBeUndefined();
+  expect(copilotSlack("mcp__slack__slack_read_channel", { channel_id: "C1" })).toBeUndefined();
+
+  const codexHooks = JSON.parse(readFileSync(resolve(import.meta.dir, "../codex/hooks.json"), "utf8")) as {
+    hooks: { PreToolUse: Array<{ matcher?: string; hooks: Array<{ command: string }> }> };
+  };
+  const slackEntry = codexHooks.hooks.PreToolUse.find(
+    (entry) => entry.matcher && new RegExp(entry.matcher).test("mcp__slack__slack_send_message"),
+  );
+  expect(slackEntry?.hooks[0]?.command).toContain('deny-command-hook.ts" codex');
 });
