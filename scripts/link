@@ -273,16 +273,17 @@ if [[ "$(readlink "$codex_system_config" 2>/dev/null)" != "${REPO_ROOT}/codex/co
 	echo "link: $codex_system_config is not linked; run: sudo mkdir -p /etc/codex && sudo ln -snf ${REPO_ROOT}/codex/config.toml $codex_system_config" >&2
 fi
 # Codex reads both ~/.codex/skills and ~/.agents/skills: terminal-browser lists
-# twice unless its ~/.agents copy is hidden, and freee-api-skill / mcp-builder
-# are disabled in Claude Code and OMP so hiding them here keeps Codex's shared
-# skills-context budget for active descriptions. [[skills.config]] is only
-# honored in the user file (ignored in the system layer, verified 0.153.2), so
-# append missing entries once; Codex expands ~ in the path itself.
+# twice unless its ~/.agents copy is hidden, and freee-api-skill / claude-api /
+# mcp-builder are disabled in Claude Code and OMP so hiding them here keeps
+# Codex's shared skills-context budget for active descriptions. [[skills.config]]
+# is only honored in the user file (ignored in the system layer, verified 0.153.2),
+# so append missing entries once; Codex expands ~ in the path itself.
 codex_user_config="$HOME/.codex/config.toml"
 # shellcheck disable=SC2088
 codex_disabled_skills=(
 	'~/.agents/skills/terminal-browser/SKILL.md'
 	'~/.agents/skills/freee-api-skill/SKILL.md'
+	'~/.agents/skills/claude-api/SKILL.md'
 	'~/.agents/skills/mcp-builder/SKILL.md'
 )
 for codex_skill_path in "${codex_disabled_skills[@]}"; do

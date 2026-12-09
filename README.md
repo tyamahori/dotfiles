@@ -294,9 +294,9 @@ global instruction location:
 - Antigravity CLI → `~/.gemini/config/plugins/dotfiles/rules/AGENTS.md`
 - Grok Build      → inherits `~/.claude/CLAUDE.md` via its Claude compatibility layer (`~/.grok/AGENTS.md` is intentionally left unlinked so the file is not loaded twice)
 
-Edit that one file to change the always-loaded rules across all six. It currently
-tells the agents to default to the uv-managed Python (`scripts/python`) rather
-than system, Homebrew, or nix interpreters.
+Edit that one file to change the always-loaded rules across all six. Bare Python
+calls are redirected to the uv-managed Python (`scripts/python`) by
+`agents/command-rules.json`.
 
 Infrequent procedures live in `agents/references/task-procedures.md`. No host
 loads it automatically, so `agents/global-instructions.md` names when to read
@@ -385,7 +385,7 @@ macOS では「システム設定 → 通知 → terminal-notifier」で通知�
 user 層でしか効かない（0.153.2 で実測）。`scripts/link` が
 `~/.codex/config.toml` へ一度だけ追記し、terminal-browser の default 版
 （`~/.agents/skills`）と、Claude Code / OMP でも抑止している `freee-api-skill`・
-`mcp-builder` を無効化して、二重掲載と不要な説明文による枠の圧迫を防ぐ。パスは
+`claude-api`・`mcp-builder` を無効化して、二重掲載と不要な説明文による枠の圧迫を防ぐ。パスは
 Codex 側で `~` を展開するので home の場所に依存しない。
 
 通常は permission profile `dev`（`:workspace` を継承し、ネットワークを許可）を
@@ -560,10 +560,10 @@ Global skills that were removed on purpose (Cloudflare vendor packs,
 Claude Code caps its skill listing at `contextWindow × 4 × 0.01` characters
 (8k on a 200k window) and drops whole descriptions past that cap in priority
 order; `claude/settings.json` raises `skillListingBudgetFraction` to `0.03125`
-(1/32: exact in binary, so every JSON writer prints the same text) and sets 60
-rarely invoked global skills (marketing, Strix, `mcp-builder`) to `name-only`
-plus `freee-api-skill` to `off`, keeping `/skill` invocation available without
-carrying their full descriptions on every 1M-window turn.
+(1/32: exact in binary, so every JSON writer prints the same text) and sets 61
+rarely invoked global skills (marketing, Strix, `claude-api`, `mcp-builder`) to
+`name-only` plus `freee-api-skill` to `off`, keeping `/skill` invocation
+available without carrying their full descriptions on every 1M-window turn.
 
 Claude Code runs Bash inside its OS sandbox (`sandbox.enabled`) so shell
 commands cannot read `.env` files: `sandbox.filesystem.denyRead` plus the
