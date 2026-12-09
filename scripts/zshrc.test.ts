@@ -74,6 +74,8 @@ test.skipIf(!zsh || !sqlite3)("the prompt shows each pool's newest usage sample,
   sample.run("openai-codex", "codex", "openai-codex:primary", 0.03, now);
   sample.run("xai-oauth", "grok", "xai-oauth:product:grokbuild:1w", 0.27, now);
   sample.run("xai-oauth", "grok", "xai-oauth:credits:1w", 0.32, now);
+  sample.run("antigravity-cli", "agy", "antigravity-cli:3p-weekly", 0, now);
+  sample.run("antigravity-cli", "agy", "antigravity-cli:gemini-5h", 0.51, now);
   db.close();
   // Linux keeps sqlite3 in the devbox profile, outside /usr/bin.
   const bin = join(dir, "usage-bin");
@@ -84,5 +86,7 @@ test.skipIf(!zsh || !sqlite3)("the prompt shows each pool's newest usage sample,
   const r = Bun.spawnSync([zsh!, "-f", "-c", `${fn}_agent_usage_refresh; print -r -- "$STARSHIP_AGENT_USAGE"`], {
     env: { HOME: home, PATH: `${bin}:/usr/bin:/bin` },
   });
-  expect(stripVTControlCharacters(r.stdout.toString())).toBe("\uec82  \uf007  A:10%(-)\n\uec81  3%(-)\n𝕏  32%(-)\n");
+  expect(stripVTControlCharacters(r.stdout.toString())).toBe(
+    "\uec82  \uf007  A:10%(-)\n\uec81  3%(-)\n𝕏  32%(-)\n\uf1a0  G5:51%(-) CW:0%(-)\n",
+  );
 });

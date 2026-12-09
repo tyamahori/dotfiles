@@ -125,14 +125,15 @@ unset _fzf_tab
 # 60秒キャッシュし、ANSI 色付きの値だけ環境変数で渡す。
 # Claude は OMP にログイン済みの組織ごとに個人/チームを分けて出し、その端末に
 # ない側（未ログイン・削除済み）は表示しない。ラベルは OMP widget と同じアイコン
-# （cod-claude / cod-openai / 𝕏、組織は fa-user / fa-users）。Herdr で2セル幅に
-# 描かれるため後ろの空白は2つ。
+# （cod-claude / cod-openai / 𝕏 / fa-google、組織は fa-user / fa-users）。Herdr で2セル幅に
+# 描かれるため後ろの空白は2つ。agy の枠は widget と同じく G/C（Gemini / Claude・GPT）と
+# W/5（週次 / 5時間）の組み合わせで出す。
 autoload -Uz add-zsh-hook
 
 typeset -gi _agent_usage_refreshed_at=-60
 _agent_usage_refresh() {
   local db="$HOME/.omp/agent/agent.db"
-  local -a personal team parts
+  local -a personal team agy parts
   local acct key pct age reset_mins tok reset codex grok
   if [[ -r $db ]] && command -v sqlite3 >/dev/null 2>&1; then
     while read -r acct key pct age reset_mins; do
@@ -158,9 +159,11 @@ _agent_usage_refresh() {
         team) team+=("${key}:${tok}") ;;
         codex) codex="%F{cyan}%f  ${tok}" ;;
         grok) grok="%F{magenta}𝕏%f  ${tok}" ;;
+        agy) agy+=("${key}:${tok}") ;;
       esac
     done < <(sqlite3 -separator ' ' "file:$db?mode=ro" "
       SELECT CASE lower(u.provider) WHEN 'openai-codex' THEN 'codex' WHEN 'xai-oauth' THEN 'grok'
+             WHEN 'antigravity-cli' THEN 'agy'
              WHEN 'anthropic' THEN COALESCE((
                -- ponytail: 個人組織は Anthropic 既定名 \"<email>'s Organization\" で判定。
                -- 個人組織を改名したら OMP 認証情報に組織種別が載るまで誤判定する。
@@ -175,6 +178,10 @@ _agent_usage_refresh() {
                WHEN 'anthropic:7d:fable' THEN 'F'
                WHEN 'anthropic:7d' THEN 'A'
                WHEN 'anthropic:5h' THEN 'S'
+               WHEN 'antigravity-cli:gemini-weekly' THEN 'GW'
+               WHEN 'antigravity-cli:gemini-5h' THEN 'G5'
+               WHEN 'antigravity-cli:3p-weekly' THEN 'CW'
+               WHEN 'antigravity-cli:3p-5h' THEN 'C5'
                ELSE 'C' END AS key,
              CAST(MAX(u.used_fraction)*100+0.5 AS INTEGER),
              CAST((strftime('%s','now')*1000 - MAX(u.recorded_at))/60000 AS INTEGER),
@@ -190,13 +197,17 @@ _agent_usage_refresh() {
       WHERE (u.resets_at IS NULL OR u.resets_at > strftime('%s','now')*1000)
         AND lower(u.limit_id) IN
             ('anthropic:7d:fable','anthropic:7d','anthropic:5h','openai-codex:primary',
-             'xai-oauth:credits:1w')
+             'xai-oauth:credits:1w','antigravity-cli:gemini-weekly','antigravity-cli:gemini-5h',
+             'antigravity-cli:3p-weekly','antigravity-cli:3p-5h')
       GROUP BY acct, key
-      ORDER BY CASE key WHEN 'F' THEN 0 WHEN 'A' THEN 1 WHEN 'S' THEN 2 ELSE 3 END;" 2>/dev/null)
+      ORDER BY CASE key WHEN 'F' THEN 0 WHEN 'A' THEN 1 WHEN 'S' THEN 2
+                        WHEN 'GW' THEN 3 WHEN 'G5' THEN 4 WHEN 'CW' THEN 5 WHEN 'C5' THEN 6
+                        ELSE 7 END;" 2>/dev/null)
     (( $#personal )) && parts+=("%F{208}%f    ${(j: :)personal}")
     (( $#team )) && parts+=("%F{208}%f    ${(j: :)team}")
     [[ -n $codex ]] && parts+=("$codex")
     [[ -n $grok ]] && parts+=("$grok")
+    (( $#agy )) && parts+=("%F{blue}%f  ${(j: :)agy}")
   fi
   export STARSHIP_AGENT_USAGE="$(print -P -- "${(pj:\n:)parts}")"
 }

@@ -588,7 +588,7 @@ modelRoles:
 同じメールアドレスでも組織ごとに別アカウントとして `~/.omp/agent/agent.db` に保存され、OMP が枠の残量を見て自動で選び分けます。
 Anthropic から Codex への退避も、OMP 本体がアカウントごとの残量を見て判定します。
 使用量の widget とプロンプトには、組織ごとの値が個別に表示されます。
-通常のターミナルでは、Starship プロンプトの使用率行（`dotfiles/.zshrc` の `_agent_usage_refresh`）が同じ記録を組織ごとに読み、Claude の personal・team、Codex、Grok を widget と同じアイコンで1行ずつ並べます。
+通常のターミナルでは、Starship プロンプトの使用率行（`dotfiles/.zshrc` の `_agent_usage_refresh`）が同じ記録を組織ごとに読み、Claude の personal・team、Codex、Grok、agy を widget と同じアイコンで1行ずつ並べます。agy の記録は OMP 上の usage provider が書くので、OMP をしばらく起動していないとプロンプトの agy 行は古くなり、リセット時刻を過ぎた枠から消えます。
 その端末の OMP にログインしていない組織は表示されません。
 個人とチームは組織名で判定し、Anthropic 既定の `<メール>'s Organization` を個人、それ以外をチームとみなします。
 
