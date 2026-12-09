@@ -759,7 +759,7 @@ Claude Code・Codex・Copilot CLI のフック実行には、`scripts/devbox` �
 | 単純な `curl` の Web 取得 | `ax`（最初に `~/.agents/skills/ax/SKILL.md` を読む） | 四 CLI |
 | `brew upgrade` | `scripts/update-tools` | 四 CLI |
 | `.env` 系資格情報ファイルの shell 経由の閲覧 | 読ませない（代替なし） | 四 CLI |
-| `--draft` なしの `gh pr create` | `--draft` を付けて再実行 | 四 CLI |
+| `--draft` なしの `gh pr create`（別名の `gh pr new` も同じ） | `--draft` を付けて再実行 | 四 CLI |
 | `brew install` / `npm i -g` / `pip install` / `go install` / `cargo install` などの場当たり導入 | 所有ファイル（`~/.Brewfile`、`devbox/devbox.json`、`scripts/python`、`scripts/apps`）へ追記して所有スクリプトを実行 | 四 CLI |
 | `git add -A` / `.` / `-u`、`git commit -a` | 変更したパスを明示して `git add` | 四 CLI |
 | 本文のない `git commit -m "subject"`（commit-msg-why が拒否するもの） | 本文付きで `git commit -F -` | 四 CLI |
