@@ -207,7 +207,7 @@ function unwrapEnv(rest: string[]): string[] {
 function unwrapCommandBuiltin(rest: string[]): string[] {
   for (let i = 0; i < rest.length; i += 1) {
     const w = rest[i] ?? "";
-    if (/^-[p]*[vV]/.test(w)) return ["command", ...rest];
+    if (/^-p*[vV]/.test(w)) return ["command", ...rest];
     if (w === "--") return rest.slice(i + 1);
     if (!w.startsWith("-")) return rest.slice(i);
   }
@@ -405,7 +405,7 @@ function isDestructiveDocker(args: string[]): boolean {
 
 function isGhApiDelete(args: string[]): boolean {
   return args.some((w, i) => {
-    if (/^--method=delete$/i.test(w) || /^-[A-Za-z]*Xdelete$/i.test(w)) return true;
+    if (/^--method=delete$/i.test(w) || /^-[a-z]*xdelete$/i.test(w)) return true;
     if ((w === "--method" || /^-[A-Za-z]*X$/.test(w)) && /^delete$/i.test(args[i + 1] ?? "")) return true;
     return false;
   });
