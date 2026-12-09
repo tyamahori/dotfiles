@@ -759,7 +759,7 @@ Claude Code・Codex・Copilot CLI のフック実行には、`scripts/devbox` �
 | 単純な `curl` の Web 取得 | `ax`（最初に `~/.agents/skills/ax/SKILL.md` を読む） | 四 CLI |
 | `brew upgrade` | `scripts/update-tools` | 四 CLI |
 | `.env` 系資格情報ファイルの shell 経由の閲覧 | 読ませない（代替なし） | 四 CLI |
-| `--draft` なしの `gh pr create` | `--draft` を付けて再実行 | 四 CLI |
+| `--draft` なしの `gh pr create`（別名の `gh pr new` も同じ） | `--draft` を付けて再実行 | 四 CLI |
 | `brew install` / `npm i -g` / `pip install` / `go install` / `cargo install` などの場当たり導入 | 所有ファイル（`~/.Brewfile`、`devbox/devbox.json`、`scripts/python`、`scripts/apps`）へ追記して所有スクリプトを実行 | 四 CLI |
 | `git add -A` / `.` / `-u`、`git commit -a` | 変更したパスを明示して `git add` | 四 CLI |
 | 本文のない `git commit -m "subject"`（commit-msg-why が拒否するもの） | 本文付きで `git commit -F -` | 四 CLI |
@@ -768,7 +768,7 @@ Claude Code・Codex・Copilot CLI のフック実行には、`scripts/devbox` �
 | `hunk diff --watch` | ユーザーに起動を頼み（Herdr では `cmd+r` で右隣、`cmd+shift+r` で新タブ）、`hunk-review` で操作 | 四 CLI |
 | Herdr の pane 内（`HERDR_ENV=1`）での素の `git worktree add` | `herdr worktree create` / `herdr worktree open` | OMP |
 
-ルール表とは別に、同じフック経路で `scripts/pr-template-check.ts` が `gh pr create --body` / `--body-file` を検査します。
+ルール表とは別に、同じフック経路で `scripts/pr-template-check.ts` が `gh pr create`（別名の `gh pr new` を含む）の `--body` / `--body-file` を検査します。
 リポジトリに PR テンプレートがあり、本文にその見出しが欠けていれば拒否します。テンプレートは、作業ディレクトリから親へたどって最初に `.git` があるディレクトリで探すので、サブディレクトリから実行しても検査されます。見出しの直後の行に `<!-- pr-template:optional -->` がある節は省略できます。本文を `"$VAR"` で渡すと見出しを確認できず拒否されるので、インラインか `--body-file` で渡します。
 同じ経路で `scripts/slack-notice.ts` が Slack MCP の投稿系ツール（send / schedule / update。下書きは対象外）を検査し、本文が `[自動投稿です。玉堀の秘書システムによるものです。]` で終わらなければ拒否します。
 

@@ -94,7 +94,7 @@
         {
           "executables": ["gh"],
           "subcommand": "pr",
-          "anyArgPattern": "^create$",
+          "anyArgPattern": "^(?:create|new)$",
           "noArgPattern": "^(?:--draft|-d)(?:=true)?$"
         }
       ],

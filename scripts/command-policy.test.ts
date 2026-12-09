@@ -232,6 +232,14 @@ test("gh pr create is denied unless it opens a draft", () => {
   }
 });
 
+test("gh pr new, the alias of gh pr create, is denied unless it opens a draft", () => {
+  which.mockReturnValue("/available/gh");
+  expect(denyCommand("gh pr new --title t --body b", "claude")).toContain("--draft");
+  for (const command of ["gh pr new --draft --fill", "gh pr new -d --title t"]) {
+    expect(denyCommand(command, "codex")).toBeUndefined();
+  }
+});
+
 test(".env-style credential files are blocked across cat/head/tail/tee, not near-miss names", () => {
   which.mockReturnValue("/available/replacement");
   expect(denyCommand("cat ~/.config/jev/credentials.env", "claude")).toBeDefined();
