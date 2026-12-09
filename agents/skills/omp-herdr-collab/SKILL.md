@@ -93,10 +93,13 @@ impl / reviewer の役割はフロー開始時に決める。
 ## レビュー品質
 
 プロトコルはレビューが走ることを保証するだけで、指摘の深さは briefing の
-設計で決まる。coordinator は `templates/briefing-template.md` から briefing を
-書き、次を必須にする。
+設計で決まる。reviewer の方法は `verified-review`（守るルールを仕様から書き、
+先に動かし、候補を実行で判定する）で、reviewer 手順がそれを指す。別モデルの
+目は独立性のためであって、厳しさや往復の回数のためではない。coordinator は
+`templates/briefing-template.md` から briefing を書き、次を必須にする。
 
 - **acceptance criteria**: 何を確認したら pass か。観察可能な基準で書く。
+  複数の主体が触る状態があれば、どの順で操作されても守るルールを先頭に置く。
   これがないと reviewer は「読んで違和感を探す」レビューに退化する。
 - **非目標・既知の棄却パターン**: レビュー対象外と、過去 flow で棄却された
   指摘の類型。棄却率の高い flow は briefing のこの欄が薄い（実測 2026-08-30

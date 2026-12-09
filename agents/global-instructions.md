@@ -131,8 +131,8 @@ the criteria.
   reports, slides): before picking a skill or a stack, read
   `$HOME/dotfiles/docs/design-skills.md`. Diagrams inside Markdown are
   Mermaid.
-- PR review in Japanese: `github-pr-review`; comments on your own PR:
-  `github-pr-respond`.
+- Reviewing a diff, PR, or peer's work: `verified-review` (posting to a PR:
+  `github-pr-review`); comments on your own PR: `github-pr-respond`.
 - Long, unattended, or fully handed-over work the user reviews later:
   `show-me-your-work`.
 

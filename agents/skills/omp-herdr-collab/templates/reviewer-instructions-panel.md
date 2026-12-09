@@ -18,9 +18,13 @@
    辞退理由を書いて turn を終える。panel は一人が辞退したら flow ごと中止される
    (single へは縮退しない)。
 3. FINDINGS は peer と**独立に**書く。peer の FINDINGS を探さない・読まない
-   (後で coordinator が path を配達する)。可能な検証は実行し(briefing の
-   検証手段にあるテスト・コマンド・再現)、`verification:` に記録する。
-   読んだだけの verification で済ませない。
+   (後で coordinator が path を配達する)。レビューの方法は
+   `~/.agents/skills/verified-review/SKILL.md` の手順 2〜7 に従う。対象を
+   読む前に briefing の acceptance criteria と自分の lens から守るルールを
+   書き、先に固定 revision でテスト・lint・build と briefing の検証手段
+   (テスト・コマンド・再現)を実行して `verification:` に記録する。読んだだけの
+   verification で済ませない。候補は失敗するテストか再現で判定し、判定
+   できなかった候補は finding にしない。
 4. `return-directory` の `<自分のペイン名>-findings.md` の skeleton を埋める。
    `reviewed-revision` / `scope` / `reviewer` / `lens` の行は変更しない。
    skeleton が無ければ REVIEW-REQ から**逐語コピー**で作る(言い換えは記録時に

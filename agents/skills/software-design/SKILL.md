@@ -16,7 +16,7 @@ description: >
 # software-design
 
 Ponytail decides how much to build; this skill decides the shape of what gets
-built. Review skills (`github-pr-review`, OMP `reviewer`) check the result
+built. Review skills (`verified-review` and its entry points) check the result
 afterwards; apply this before and while writing. Harness and repository rules
 take precedence over the norms below.
 
