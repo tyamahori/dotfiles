@@ -47,7 +47,7 @@ agent-batch --jobs 3 briefs/import-dedup.md briefs/export-header.md briefs/login
 | `--agent claude\|codex\|omp` | `claude` | 使うエージェント |
 | `--agent-cmd "<argv>"` | なし | 任意のコマンド。`{prompt}` がプロンプトに置き換わる |
 | `--jobs N` | 3 | 同時に走らせる本数 |
-| `--timeout-minutes M` | 60 | 依頼一つあたりの制限時間 |
+| `--timeout-minutes M` | 60 | 依頼一つあたりの制限時間。開始時刻と終了期限の時刻もプロンプトに添えてエージェントへ伝える |
 
 依頼書ごとに、ブランチ `batch/<slug>` と、リポジトリの隣の `<リポジトリ>.batch/<slug>` に worktree ができます。`.worktreeinclude` に挙げた gitignore 済みのファイルは、既存の `worktree-include-copy` で写します。
 

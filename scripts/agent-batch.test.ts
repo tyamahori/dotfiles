@@ -2,6 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { promptTail } from "./agent-batch.ts";
 
 const cli = resolve(import.meta.dir, "agent-batch");
 const dir = mkdtempSync(join(tmpdir(), "agent-batch-"));
@@ -71,11 +72,20 @@ test("each brief gets its own branch and worktree, and the verdict is the runner
   expect(p.git("show", "batch/second:src/app.txt")).toBe("done");
   expect(readFileSync(join(p.root, "src/app.txt"), "utf8")).toBe("todo\n");
   expect(p.git("status", "--porcelain")).toBe("");
-  // The agent received the brief's body and the standing instructions.
+  // The agent received the brief's body, the time budget, and the standing instructions.
   const prompt = readFileSync(`${p.root}.batch/first/prompt.seen`, "utf8");
   expect(prompt).toContain("Make src/app.txt say done.");
+  expect(prompt).toContain("Time budget: 60 minutes (started ");
   expect(prompt).toContain("done-contract verify");
   expect(readFileSync(join(p.root, ".agent-msgs/batch/first.verify.txt"), "utf8")).toContain("contract met");
+});
+
+test("promptTail exposes elapsed-time boundaries and deadline to unattended runs", () => {
+  const tail = promptTail(45, new Date("2026-12-09T10:00:00.000Z"));
+  expect(tail).toContain(
+    "Time budget: 45 minutes (started 2026-12-09T10:00:00.000Z, hard stop at 2026-12-09T10:45:00.000Z",
+  );
+  expect(tail).toContain("600s");
 });
 
 test("an agent that reports success without doing the work is recorded as unmet", () => {
