@@ -25,7 +25,7 @@
 | バグ診断（仮説と再現、根本原因の証拠、同じ前提の修正が二度失敗したら前提を検証する）と指標の改善（一変更ずつ計測して残すか戻す Hillclimb、測った数値を報告前に検める） | `diagnosing-bugs`（vendoring して節を追加）、共有指示の「Diagnosis and failures」 | 障害・不具合・性能劣化、数値を目標まで改善するとき、測った数値を報告するとき |
 | アプリ固有の検証手順（起動・Doctor・操作・証拠・後片付けと機能の地図を、対象リポジトリの project-local skill として生成・保守する） | `create-verification-skill`、汎用のブラウザ経路は `browser-verify` | 振る舞いを証明する手順がスクリプト化されていないアプリ |
 | 判断の記録（判断ごとの TSV、transcript との突き合わせ、別モデル系統の Attention 節） | `show-me-your-work` | 長時間・放置前提・全面委任の作業 |
-| レビュー（変更種別ごとの必須質問、指摘は実行か出典で確かめるまで仮説として扱う、Copilot 事前確認、過剰設計の摘出、ローカル差分の証拠つきレビュー） | `github-pr-review`、`evidence-code-review`、`copilot-preflight`、`ponytail-review` / `ponytail-audit`、OMP の `reviewer` / `security-reviewer`、共有指示の「Task intake and scope」 | PR の前後 |
+| レビュー（守るルールを仕様から書く、先に動かす、変更種別ごとの質問で候補を出す、候補は失敗するテスト・再現・生成器・model checker で判定する、検証の梯子と severity、一巡で閉じる、出さない指摘、再レビュー） | `agents/skills/verified-review/SKILL.md` と `references/viewpoints.md`。入口は PR への配送が `github-pr-review`、Copilot 前が `copilot-preflight`、Herdr の cross-review が `omp-herdr-collab` の reviewer 手順、Herdr の agent-launcher が `herdr/agent-launcher/code-review/prompt.md`。過剰設計の摘出は `ponytail-review` / `ponytail-audit` | 差分・PR・peer の作業をレビューする前 |
 | 構造的な編集（rename、参照列挙、codemod） | 共有指示の「Structural edits」、`structural-edit`、OMP `lsp` / `ast_edit` | 複数箇所に及ぶ書き換え |
 | 言語別のスクリプト作法 | `efficient-python`、`efficient-ts-js` | スクリプトを書く・実行する前 |
 | 品質ゲート（semgrep、gitleaks、zizmor、SonarQube、ruff、commit-msg の Why 検査、このリポジトリの CI での全体検査） | `docs/semgrep.md`、`docs/sonarqube.md`、`ruff/ruff.toml`、`git/global-hooks/`、`.github/workflows/ci.yml` | commit 時、完了報告前、push 後の CI |
@@ -76,6 +76,12 @@
 `test-design` にはすでに、観点は仕様から出してコードの分岐からは出さないこと、期待値をテスト対象のコードで作らないこと、どの操作の後でも保たれる不変条件を property test で確かめることがあった。足りなかったのは、ルールを誰が決めるかと、操作の順番と割り込みを機械に探させる部分である。足したのは四つある。振る舞い一覧では、複数の利用者や手順が触る状態を扱う変更のとき、どの順で操作されても守るルールを先頭に置き、根拠（チケット、仕様、ユーザーの言葉）を添える。実装から読み取ったルールは正解の根拠にしない。property-based の節には、導入済みのライブラリで操作の列と割り込みを生成する stateful property test（fast-check の `fc.commands` と `fc.scheduler`、Hypothesis の `RuleBasedStateMachine`）を足した。その次に、プロセスやサービスをまたぐ場合に Quint でモデル検査し、手順を実装に流して比べる使い方を足した。調べたのは小さな世界だけだという限界と、プロジェクトがすでに使っているかユーザーが同意したときだけ入れるという条件も書いた。観点表の Concurrency 行には、確認時に読んだ値が確定までに他者に変えられる場合（check-then-act）を足した。
 
 見送ったものは次のとおり。Quint のプラグインと devbox への導入は、六回目と同じ理由で見送った。このリポジトリには model checker を当てる並行処理がなく、Quint は必要になったプロジェクトで入れればよい。別モデルの敵対的レビューでも本命のバグを見逃したという記述は、著者の1件の経験なので、`omp-herdr-collab` の cross-review を変える根拠にはしていない。「テストケースを書くな」という見出しも取り込んでいない。記事の結びも、単純な画面や入力チェックはケースで十分で、割り込みが怖い場所にだけルールを書けばよいとしている。
+
+2026-12-09 には、上の二つの記事に、j5ik2o の「[QuintとLeanで生成コードを決定論的に収束させる方法](https://zenn.dev/j5ik2o/articles/42b724a8f7b533)」と勝又の「[TLA+とTLC入門](https://zenn.dev/polysoft/articles/613da360ca673c)」を加えて、レビュー系の skill を組み替えた。11月の取り込みは `test-design` と共有指示に一文ずつ足す形で、レビューの手順そのものは、観点表から読んで候補を出し、別の fresh context に反証させる二巡のままだった。どちらの巡も実行を必須にしていない点は、削除した `adversarial-verification` と同じである。また `github-pr-review`、`copilot-preflight`、Herdr の reviewer 手順、agent-launcher の prompt が、それぞれ別の文面で観点・severity・出力形式を持っていた。
+
+新設した `verified-review` を方法の正本にし、他はその入口にした。手順は、対象の固定、守るルールを仕様から書く（j5ik2o の仕様汚染の防止と、不変条件・安全性・結果整合の3分類）、先に動かす（karamage の味見）、観点で候補を出す、候補ごとに実行で判定する（`test-design` の5段の梯子を判定の基準にし、(3) 以上を指摘、(4) 以上を `blocking` にする。順序の候補は人がケースを考えず、stateful property test か Quint に探させる）、severity を頻度×深刻度で決める（`omp-herdr-collab` から引き継ぎ）、検証の仕組みを残す（順序バグの修正は `.qnt` か stateful test を同じ変更で更新する）、報告、の八つである。観点表は `github-pr-review` から `references/viewpoints.md` に移し、`copilot-preflight` の契約の掃き出しと実行できる成果物の点検を共通の観点として足した。`github-pr-review` は PR の固定と配送だけになり、fresh context の反証 reviewer は廃止した。候補の判定は読み手を替えることではなく実行で行う。`copilot-preflight` は `verified-review` を呼んでから契約の掃き出しを繰り返す入口に縮め、第三者の `evidence-code-review` は役割が `verified-review` と重なるので global の宣言から外した。Herdr の reviewer 手順は台帳の形式を変えずに手順 2〜7 を指すようにし、ponytail-review のレンズは先頭から末尾に移した。`test-design` のモデル検査の段落には、j5ik2o の空振りする仕様の防止（壊した版で違反が出る、全 action に到達する、対応表、探索範囲の明記）と、勝又の、変数は守るルールに関わる数個に絞り、手の粒度はトランザクション境界にする、という教訓を足した。
+
+見送ったものは次のとおり。j5ik2o の Lean による定理証明（Charon / Aeneas、Veil、leanfran）と EARS / Gherkin による要求整理は、レビュー手順の外にある設計と仕様の工程で、置き場所になる skill がない。段階導入の Lv.0〜Lv.4 は、どの層をどの PR ゲートに置くかという運用の判断で、プロジェクトごとに決める。cross-review の別モデル要件は残した。記事が批判するのは別モデルに「欠点を探せ」と言うことで、独立性それ自体ではない。`verified-review` の原則に、別モデルの目は独立性のためであって厳しさや往復のためではない、と書いた。
 
 ## 追加するときの判断
 

@@ -35,9 +35,6 @@ fi
 # any other `skills` binary on PATH (a stray skills-cli once shadowed it and
 # silently skipped every install).
 # - sureforge: gated workflow for complex tasks in any repository.
-# - evidence-code-review: local diff review; PR delivery stays with
-#   github-pr-review. The package lives under dist/, which the CLI only finds
-#   via the tree URL.
 # - typesafe-ai: TypeSafe (Jev) API guidance; the Claude plugin form is not
 #   used so it is not listed twice.
 # - imozuru: source-chasing research into unfamiliar fields; the Claude plugin
@@ -56,7 +53,6 @@ global_skills=(
 	"mcp-builder anthropics/skills"
 	"prototype emilkowalski/skills --agent claude-code codex"
 	"sureforge Da7-Tech/SureForge"
-	"evidence-code-review https://github.com/akkie76/code-review-skills/tree/main/dist/claude-code"
 	"typesafe-ai typesafe-ai/skills"
 	"find-skills vercel-labs/skills"
 	"imozuru MaryCache/imozuru"

@@ -263,6 +263,19 @@ writes traces and one test replays each trace against the implementation,
 comparing state after every step. Add Quint only where the project already
 uses it or the user agrees; the stateful property test needs no new tool.
 
+A model that cannot fail proves nothing, and a model checker says "ok" for
+one whose preconditions block every step. Before trusting a green run:
+break the model or the code on purpose and see the rule violated; confirm
+every action is reachable (a scenario test per acceptance example); keep a
+table mapping each model state and action to the implementation's function
+or transaction; and state the explored bounds (how many actors, how many
+items) in the report. Write the model from the requirements, not from the
+implementation, or the implementation's bug becomes the model's rule. Keep
+the model to the few variables the rule names, and let one step be one
+transaction boundary of the real code: a model that drifts from the code
+misses the bug it was written for, so a fix to an ordering bug updates the
+model or the stateful test in the same change.
+
 ## Differential tests where the old system is the oracle
 
 When a rewrite or migration must keep behaviour and the old implementation

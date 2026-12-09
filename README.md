@@ -809,6 +809,23 @@ point at both; `docs/software-engineering.md` maps every engineering norm on thi
 machine to its file and explains why they were authored rather than
 vendored.
 
+### verified-review and its entry points
+
+`agents/skills/verified-review/SKILL.md` is the single method for reviewing a
+diff, a PR, or a peer's work: fix the revision, write the rules the change must
+keep from the spec (never from the implementation), run tests and acceptance
+checks first, derive candidates from the viewpoint table in
+`references/viewpoints.md`, settle every candidate by execution (a failing
+test, a reproduction, a stateful property test or Quint for ordering bugs),
+grade severity by frequency × impact, keep the checks that settled the
+findings, and close in one round. Findings are hypotheses until a run or a
+cited source settles them. The entry points only fix the target and deliver:
+`github-pr-review` posts to GitHub, `copilot-preflight` runs before asking
+Copilot, `omp-herdr-collab`'s reviewer instructions carry it into Herdr
+cross-review, and `herdr/agent-launcher/code-review/prompt.md` drives the
+Herdr launcher. `docs/software-engineering.md` records why the review skills
+were rebuilt this way.
+
 ### Tool restarts
 
 `scripts/tool-restart` (`tool-restart` once `scripts/link` has run) finds OMP,
