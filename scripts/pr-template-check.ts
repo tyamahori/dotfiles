@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { commandIndex, segments } from "./command-policy.ts";
 
 // `gh pr create --body` skips the repo's PR template, so agents that pass a
@@ -71,9 +71,19 @@ function requiredHeadings(template: string): string[] {
   });
 }
 
+/** Nearest ancestor of `cwd` holding `.git` (a file in a linked worktree); `cwd` itself outside a checkout. */
+function checkoutRoot(cwd: string): string {
+  for (let dir = resolve(cwd); ; dir = dirname(dir)) {
+    if (existsSync(join(dir, ".git"))) return dir;
+    if (dir === dirname(dir)) return cwd;
+  }
+}
+
 /** Template headings absent from a `gh pr create` body; empty when nothing to check. */
 export function missingTemplateHeadings(command: string, cwd: string): string[] {
-  const template = TEMPLATES.map((name) => join(cwd, name)).find((path) => existsSync(path));
+  // The agent's cwd may be a package directory; the template sits at the checkout root.
+  const root = checkoutRoot(cwd);
+  const template = TEMPLATES.map((name) => join(root, name)).find((path) => existsSync(path));
   if (!template) return [];
   const args = createArguments(command);
   if (!args) return [];

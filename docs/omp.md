@@ -769,7 +769,7 @@ Claude Code・Codex・Copilot CLI のフック実行には、`scripts/devbox` �
 | Herdr の pane 内（`HERDR_ENV=1`）での素の `git worktree add` | `herdr worktree create` / `herdr worktree open` | OMP |
 
 ルール表とは別に、同じフック経路で `scripts/pr-template-check.ts` が `gh pr create --body` / `--body-file` を検査します。
-リポジトリに PR テンプレートがあり、本文にその見出しが欠けていれば拒否します。見出しの直後の行に `<!-- pr-template:optional -->` がある節は省略できます。本文を `"$VAR"` で渡すと見出しを確認できず拒否されるので、インラインか `--body-file` で渡します。
+リポジトリに PR テンプレートがあり、本文にその見出しが欠けていれば拒否します。テンプレートは、作業ディレクトリから親へたどって最初に `.git` があるディレクトリで探すので、サブディレクトリから実行しても検査されます。見出しの直後の行に `<!-- pr-template:optional -->` がある節は省略できます。本文を `"$VAR"` で渡すと見出しを確認できず拒否されるので、インラインか `--body-file` で渡します。
 同じ経路で `scripts/slack-notice.ts` が Slack MCP の投稿系ツール（send / schedule / update。下書きは対象外）を検査し、本文が `[自動投稿です。玉堀の秘書システムによるものです。]` で終わらなければ拒否します。
 
 `deny-command-hook.ts` を呼ぶ PreToolUse フックには `onFailure: "block"` を付けています。Claude Code（`claude/settings.json`、2.1.295 以降）と Codex（`codex/hooks.json`、0.173.0 以降）の両方で Bash と Slack MCP の 2 つです。
