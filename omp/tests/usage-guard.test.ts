@@ -121,7 +121,7 @@ function usageHarness(
   };
 }
 
-test("shows one widget line per logged-in Claude organisation, then Codex and Grok", async () => {
+test("shows one widget line per logged-in Claude organisation, then Codex, Grok and agy", async () => {
   const guard = usageHarness(
     () => ({ provider: "anthropic", id: "claude-opus-5-5" }),
     () => undefined,
@@ -135,10 +135,105 @@ test("shows one widget line per logged-in Claude organisation, then Codex and Gr
     { provider: "openai-codex", account: "codex", limitId: "openai-codex:primary", pct: 3 },
     { provider: "xai-oauth", account: "grok", limitId: "xai-oauth:product:grokbuild:1w", pct: 27 },
     { provider: "xai-oauth", account: "grok", limitId: "xai-oauth:credits:1w", pct: 32 },
+    { provider: "antigravity-cli", account: "agy", limitId: "antigravity-cli:gemini-5h", pct: 51 },
+    { provider: "antigravity-cli", account: "agy", limitId: "antigravity-cli:3p-weekly", pct: 0, resetsAt: null },
   ]);
   await guard.sessionStart();
   const lines = (guard.widgets.at(-1) ?? []).map(stripVTControlCharacters);
-  expect(lines).toEqual(["\uec82  \uf007  A:10%(60m)", "\uec82  \uf0c0  A:60%(60m)", "\uec81  3%(60m)", "𝕏  32%(60m)"]);
+  expect(lines).toEqual([
+    "\uec82  \uf007  A:10%(60m)",
+    "\uec82  \uf0c0  A:60%(60m)",
+    "\uec81  3%(60m)",
+    "𝕏  32%(60m)",
+    "\uf1a0  G5:51%(60m) CW:0%(-)",
+  ]);
+});
+
+type AgyUsageProvider = {
+  fetchUsage(
+    params: { credential: { type: string; accessToken?: string; email?: string } },
+    ctx: { fetch: typeof fetch },
+  ): Promise<{
+    limits: { id: string; window: { resetsAt?: number }; amount: { usedFraction: number } }[];
+  } | null>;
+};
+
+function agyUsageProvider(): AgyUsageProvider {
+  let usage: AgyUsageProvider | undefined;
+  installUsageGuard({
+    on() {},
+    setModel: async () => true,
+    registerProvider(name: string, config: { usage: AgyUsageProvider }) {
+      if (name === "antigravity-cli") usage = config.usage;
+    },
+  });
+  if (!usage) throw new Error("usage guard did not register an antigravity-cli usage provider");
+  return usage;
+}
+
+const agyLogin = { credential: { type: "oauth", accessToken: "token", email: "me@example.com" } };
+
+test("reports agy quota from the daily host as used fractions, an omitted fraction as used up", async () => {
+  const requested: string[] = [];
+  const fakeFetch = (async (url: string) => {
+    requested.push(url);
+    return new Response(
+      JSON.stringify({
+        groups: [
+          {
+            displayName: "Gemini Models",
+            buckets: [
+              {
+                bucketId: "gemini-weekly",
+                window: "weekly",
+                resetTime: "2026-12-15T11:16:21Z",
+                remainingFraction: 0.75,
+              },
+              // Google omits remainingFraction when it is 0.
+              { bucketId: "gemini-5h", window: "5h", resetTime: "2026-12-09T01:54:14Z" },
+            ],
+          },
+          {
+            displayName: "Claude and GPT models",
+            buckets: [{ bucketId: "3p-weekly", window: "weekly", remainingFraction: 1 }],
+          },
+        ],
+      }),
+    );
+  }) as unknown as typeof fetch;
+
+  const report = await agyUsageProvider().fetchUsage(agyLogin, { fetch: fakeFetch });
+
+  // Other Cloud Code hosts answer "100% left" for every bucket, so only the daily host is real data.
+  expect(requested).toEqual(["https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary"]);
+  expect(report?.limits.map((l) => [l.id, l.amount.usedFraction, l.window.resetsAt])).toEqual([
+    ["antigravity-cli:gemini-weekly", 0.25, Date.UTC(2026, 11, 15, 11, 16, 21)],
+    ["antigravity-cli:gemini-5h", 1, Date.UTC(2026, 11, 9, 1, 54, 14)],
+    ["antigravity-cli:3p-weekly", 0, undefined],
+  ]);
+});
+
+test("reports no agy usage when Google refuses the quota request", async () => {
+  const refused = (async () => new Response('{"error":{"code":403}}', { status: 403 })) as unknown as typeof fetch;
+
+  expect(await agyUsageProvider().fetchUsage(agyLogin, { fetch: refused })).toBeNull();
+});
+
+test("skips malformed agy buckets instead of reporting NaN or failing", async () => {
+  const answer = (body: string) => (async () => new Response(body)) as unknown as typeof fetch;
+  const malformed = JSON.stringify({
+    groups: [
+      null,
+      { displayName: "Odd", buckets: "none" },
+      { displayName: "Gemini Models", buckets: [null, { bucketId: "gemini-5h", remainingFraction: "half" }] },
+      { displayName: "Gemini Models", buckets: [{ bucketId: "gemini-weekly", remainingFraction: 0.5 }] },
+    ],
+  });
+
+  const report = await agyUsageProvider().fetchUsage(agyLogin, { fetch: answer(malformed) });
+
+  expect(report?.limits.map((l) => [l.id, l.amount.usedFraction])).toEqual([["antigravity-cli:gemini-weekly", 0.5]]);
+  expect(await agyUsageProvider().fetchUsage(agyLogin, { fetch: answer("<html>") })).toBeNull();
 });
 
 test("shows each pool's newest usage sample, not an older higher one", async () => {

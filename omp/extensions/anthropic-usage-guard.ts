@@ -9,12 +9,15 @@
 //    切替はしない: omp 本体の usage-aware fallback が
 //    retry.fallbackChains（openai-codex/* → anthropic）で退避する。
 // 2. 各 pool の使用率を editor 下の widget に常時表示する。Claude は組織ごとに
-//    personal / team の行に分け、その後に Codex 週次枠と Grok 週次クレジットを
-//    1行ずつ置く。ラベルは Symbols Nerd Font（~/.Brewfile）の cod-claude /
-//    cod-openai アイコンで、Claude の組織は fa-user（personal）/ fa-users（team）
-//    で区別する。xAI のグリフは Nerd Font に無いので Grok は 𝕏。
+//    personal / team の行に分け、その後に Codex 週次枠、Grok 週次クレジット、
+//    agy（Antigravity CLI）の Gemini / Claude・GPT 枠を1行ずつ置く。ラベルは
+//    Symbols Nerd Font（~/.Brewfile）の cod-claude / cod-openai / fa-google
+//    アイコンで、Claude の組織は fa-user（personal）/ fa-users（team）で区別する。
+//    xAI のグリフは Nerd Font に無いので Grok は 𝕏。
 //    データ源は agent.db の最新 usage snapshot で、更新は session_start と
 //    チェック周期（5分毎）に揃う。
+// 2b. omp 本体に agy の usage provider が無いので、antigravity-cli に登録して補う。
+//    取得結果は本体の usage cache / history に入り、widget と `omp usage` に出る。
 // 3. 両 pool が 98% 以上（実質枯渇）のときだけ、ローカル ollama を probe して
 //    応答があればメインを qwen へ退避する。ollama 不在なら何もしない。
 //
@@ -62,10 +65,110 @@ type Ctx = HasUiNotify & {
   setInterval?: (fn: () => void, ms: number) => unknown;
 };
 
+// agy の非公開 quota API。daily でないホストは全枠を「残り100%」と返し、User-Agent が
+// hub 形式でないと Gemini 枠が返らない（2026-12-09 に実アカウントで確認）。
+const AGY_PROVIDER = "antigravity-cli";
+const AGY_QUOTA_URL = "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary";
+const AGY_USER_AGENT = "antigravity/hub/2.24.0 darwin/arm64";
+const AGY_WINDOW_MS: Record<string, number> = { weekly: 7 * 24 * 60 * 60 * 1000, "5h": 5 * 60 * 60 * 1000 };
+
+type AgyBucket = {
+  bucketId?: string;
+  displayName?: string;
+  window?: string;
+  resetTime?: string;
+  remainingFraction?: number;
+};
+type AgySummary = { groups?: ({ displayName?: string; buckets?: (AgyBucket | null)[] } | null)[] };
+
+/** @oh-my-pi/pi-ai の UsageLimit のうち、ここで埋める部分。 */
+type UsageLimit = {
+  id: string;
+  label: string;
+  scope: { provider: string; windowId: string };
+  window: { id: string; label: string; durationMs?: number; resetsAt?: number };
+  amount: { used: number; usedFraction: number; unit: "percent" };
+};
+type UsageFetchParams = {
+  credential: { type: string; accessToken?: string; email?: string };
+  signal?: AbortSignal;
+};
+type UsageProvider = {
+  id: string;
+  cacheVersion: number;
+  fetchUsage(
+    params: UsageFetchParams,
+    ctx: { fetch: typeof fetch },
+  ): Promise<{ provider: string; fetchedAt: number; limits: UsageLimit[]; metadata?: { email: string } } | null>;
+};
+
 type ExtensionHandlerApi = {
   setLabel?(label: string): void;
   on(event: string, handler: (event: unknown, ctx: Ctx | undefined) => void | Promise<void>): void;
   setModel(model: Model): Promise<boolean>;
+  registerProvider?(name: string, config: { usage: UsageProvider }): void;
+};
+
+function agyWindow(bucket: AgyBucket & { bucketId: string }): UsageLimit["window"] {
+  const id = bucket.window ?? bucket.bucketId;
+  const durationMs = AGY_WINDOW_MS[id];
+  const resetsAt = Date.parse(bucket.resetTime ?? "");
+  return {
+    id,
+    label: id,
+    ...(durationMs ? { durationMs } : {}),
+    ...(Number.isFinite(resetsAt) ? { resetsAt } : {}),
+  };
+}
+
+/** 形の崩れた枠は undefined。proto3 の JSON は 0 を省くので、remainingFraction の無い枠は使い切り。 */
+function agyRemaining(bucket: AgyBucket | null): number | undefined {
+  const remaining: unknown = bucket?.remainingFraction ?? 0;
+  return typeof remaining === "number" && Number.isFinite(remaining) ? remaining : undefined;
+}
+
+function agyLimit(groupName: string | undefined, bucket: AgyBucket | null): UsageLimit[] {
+  const bucketId = bucket?.bucketId;
+  const remaining = agyRemaining(bucket);
+  if (!bucket || typeof bucketId !== "string" || remaining === undefined) return [];
+  const used = Math.min(1, Math.max(0, 1 - remaining));
+  return [
+    {
+      // 本体は id をそのまま usage_history.limit_id に書く。他 provider と同じく provider 名を前置する。
+      id: `${AGY_PROVIDER}:${bucketId}`,
+      // displayName は「Weekly Limit Remaining」で、使用率の表示と逆の意味に読めるので使わない。
+      label: [groupName, bucket.window ?? bucketId].filter(Boolean).join(" "),
+      scope: { provider: AGY_PROVIDER, windowId: bucketId },
+      window: agyWindow({ ...bucket, bucketId }),
+      amount: { used: used * 100, usedFraction: used, unit: "percent" },
+    },
+  ];
+}
+
+const agyUsageProvider: UsageProvider = {
+  id: AGY_PROVIDER,
+  // 報告の形を変えたら上げる。本体は agent.db の cache をこの値ごとに分けて持つ。
+  cacheVersion: 2,
+  async fetchUsage(params, { fetch }) {
+    const token = params.credential.type === "oauth" ? params.credential.accessToken : undefined;
+    if (!token) return null;
+    const res = await fetch(AGY_QUOTA_URL, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "User-Agent": AGY_USER_AGENT },
+      body: "{}",
+      signal: params.signal,
+    });
+    // 失敗を空の枠で埋めると「使用 0%」の誤表示になるので、報告自体を出さない。
+    if (!res.ok) return null;
+    const body = (await res.json().catch(() => null)) as AgySummary | null;
+    const groups = Array.isArray(body?.groups) ? body.groups : [];
+    const limits = groups.flatMap((group) =>
+      (Array.isArray(group?.buckets) ? group.buckets : []).flatMap((b) => agyLimit(group?.displayName, b)),
+    );
+    if (limits.length === 0) return null;
+    const email = params.credential.email;
+    return { provider: AGY_PROVIDER, fetchedAt: Date.now(), limits, ...(email ? { metadata: { email } } : {}) };
+  },
 };
 
 type UsageRow = {
@@ -178,15 +281,35 @@ const CLAUDE_LIMITS: [string, string][] = [
   ["anthropic:5h", "S"],
 ];
 
+// agy の略号: G=Gemini 枠、C=Claude・GPT 枠、W=週次、5=5時間。
+const AGY_LIMITS: [string, string][] = [
+  ["antigravity-cli:gemini-weekly", "GW"],
+  ["antigravity-cli:gemini-5h", "G5"],
+  ["antigravity-cli:3p-weekly", "CW"],
+  ["antigravity-cli:3p-5h", "C5"],
+];
+
 const KIND_ICON = { personal: "\uf007", team: "\uf0c0" };
 
-function claudeLine(rows: UsageRow[], kind: "personal" | "team"): string | null {
-  const parts = CLAUDE_LIMITS.flatMap(([limitId, key]) => {
-    const hits = rows.filter((r) => r.kind === kind && r.limitId.toLowerCase() === limitId);
+function limitParts(rows: UsageRow[], limits: [string, string][]): string[] {
+  return limits.flatMap(([limitId, key]) => {
+    const hits = rows.filter((r) => r.limitId.toLowerCase() === limitId);
     return hits.length > 0 ? [`${key}:${tightest(hits)}`] : [];
   });
+}
+
+function claudeLine(rows: UsageRow[], kind: "personal" | "team"): string | null {
+  const parts = limitParts(
+    rows.filter((r) => r.kind === kind),
+    CLAUDE_LIMITS,
+  );
   // Nerd Font アイコンは Herdr で2セル幅に描かれ直後の空白を覆うため、空白を2つ置く。
   return parts.length > 0 ? `\x1b[38;5;208m\uec82\x1b[39m  ${KIND_ICON[kind]}  ${parts.join(" ")}` : null;
+}
+
+function agyLine(rows: UsageRow[]): string | null {
+  const parts = limitParts(rows, AGY_LIMITS);
+  return parts.length > 0 ? `\x1b[34m\uf1a0\x1b[39m  ${parts.join(" ")}` : null;
 }
 
 /** 1アカウント1行の使用率。表示対象の枠が無ければ空配列。
@@ -203,6 +326,7 @@ function buildUsageLines(rows: UsageRow[]): string[] {
     const hits = rows.filter((r) => r.limitId.toLowerCase() === limitId);
     if (hits.length > 0) lines.push(`${label} ${tightest(hits)}`);
   }
+  lines.push(agyLine(rows));
   return lines.filter((line): line is string => line !== null);
 }
 
@@ -253,6 +377,7 @@ class ThresholdLatch {
 
 export default function (pi: ExtensionHandlerApi): void {
   pi.setLabel?.("Usage Guard");
+  pi.registerProvider?.(AGY_PROVIDER, { usage: agyUsageProvider });
 
   let inflight = false;
   const codexReserve = new ThresholdLatch(100 - USAGE_RESERVE_PCT);
