@@ -29,8 +29,6 @@ description: 差分・PR・peer の作業のレビューで最初に読む。守
 
 ## 手順
 
-番号つきの手順は todo にそのまま写す（共有指示の「Skills to load first」）。
-
 1. **対象を固定する。** commit か base/head の SHA を記録し、その間の差分だけを
    対象にする。作業ツリーやブランチ先端を比較元・比較先にしない。読むときは
    `git show <sha>:<path>` か、その SHA を指すクリーンな worktree を使う。

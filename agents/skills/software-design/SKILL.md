@@ -159,11 +159,10 @@ Answer each in one line; a blank answer means the design is not ready.
 
 ## Security gate
 
-Answer it when `test-design`'s triage flags the change: it touches
-authentication or authorization, secrets, untrusted input, file or command
-execution, outbound requests, or CI/deploy privileges. Question 3 above
-already places the trust boundary; answer each of these that applies in one
-line:
+Answer it when a change touches authentication or authorization, secrets,
+untrusted input, file or command execution, outbound requests, or CI/deploy
+privileges. Question 3 above already places the trust boundary; answer each of
+these that applies in one line:
 
 1. Who may do what to which resource, and who must be refused (a logged-out
    visitor, the lowest role, another user's or tenant's resource)?

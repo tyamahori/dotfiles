@@ -16,13 +16,6 @@ strings, comments, config, and languages without a server. When `lsp` reports
 no server, say so once and use the `idea` MCP tools if the project is open in
 IntelliJ IDEA; otherwise fall back to grep.
 
-# Wait on events, not timers
-
-CI, deploys, and long jobs: start one async `bash` that blocks on the event
-(`gh pr checks <PR> --watch --fail-fast`, `gh run watch <id> --exit-status`)
-and continue other work; the result arrives on its own. Never loop
-`sleep N; gh …`.
-
 # Model routing
 
 Cross-review Claude-authored work with a Codex-family reviewer, never Claude Code.

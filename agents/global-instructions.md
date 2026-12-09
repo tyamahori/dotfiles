@@ -82,8 +82,9 @@ worktree with every change in scope. Report every amendment.
 
 ## Where each kind of knowledge lives
 
-Code carries the How; tests the What; commit logs the Why; code comments the
-Why-not (rejected alternatives, non-obvious constraints, never narration).
+Code carries the How; tests the What; commit logs the Why; match repo comment
+idioms, otherwise comments carry only the Why-not (rejected alternatives,
+non-obvious constraints).
 Docs carry discovery and operation: update canonical docs when changing
 user-facing commands, config, setup, integrations, or operational behavior,
 and state the documentation impact before committing. Record decisions that
@@ -100,23 +101,19 @@ files.
 
 ## Skills to load first
 
-Read the skill before starting the matching work. When it gives a numbered
-procedure for the task itself (not reference lists or checklists), copy those
-steps into the todo list verbatim before task-specific items; a step you skip
-stays listed with `skip: <reason>`. In read-only review sessions
+Read the skill before starting the matching work. In read-only review sessions
 (`codex exec -s read-only`), skip these skill loads; the review prompt defines
 the criteria.
 
 - Module boundary, interface, error policy, data model, refactor beyond a
   rename, or an ADR: `software-design`. Writing, changing, or deleting tests,
-  or planning any change to code, scripts, hooks, or config (its behaviour
-  list, opened by a one-line security triage, comes before the first edit):
-  `test-design`. A change the triage flags (auth/authz, secrets, untrusted
-  input, file or command execution, outbound requests, CI/deploy
-  privileges) also loads `software-design` for its security gate and gets
-  an independent review with `security-audit` in guidance mode; a full
-  audit only when asked. Report what stays unverified: neither reading the
-  skill nor a clean review makes a change safe.
+  adding a mock or test helper, or deciding which tests new or changed
+  behaviour needs: `test-design`. A change touching auth/authz, secrets,
+  untrusted input, file or command execution, outbound requests, or CI/deploy
+  privileges loads `software-design` (security gate) and `test-design`
+  (allowed and refused cases), and gets an independent review with
+  `security-audit` in guidance mode (full audit only when asked). Report what
+  stays unverified: neither a skill nor a clean review makes a change safe.
 - Framing that needs discussion: `task-briefing`.
 - Japanese prose the user reads as a document (docs, reports, minutes, emails,
   PR descriptions, articles): `natural-japanese`, plus
@@ -143,7 +140,6 @@ the criteria.
 - Branch from the fresh tip of the intended base; never fork from a stale or
   unrelated branch. Before opening a PR, `git log --oneline <base>..HEAD` must
   show only intended commits (measured).
-- Create PRs as draft; ready-for-review only when asked.
 - `gh` gains flags between releases, so before a `gh` subcommand you haven't
   checked this session, read `gh help <command> <subcommand>` for the
   installed version instead of relying on memory.
@@ -221,7 +217,6 @@ Without a Git toplevel, skip the copy and say so.
 
 ## Machine facts
 
-- Python runs only through uv (`uv run`, `uvx`, `uv venv`/`uv sync`).
 - `jq` for repo-durable scripts, `jaq` for conversion or in-place edits; never
   alias one to the other.
 - Tool ownership: devbox (`scripts/devbox`) for cross-platform toolchains,
@@ -248,9 +243,9 @@ Without a Git toplevel, skip the copy and say so.
 ## Review surfaces
 
 Plannotator is the persistent review surface for plans, diffs, and
-stakeholder HTML. For live terminal diff review the human opens
-`hunk diff --watch` (never launch it); join with `hunk-review`, address the
-user's comments before completion, and never delete them. Offer a
+stakeholder HTML. For live terminal diff review with `hunk`, join with
+`hunk-review`, address the user's comments before completion, and never delete
+them. Offer a
 walkthrough after non-trivial implementation. Publish finished pages to
 stakeholders as Claude artifacts; repository IR/Markdown stays the source of
 truth.
