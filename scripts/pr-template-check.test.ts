@@ -54,6 +54,11 @@ test("checks only a real gh pr create segment and ignores flag-like body text", 
   expect(missingTemplateHeadings("gh pr create --draft --body='## Summary\n## Test plan'", repo)).toEqual([]);
 });
 
+test("checks gh pr new, the alias of gh pr create, the same way", () => {
+  expect(missingTemplateHeadings("gh pr new --draft --body '## Summary\nx'", repo)).toEqual(["Test plan"]);
+  expect(missingTemplateHeadings("gh pr new --draft --body '## Summary\n## Test plan'", repo)).toEqual([]);
+});
+
 test("reads a --body-file under ~/ from the home directory the shell expands it to", () => {
   writeFileSync(join(repo, "home-body.md"), "just text\n");
   // homedir() is fixed at startup, so HOME has to be set for a fresh process.

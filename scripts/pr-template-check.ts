@@ -23,11 +23,11 @@ const TEMPLATES = [
 // A heading whose first non-blank line is this marker may be left out.
 const OPTIONAL_MARKER = "<!-- pr-template:optional -->";
 
-/** Arguments after `gh pr create`, skipping assignments and shell prefixes (`time`, `then`, `{`); undefined when absent. */
+/** Arguments after `gh pr create` or its alias `gh pr new`, skipping assignments and shell prefixes (`time`, `then`, `{`); undefined when absent. */
 function createArguments(command: string): string[] | undefined {
   for (const { words } of segments(command)) {
     const start = commandIndex(words);
-    if (words[start] === "gh" && words[start + 1] === "pr" && words[start + 2] === "create") {
+    if (words[start] === "gh" && words[start + 1] === "pr" && /^(?:create|new)$/.test(words[start + 2] ?? "")) {
       return words.slice(start + 3);
     }
   }
