@@ -75,3 +75,18 @@ test("without XDG_STATE_HOME the index goes under ~/.local/state", () => {
   expect(r.exitCode).toBe(0);
   expect(readFileSync(indexUnder(join(home, ".local/state")), "utf8")).toContain('"session_id":"s4"');
 });
+
+test("with neither HOME nor XDG_STATE_HOME the session still starts", () => {
+  // An empty HOME would resolve to the filesystem root, which a root user can write to.
+  const rootIndex = indexUnder("/.local/state");
+  const rootIndexBefore = existsSync(rootIndex) ? readFileSync(rootIndex, "utf8") : undefined;
+  const r = Bun.spawnSync([hook, "claude"], {
+    env: { PATH },
+    stdin: Buffer.from(JSON.stringify({ session_id: "s5" })),
+    cwd: dir,
+  });
+  expect({ code: r.exitCode, stderr: r.stderr.toString() }).toEqual({ code: 0, stderr: "" });
+  // Nothing may land in the working directory or the filesystem root instead.
+  expect(existsSync(join(dir, ".local"))).toBe(false);
+  expect(existsSync(rootIndex) ? readFileSync(rootIndex, "utf8") : undefined).toBe(rootIndexBefore);
+});
