@@ -582,14 +582,17 @@ classifier. Anything they run (for example `make exec ARGS='-- cat .env'` or
 `docker compose exec api env`) is not covered.
 `Bash(op *)` is denied so agents never drive the 1Password CLI. Sandboxed
 commands also lose direct network access; see the Codex section for the
-matching `.env` deny there. Antigravity CLI shares the same command, sandbox
+matching `.env` deny there. Antigravity CLI shares the same `auto` execution mode (`agentMode: "auto"`,
+approving workspace file edits automatically while keeping outside-workspace
+and `.env` writes on confirmation), command, sandbox
 read-mount (`/nix`, devbox, Bun, shared skills, `dotfiles`), and credential
 deny (`~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gh`, `~/.config/gcloud`,
 `~/.config/op`, `~/.config/sonar-quality-gate`) rules through
-`antigravity/permissions.json`, which `scripts/sync-antigravity-settings` (run
-from `scripts/link`) merges into `~/.gemini/antigravity-cli/settings.json`
-without touching machine-local keys (`trustedWorkspaces`, `model`, `gcp`) or
-user-added `/permissions` entries.
+`antigravity/permissions.json` (plus clean `Bash(...)` and `WebFetch(domain:...)`
+rules from `~/.claude/settings.local.json`), which
+`scripts/sync-antigravity-settings` (run from `scripts/link`) merges into
+`~/.gemini/antigravity-cli/settings.json` without touching machine-local keys
+(`trustedWorkspaces`, `model`, `gcp`) or user-added `/permissions` entries.
 
 ### Runtime guard hooks
 
@@ -606,9 +609,11 @@ at `~/.gemini/config/plugins/dotfiles`); OMP uses extensions in
   with Bun (Copilot through `copilot/hooks/dotfiles.json`, sharing Codex's
   rules; Antigravity through `antigravity/plugins/dotfiles/hooks.json`, denying
   `.env`-style and credential-directory reads plus `gh repo delete` and `op`,
-  holding flag-order-sensitive destructive commands on `ask`, and delegating
-  non-denied calls via `allow` to Antigravity's native `permissions` engine and
-  `auto` mode), and OMP loads
+  holding flag-order-sensitive destructive commands and package publishes on
+  `ask`, auto-approving workspace-local scripts and commands allowed by the
+  workspace's `.claude/settings*.json`, `~/.claude/settings.local.json`, or
+  `.codex/rules/*.rules`, and delegating other non-denied calls via `allow` to
+  Antigravity's native `permissions` engine and `auto` mode), and OMP loads
   `omp/extensions/deny-commands.ts`. The guard redirects bare Python to uv,
   simple curl web fetches to ax, and `brew upgrade` to `scripts/update-tools`
   only when the replacement executable is available. Shell reads

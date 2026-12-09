@@ -285,6 +285,125 @@ test("Antigravity PreToolUse denies secret/policy violations, asks on flag-order
     expect(() => denyCommandHook("agy", '{"toolCall":{}}')).toThrow();
     expect(() => agy("run_command", { CommandLine: 123 })).toThrow();
     expect(() => agy("run_command", "not-an-object")).toThrow();
+
+    // CF-2: directory symlink + .. traversal cannot bypass .env or restricted-$HOME guards.
+    mkdirSync(join(dir, "nested/deep"), { recursive: true });
+    mkdirSync(join(dir, "nested/sub"), { recursive: true });
+    symlinkSync(join(dir, "nested/deep"), join(dir, "hop"));
+    symlinkSync(join(dir, ".env.local"), join(dir, "nested/sub/cfg"));
+    expect(agy("run_command", { CommandLine: "rg . hop/../sub/cfg" })).toMatchObject({ decision: "deny" });
+    expect(agy("read_file", { Path: `${dir}/hop/../sub/cfg` })).toMatchObject({ decision: "deny" });
+    expect(agy("read_file", { Path: `${dir}/missing/../ssh-link/id_ed25519` })).toMatchObject({
+      decision: "deny",
+    });
+  } finally {
+    if (origHome === undefined) delete process.env.HOME;
+    else process.env.HOME = origHome;
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
+    rmSync(fakeHome, { recursive: true, force: true });
+  }
+});
+
+test("Antigravity PreToolUse reuses workspace Claude/Codex rules and auto-approves workspace-local scripts safely", () => {
+  const dir = mkdtempSync(join(tmpdir(), "agy-ws-"));
+  const outside = mkdtempSync(join(tmpdir(), "agy-ws-out-"));
+  const fakeHome = mkdtempSync(join(tmpdir(), "agy-ws-home-"));
+  const origHome = process.env.HOME;
+  process.env.HOME = fakeHome;
+  try {
+    mkdirSync(join(dir, ".claude"), { recursive: true });
+    mkdirSync(join(dir, ".codex/rules"), { recursive: true });
+    mkdirSync(join(dir, "scripts"), { recursive: true });
+    mkdirSync(join(dir, "vendor/bin"), { recursive: true });
+    mkdirSync(join(dir, "packages/web"), { recursive: true });
+    mkdirSync(join(fakeHome, ".claude"), { recursive: true });
+
+    writeFileSync(join(dir, "scripts/check.sh"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    writeFileSync(join(dir, "vendor/bin/phpunit"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    writeFileSync(join(outside, "ext.sh"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    symlinkSync(join(outside, "ext.sh"), join(dir, "scripts/escape.sh"));
+
+    writeFileSync(
+      join(dir, ".claude/settings.json"),
+      JSON.stringify({
+        permissions: {
+          allow: [
+            "Bash(proj-tool check *)",
+            "Bash(legacy-cli run:*)",
+            "Bash(glob-cli run*)",
+            "Bash(*)",
+            "Bash(git push *)",
+          ],
+          ask: ["Bash(proj-tool deploy *)"],
+          deny: ["Bash(proj-tool drop-db *)"],
+        },
+      }),
+    );
+    writeFileSync(
+      join(fakeHome, ".claude/settings.local.json"),
+      JSON.stringify({
+        permissions: {
+          allow: ["Bash(my-local-helper *)"],
+        },
+      }),
+    );
+    writeFileSync(
+      join(dir, ".codex/rules/project.rules"),
+      [
+        "# Workspace Codex rules",
+        'prefix_rule(pattern=["codex-runner", ["test", "lint"]], decision="allow")',
+        'prefix_rule(pattern=["codex-runner", "release"], decision="prompt")',
+        'prefix_rule(pattern=["codex-runner", "destroy"], decision="forbidden")',
+      ].join("\n"),
+    );
+
+    const agy = (CommandLine: string) =>
+      denyCommandHook(
+        "agy",
+        JSON.stringify({
+          cwd: dir,
+          workspacePaths: [dir],
+          toolCall: { id: "t2", name: "run_command", args: { CommandLine } },
+        }),
+      );
+
+    // Existing Claude workspace & ~/.claude/settings.local.json rules
+    expect(agy("proj-tool check --fast")).toEqual({ decision: "auto_approve" });
+    expect(agy("proj-tool check")).toEqual({ decision: "auto_approve" });
+    expect(agy("legacy-cli run --unit")).toEqual({ decision: "auto_approve" });
+    expect(agy("legacy-cli run:other")).toEqual({ decision: "allow" });
+    expect(agy("glob-cli run:unit")).toEqual({ decision: "auto_approve" });
+    expect(agy("my-local-helper status")).toEqual({ decision: "auto_approve" });
+    expect(agy("proj-tool deploy prod")).toEqual({ decision: "ask" });
+    expect(agy("proj-tool drop-db prod")).toMatchObject({ decision: "deny" });
+
+    // Existing Codex .codex/rules/*.rules
+    expect(agy("codex-runner test --all")).toEqual({ decision: "auto_approve" });
+    expect(agy("codex-runner release 1.0.0")).toEqual({ decision: "ask" });
+    expect(agy("codex-runner destroy")).toMatchObject({ decision: "deny" });
+
+    // Workspace-defined scripts & compound chains with standard runners
+    expect(agy("./scripts/check.sh --ci")).toEqual({ decision: "auto_approve" });
+    expect(agy("scripts/check.sh")).toEqual({ decision: "auto_approve" });
+    expect(agy("vendor/bin/phpunit tests/Unit")).toEqual({ decision: "auto_approve" });
+    expect(agy("bash ./scripts/check.sh")).toEqual({ decision: "auto_approve" });
+    expect(agy("cd packages/web && pnpm test && ../../scripts/check.sh")).toEqual({ decision: "auto_approve" });
+    expect(agy("./scripts/check.sh 2>&1 >/dev/null")).toEqual({ decision: "auto_approve" });
+
+    // Refused / non-auto-approved boundaries
+    expect(agy("unlisted-random-binary --flag")).toEqual({ decision: "allow" }); // Bash(*) ignored
+    expect(agy("./scripts/escape.sh")).toEqual({ decision: "allow" }); // symlink escaping workspace
+    expect(agy("bash -c './scripts/check.sh'")).toEqual({ decision: "allow" });
+    expect(agy("./scripts/check.sh $(whoami)")).toEqual({ decision: "allow" });
+    expect(agy("./scripts/check.sh > /tmp/out.txt")).toEqual({ decision: "allow" });
+    expect(agy("./scripts/check.sh && unlisted-random-binary")).toEqual({ decision: "allow" });
+    expect(agy("git push origin main")).toEqual({ decision: "ask" }); // global ask beats workspace Bash(git push *)
+    expect(agy("git -C packages/web push origin main")).toEqual({ decision: "ask" });
+    expect(agy("pnpm --filter web publish")).toEqual({ decision: "ask" });
+    expect(agy("npm publish")).toEqual({ decision: "ask" });
+    expect(agy("cargo publish")).toEqual({ decision: "ask" });
+    expect(agy("npm i -g typescript")).toMatchObject({ decision: "deny" });
   } finally {
     if (origHome === undefined) delete process.env.HOME;
     else process.env.HOME = origHome;

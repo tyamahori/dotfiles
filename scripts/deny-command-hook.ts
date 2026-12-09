@@ -1,7 +1,14 @@
-import { existsSync, lstatSync, realpathSync, statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join, resolve, sep } from "node:path";
+import { join, resolve } from "node:path";
 import { isEnvPath } from "../omp/extensions/deny-env-reads.ts";
+import {
+  type AgyHookDecision,
+  canonicalPath,
+  evaluateAgyWorkspaceCommand,
+  resolveBothPaths,
+  underPrefix,
+} from "./agy-workspace-permissions.ts";
 import { commandIndex, denyCommand, segments } from "./command-policy.ts";
 import { missingTemplateHeadings, templateReason } from "./pr-template-check.ts";
 import { slackNoticeViolation } from "./slack-notice.ts";
@@ -23,7 +30,7 @@ function toolCommand(toolInput: unknown): string | undefined {
 }
 
 export type HookClient = "claude" | "codex" | "copilot" | "agy";
-type AgyDecision = { decision: "allow" | "deny" | "ask"; reason?: string };
+type AgyDecision = AgyHookDecision;
 
 const COPILOT_READ_TOOLS: Record<string, true> = { view: true, grep: true, rg: true };
 const COPILOT_ENV_READ_REASON =
@@ -91,32 +98,6 @@ function commandReason(command: string, client: HookClient, cwd: unknown): strin
   return missing.length > 0 ? templateReason(missing) : undefined;
 }
 
-// Walks up to the nearest existing directory while rejecting any dangling
-// symlink or non-directory component along the missing tail.
-function canonicalPath(path: string): string | undefined {
-  try {
-    const tail: string[] = [];
-    let cursor = path;
-    while (!existsSync(cursor)) {
-      if (lstatSync(cursor, { throwIfNoEntry: false })?.isSymbolicLink()) return undefined;
-      const parent = dirname(cursor);
-      if (parent === cursor) return undefined;
-      tail.unshift(basename(cursor));
-      cursor = parent;
-    }
-    const base = realpathSync(cursor);
-    if (tail.length > 0 && !statSync(base).isDirectory()) return undefined;
-    return tail.length > 0 ? join(base, ...tail) : base;
-  } catch {
-    return undefined;
-  }
-}
-
-function underPrefix(actual: string, root: string): boolean {
-  const prefix = root.endsWith(sep) ? root : `${root}${sep}`;
-  return actual === root || actual.startsWith(prefix);
-}
-
 function userHome(): string {
   return process.env.HOME || homedir();
 }
@@ -127,6 +108,10 @@ function isRestrictedHomePath(candidate: string): boolean {
   return RESTRICTED_HOME_DIRS.some(
     (rel) => underPrefix(candidate, join(rawHome, rel)) || underPrefix(candidate, join(realHome, rel)),
   );
+}
+
+function isAnyRestrictedPath(...paths: (string | undefined)[]): boolean {
+  return paths.some((candidate) => candidate !== undefined && isRestrictedHomePath(candidate));
 }
 
 function agyTargetPaths(args: Record<string, unknown>): string[] | undefined {
@@ -141,13 +126,12 @@ function isAnyEnvName(...paths: (string | undefined)[]): boolean {
 }
 
 function agySinglePathDecision(target: string, base: string): AgyDecision {
-  const expanded = resolve(base, target.replace(/^~(?=\/|$)/, userHome()));
-  const actual = canonicalPath(expanded);
-  if (isAnyEnvName(target, expanded, actual)) return { decision: "deny", reason: AGY_ENV_READ_REASON };
-  if (isRestrictedHomePath(expanded) || (actual !== undefined && isRestrictedHomePath(actual))) {
+  const { expanded, kernel, lexical } = resolveBothPaths(base, target, userHome());
+  if (isAnyEnvName(target, expanded, kernel, lexical)) return { decision: "deny", reason: AGY_ENV_READ_REASON };
+  if (isAnyRestrictedPath(expanded, kernel, lexical)) {
     return { decision: "deny", reason: AGY_RESTRICTED_READ_REASON };
   }
-  return { decision: actual ? "allow" : "ask" };
+  return { decision: kernel && kernel === lexical ? "allow" : "ask" };
 }
 
 function agyReadDecision(args: Record<string, unknown>, base: string): AgyDecision {
@@ -169,12 +153,9 @@ function secretOperandReason(word: string, base: string): string | undefined {
     const glob = new Bun.Glob(clean.slice(clean.lastIndexOf("/") + 1).toLowerCase());
     if ([".env", ".env.local", "x.env"].some((sample) => glob.match(sample))) return AGY_ENV_READ_REASON;
   }
-  const expanded = resolve(base, clean.replace(/^~(?=\/|$)/, userHome()));
-  const actual = canonicalPath(expanded);
-  if (actual !== undefined && ENV_NAME.test(actual)) return AGY_ENV_READ_REASON;
-  if (isRestrictedHomePath(expanded) || (actual !== undefined && isRestrictedHomePath(actual))) {
-    return AGY_RESTRICTED_READ_REASON;
-  }
+  const { expanded, kernel, lexical } = resolveBothPaths(base, clean, userHome());
+  if (isAnyEnvName(kernel, lexical)) return AGY_ENV_READ_REASON;
+  if (isAnyRestrictedPath(expanded, kernel, lexical)) return AGY_RESTRICTED_READ_REASON;
   return undefined;
 }
 
@@ -374,22 +355,40 @@ function agyShellDenyReason(command: string, base: string): string | undefined {
 }
 
 const hasForceFlag = (args: string[]) => args.some((word) => /^-[a-z0-9]*f/i.test(word) || word === "--force");
-const isConfirmPushArg = (w: string) =>
-  w.startsWith("--force") ||
-  w === "--delete" ||
-  w === "--mirror" ||
-  w === "--prune" ||
-  /^-[a-z0-9]*[fd]/i.test(w) ||
-  /^[+:]\S/.test(w);
+const PKG_PUBLISH_VALUE_FLAGS = new Set([
+  "-C",
+  "--dir",
+  "--cwd",
+  "--prefix",
+  "-F",
+  "--filter",
+  "-w",
+  "--workspace",
+  "--config",
+  "--userconfig",
+  "--registry",
+  "--directory",
+  "--project",
+  "--manifest-path",
+  "--target-dir",
+  "--color",
+  "-Z",
+]);
 
 const GIT_CONFIRM_HANDLERS: Record<string, (rest: string[]) => boolean> = {
   checkout: (rest) => rest.includes("--") || rest.includes(".") || hasForceFlag(rest),
   clean: hasForceFlag,
-  push: (rest) => rest.some(isConfirmPushArg),
+  push: () => true,
   reset: (rest) => rest.includes("--hard"),
   restore: (rest) => !rest.includes("--staged") || rest.includes("--worktree") || rest.includes("-W"),
   worktree: (rest) => rest[0] === "remove" && hasForceFlag(rest.slice(1)),
 };
+
+function isPackagePublish(args: string[]): boolean {
+  const trimmed = args[0]?.startsWith("+") ? args.slice(1) : args;
+  const [sub] = skipGlobalFlags(trimmed, PKG_PUBLISH_VALUE_FLAGS);
+  return sub === "publish";
+}
 
 function isDestructiveGit(args: string[]): boolean {
   const [sub, ...rest] = skipGlobalFlags(args, GIT_VALUE_FLAGS);
@@ -420,9 +419,15 @@ function isDestructiveGh(args: string[]): boolean {
 }
 
 const DESTRUCTIVE_HANDLERS: Record<string, (args: string[]) => boolean> = {
+  bun: isPackagePublish,
+  cargo: isPackagePublish,
   docker: isDestructiveDocker,
   gh: isDestructiveGh,
   git: isDestructiveGit,
+  npm: isPackagePublish,
+  pnpm: isPackagePublish,
+  uv: isPackagePublish,
+  yarn: isPackagePublish,
 };
 
 function needsAgyConfirmation(command: string): boolean {
@@ -436,14 +441,14 @@ function needsAgyConfirmation(command: string): boolean {
   return false;
 }
 
-function agyRunCommandDecision(args: Record<string, unknown>, base: string): AgyDecision {
+function agyRunCommandDecision(args: Record<string, unknown>, base: string, workspacePaths: unknown): AgyDecision {
   if (typeof args.CommandLine !== "string") {
     throw new TypeError("hook input toolCall.args.CommandLine must be a string");
   }
   const reason = commandReason(args.CommandLine, "agy", base) ?? agyShellDenyReason(args.CommandLine, base);
   if (reason) return { decision: "deny", reason };
   if (needsAgyConfirmation(args.CommandLine)) return { decision: "ask" };
-  return { decision: "allow" };
+  return evaluateAgyWorkspaceCommand(args.CommandLine, base, workspacePaths, unwrapSegmentWords);
 }
 
 function agyCallMcpDecision(args: Record<string, unknown>): AgyDecision {
@@ -455,8 +460,13 @@ function agyCallMcpDecision(args: Record<string, unknown>): AgyDecision {
   return reason ? { decision: "deny", reason } : { decision: "allow" };
 }
 
-function agyToolDecision(name: string, args: Record<string, unknown>, base: string): AgyDecision {
-  if (name === "run_command") return agyRunCommandDecision(args, base);
+function agyToolDecision(
+  name: string,
+  args: Record<string, unknown>,
+  base: string,
+  workspacePaths: unknown,
+): AgyDecision {
+  if (name === "run_command") return agyRunCommandDecision(args, base, workspacePaths);
   if (name === "read_file" || name === "view_file") return agyReadDecision(args, base);
   if (name === "call_mcp_tool") return agyCallMcpDecision(args);
   const reason = slackNoticeViolation(name, args);
@@ -464,9 +474,9 @@ function agyToolDecision(name: string, args: Record<string, unknown>, base: stri
 }
 
 // Antigravity PreToolUse `"allow"` delegates to the next hook and Antigravity's
-// own permission engine (`Deny > Ask > Allow` in settings.json plus `agentMode`;
-// only `"auto_approve"` bypasses prompts). Return `"deny"` on policy violations,
-// `"ask"` on flag-order-sensitive destructive commands, and `"allow"` otherwise.
+// own permission engine (`Deny > Ask > Allow` in settings.json plus `agentMode`),
+// while `"auto_approve"` skips prompts for verified workspace scripts and rules
+// imported from `.claude/settings*.json` and `.codex/rules/*.rules`.
 function agyDecision(input: Record<string, unknown>): AgyDecision {
   if (!isPlainObject(input.toolCall) || typeof input.toolCall.name !== "string") {
     throw new TypeError("hook input toolCall.name must be a string");
@@ -474,7 +484,7 @@ function agyDecision(input: Record<string, unknown>): AgyDecision {
   const args = input.toolCall.args ?? {};
   if (!isPlainObject(args)) throw new TypeError("hook input toolCall.args must be a JSON object");
   const base = typeof input.cwd === "string" ? input.cwd : process.cwd();
-  return agyToolDecision(input.toolCall.name, args, base);
+  return agyToolDecision(input.toolCall.name, args, base, input.workspacePaths);
 }
 
 // Copilot CLI sends camelCase toolName/toolArgs for every tool (no matcher),
