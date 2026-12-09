@@ -153,6 +153,7 @@ skills:
     - php-project-guide
     - upgrade-php
     - freee-api-skill
+    - claude-api
     - mcp-builder
     - codex/terminal-browser
     - claude/plannotator

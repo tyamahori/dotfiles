@@ -83,6 +83,7 @@ scripts/model-pins check
 ### 旧モデルの癖への回避策の棚卸し
 
 前回の journal と根拠を再利用し、変更された設定・関連指示と削除候補を棚卸しする。
+Claude 系モデルの更新時は、Claude Code の `/doctor prompt-audit` や `claude-api` skill の `prompt-audit` / `harness-audit` の基準も照合に使う。
 初回または前回の根拠が不明な範囲は調べるが、変更のない規範を毎回全件再調査しない。
 削除を提案する規範は `git log -S` で追加時のコミット本文まで戻り、次のどれかに仕分ける。
 実装・設定・一次資料が変わった根拠は再確認し、調査済み範囲と未確認範囲を記録する。

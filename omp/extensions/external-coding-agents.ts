@@ -62,7 +62,9 @@ function registerKiro(pi: ExtensionAPI) {
       effort: z.enum(["low", "medium", "high", "xhigh", "max"]).optional(),
       allowToolUse: z.boolean().optional().describe("Allow Kiro to execute its own tools. Defaults to false."),
     }),
-    defaultInactive: false,
+    // Kiro stores auth in an OS-specific SQLite DB rather than a plain JSON file, so keep this
+    // narrow wrapper out of every session's default active toolset until explicitly activated.
+    defaultInactive: true,
     approval: "exec",
     // OMP fixes this callback at five arguments; the rest tuple keeps their contextual types.
     async execute(...[, params, signal, onUpdate, ctx]) {

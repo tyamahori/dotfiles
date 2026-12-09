@@ -550,7 +550,7 @@ jq -s 'group_by(.outcome) | map({
 
 authored skill 以外のサードパーティ skill は原則として dotfiles 管理外です。
 例外は、機械共通のワークフローとして global に維持する skill です。宣言の正本は `scripts/agent-tools` の `global_skills` 配列で、新しいマシンでは `scripts/agent-tools` が未導入のものを入れます。
-現在の対象は **archify**、**frontend-design** と **mcp-builder**（anthropics/skills）、**unslop**（heydamir/unslop）、**prototype**（emilkowalski/skills）、**sureforge**（Da7-Tech/SureForge）、**typesafe-ai**（typesafe-ai/skills）、**find-skills**（vercel-labs/skills）、**imozuru**（MaryCache/imozuru）、**security-audit**（cloudflare/security-audit-skill）、**portless** と **oauth**（vercel-labs/portless。CLI 本体は Brewfile）と、Strix のセキュリティ検査 skill 9 本（usestrix/strix）です。マーケティング skill 一式（coreyhaines31/marketingskills）は個別に宣言せず、`scripts/agent-tools` がまとめて入れます。**plannotator の core skills** は Plannotator のインストーラーが入れます。
+現在の対象は **archify**、**claude-api**・**frontend-design**・**mcp-builder**（anthropics/skills）、**unslop**（heydamir/unslop）、**prototype**（emilkowalski/skills）、**sureforge**（Da7-Tech/SureForge）、**typesafe-ai**（typesafe-ai/skills）、**find-skills**（vercel-labs/skills）、**imozuru**（MaryCache/imozuru）、**security-audit**（cloudflare/security-audit-skill）、**portless** と **oauth**（vercel-labs/portless。CLI 本体は Brewfile）と、Strix のセキュリティ検査 skill 9 本（usestrix/strix）です。マーケティング skill 一式（coreyhaines31/marketingskills）は個別に宣言せず、`scripts/agent-tools` がまとめて入れます。**plannotator の core skills** は Plannotator のインストーラーが入れます。
 **diagnosing-bugs**（mattpocock/skills）は pstack 由来の Hillclimb と「前提を疑う」節を足したため、`agents/skills/` に vendoring し、差分を `local.patch` に置いています（README「Vendored third-party skills」）。
 更新はまとめて `npx -y skills@latest update -g` で行います。`@latest` を外すと、PATH 上の同名の別コマンドが実行されることがあります。
 sureforge は「Use SureForge for this task」（高リスクなら「in full mode」）と指示したときだけ使います。
@@ -609,7 +609,7 @@ omp config get retry.usageReservePct --json
 
 `omp/extensions/external-coding-agents.ts` は、Kiro CLI・Grok Build・Cursor Agent に作業を任せるツール（`kiro_cli`・`grok_build`・`cursor_agent`）を OMP に加えます。
 3 つの CLI は Brewfile で全端末に入りますが、ログインするかどうかは端末ごとに決めます。
-そのため `grok_build` は `grok login` 済みの端末だけ、`cursor_agent` は `cursor-agent login` 済みの端末だけに出ます。
+そのため `grok_build` は `grok login` 済みの端末だけ、`cursor_agent` は `cursor-agent login` 済みの端末だけに出ます。`kiro_cli` は認証状態が SQLite 管理のため、`defaultInactive: true`（既定で非アクティブ）として登録しています。
 ログインやログアウトは dotfiles の外で端末ごとに行い、その後に OMP を起動し直すと反映されます。
 
 `cursor_agent` と `grok_build` は、既定では読み取り専用で動きます。

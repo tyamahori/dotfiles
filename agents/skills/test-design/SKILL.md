@@ -2,12 +2,11 @@
 name: test-design
 description: >
   Load before writing, changing, or deleting tests, before adding a mock or
-  test helper, before the first edit of any change to code, scripts, hooks,
-  or config, and when deciding whether a change needs a test at all. Which
-  tests earn their place, the viewpoint walk that finds missing cases, how
-  deep to test each kind of code, the behaviour list (opened by a security
-  triage) written before implementing, the rules that must hold in any
-  order of operations, what to assert, the test-double ladder,
+  test helper, and when deciding which tests new or changed behaviour needs.
+  Which tests earn their place, the viewpoint walk that finds missing cases,
+  how deep to test each kind of code, the behaviour list for plans and
+  multi-behaviour or security-sensitive changes, the rules that must hold in
+  any order of operations, what to assert, the test-double ladder,
   characterisation tests before refactoring, property-based, stateful, and
   differential tests, model checking, the blast radius of a diff (what it can
   break outside itself), and the mutation check.
@@ -82,16 +81,17 @@ viewpoint table in the same change as the fix: a new row, or a sharper
 question in an existing one. Phrase it generically; this file is public.
 The viewpoint table is the record of what has been missed before.
 
-## Write the behaviour list before implementing
+## Write the behaviour list when planning multi-behaviour or high-risk changes
 
-The walk's result is for a human to check before any code exists, where a
-wrong or missing behaviour is cheapest to catch. For every change to code,
-scripts, hooks, or config (prose has no behaviour), write two lists before
-the first edit. A plan holds them when there is one; otherwise show them in
-the reply, then proceed.
+The walk's result is for a human to check before code exists, where a wrong or
+missing behaviour is cheapest to catch. Write the two lists below when drafting
+a plan, adding multi-behaviour functionality, changing state touched by several
+actors or steps, or crossing a security boundary. Skip them for single-site
+fixes, refactors, and config edits where the test or `done-contract` already
+states the whole contract.
 
 - **Behaviours to confirm**: one item per behaviour, each naming the test
-  that will confirm it. For a refactoring, the behaviours that must stay
+  that will confirm it. For a refactoring plan, the behaviours that must stay
   unchanged.
 - **Behaviours deliberately not confirmed**: each with one reason from this
   vocabulary: would be a change detector or a copy of the implementation;
@@ -110,19 +110,18 @@ the same assumptions miss the same cases and pass together. The rules are
 what the user checks; the cases that exercise them come from a generator
 (stateful property tests, below), not from the agent that wrote the code.
 
-Open the lists with a one-line security triage: does the change touch
-authentication or authorization, secrets, untrusted input, file or command
-execution, outbound requests, or CI/deploy privileges? If not, say so; the
-triage adds no test and no audit. If it does, answer `software-design`'s
-security gate, and for each touched boundary list the refused case beside
-the allowed one: the Authority row's two directions; a hostile input (a
-path that climbs out of its root, shell metacharacters, an oversized value)
-rejected or kept inert; a secret that never reaches logs, output, or argv;
-an outbound request to an unintended destination refused. The allowed case
-keeps its own item, so a change that refuses everyone still fails a test.
+When the change touches authentication or authorization, secrets, untrusted
+input, file or command execution, outbound requests, or CI/deploy privileges,
+answer `software-design`'s security gate, and for each touched boundary list
+the refused case beside the allowed one: the Authority row's two directions; a
+hostile input (a path that climbs out of its root, shell metacharacters, an
+oversized value) rejected or kept inert; a secret that never reaches logs,
+output, or argv; an outbound request to an unintended destination refused. The
+allowed case keeps its own item, so a change that refuses everyone still fails
+a test.
 
-Repeat both lists in the final report and mark any item that changed during
-implementation.
+In the final report, note only items that changed from the plan during
+implementation instead of repeating unchanged lists.
 
 Write each item so that someone who knows the domain but not the code can
 judge it. Test names and comments follow the same rules.

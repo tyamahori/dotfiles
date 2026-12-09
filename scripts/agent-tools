@@ -48,6 +48,7 @@ fi
 #   AI-made (docs/design-skills.md). Its bundled scripts are not used.
 global_skills=(
 	"archify tt-a1i/archify"
+	"claude-api anthropics/skills"
 	"frontend-design anthropics/skills"
 	"unslop heydamir/unslop"
 	"mcp-builder anthropics/skills"

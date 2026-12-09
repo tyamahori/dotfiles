@@ -327,7 +327,7 @@ test("scripts/link wires the Antigravity plugin, Codex skill disables, Grok dedu
   expect(settings.permissions.deny).toContain(`read_file(${home}/.config/gh)`);
 
   const codexUser = readFileSync(join(home, ".codex/config.toml"), "utf8");
-  for (const disabled of ["terminal-browser", "freee-api-skill", "mcp-builder"]) {
+  for (const disabled of ["terminal-browser", "freee-api-skill", "claude-api", "mcp-builder"]) {
     expect(codexUser).toContain(`~/.agents/skills/${disabled}/SKILL.md`);
   }
 

@@ -43,13 +43,15 @@ const AGENTS: Record<string, string[]> = {
   codex: ["codex", "exec", "{prompt}"],
   omp: ["omp", "-p", "--no-session", "{prompt}"],
 };
-const PROMPT_TAIL = `
+export function promptTail(timeoutMinutes: number, startedAt = new Date()): string {
+  const deadline = new Date(startedAt.getTime() + timeoutMinutes * 60_000).toISOString();
+  return `
 
 ---
-You are running unattended in a dedicated Git worktree on its own branch. A done contract is already
-open for this task: run \`done-contract status\` first. Work until \`done-contract verify\` passes, then
-commit your work on this branch with a message that says why. Do not push, open a pull request, or
-touch other branches. If the task cannot be finished, stop and say exactly what blocks it.`;
+You are running unattended in a dedicated Git worktree on its own branch.
+Time budget: ${timeoutMinutes} minutes (started ${startedAt.toISOString()}, hard stop at ${deadline}; each \`done-contract verify\` check times out after 600s).
+A done contract is already open for this task: run \`done-contract status\` first. Pace your work so \`done-contract verify\` passes and you commit your work on this branch (with a message that says why) before the hard stop. Do not push, open a pull request, or touch other branches. If the task cannot be finished, stop and say exactly what blocks it.`;
+}
 
 class UsageError extends Error {}
 
@@ -109,7 +111,8 @@ function prepare(root: string, brief: Brief, worktree: string): string | undefin
 }
 
 async function runAgent(settings: Settings, brief: Brief, worktree: string, log: string): Promise<string> {
-  const argv = settings.agent.map((part) => (part === "{prompt}" ? brief.body + PROMPT_TAIL : part));
+  const tail = promptTail(settings.timeoutMinutes);
+  const argv = settings.agent.map((part) => (part === "{prompt}" ? brief.body + tail : part));
   const child = Bun.spawn(argv, {
     cwd: worktree,
     // An explicit stdin, so a CLI that reads it cannot wait forever.

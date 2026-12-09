@@ -18,7 +18,7 @@ journal の `reform` の記録を読む。前回の変更は、指標と期限�
 agent-reform
 ```
 
-台帳は、全セッションが読み込むバイト数（共有指示、OMP の追加指示、skill の description）、hook イベントごとに起動するプロセス数、文章のまま残っている判断、ホストによって欠けているガードを出す。利用の実績はこの台帳に入っていないので、直近4週間の snapshot（`~/.local/state/agent-usage/weekly-*.md`）と突き合わせる。
+台帳は、全セッションが読み込むバイト数（共有指示、OMP の追加指示、skill の description）、hook イベントごとに起動するプロセス数、文章のまま残っている判断、ホストによって欠けているガードを出す。利用の実績はこの台帳に入っていないので、直近4週間の snapshot（`~/.local/state/agent-usage/weekly-*.md`）と突き合わせる。あわせて Claude Code の `/doctor prompt-audit`、および `~/dotfiles` 上での `/claude-api prompt-audit`・`/claude-api harness-audit` の指摘があれば撤去候補の材料に加える。
 
 ## 3. 撤去の候補を先に挙げる
 
