@@ -12,7 +12,7 @@
 set -euo pipefail
 
 payload=$(cat)
-source=$(jq -r '.source // empty' <<<"$payload")
+source=$(jq -r '.source // empty' <<<"$payload" 2>/dev/null) || exit 0
 
 warn() {
 	jq -n --arg ctx "$1" \
