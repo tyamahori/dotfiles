@@ -65,6 +65,7 @@ test.each([
 test.each([
   ["a new session", { source: "startup", session_id: "s3" }],
   ["a resume whose transcript is gone", { source: "resume", transcript_path: join(dir, "gone.jsonl") }],
+  ["a payload that is not JSON", "not json"],
 ])("stays silent and never fails on %s", (_name, payload) => {
   expect(start(payload)).toEqual(silent);
 });
