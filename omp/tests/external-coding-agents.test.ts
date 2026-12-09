@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import externalCodingAgents from "../extensions/external-coding-agents";
 
-type Tool = { name: string; execute: (...args: unknown[]) => Promise<unknown> };
+type Tool = { name: string; defaultInactive?: boolean; execute: (...args: unknown[]) => Promise<unknown> };
 
 // The parameter schemas are irrelevant here; any zod-style chain returns itself.
 const schema: unknown = new Proxy(() => {}, { get: () => schema, apply: () => schema });
@@ -41,10 +41,12 @@ function load(files: Record<string, string> = {}) {
 const grokAuth = { ".grok/auth.json": JSON.stringify({ "https://auth.x.ai::id": { token: "t" } }) };
 const cursorAuth = { ".cursor/cli-config.json": JSON.stringify({ authInfo: { userId: 1 } }) };
 
-test("kiro_cli passes a prompt that starts with - as the prompt, not as a flag", async () => {
+test("kiro_cli starts inactive by default and passes a prompt that starts with - as the prompt, not as a flag", async () => {
   const { tools, calls } = load();
+  const kiro = tools.get("kiro_cli")!;
 
-  await tools.get("kiro_cli")!.execute("id", { prompt: "- list the files" }, undefined, undefined, { cwd: "/" });
+  expect(kiro.defaultInactive).toBe(true);
+  await kiro.execute("id", { prompt: "- list the files" }, undefined, undefined, { cwd: "/" });
   // kiro-cli (clap) rejects "- list the files" as an unknown flag unless it follows `--`.
   expect(calls).toEqual([["kiro-cli", ["chat", "--no-interactive", "--", "- list the files"]]]);
 });
