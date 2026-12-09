@@ -90,3 +90,25 @@ test("does not treat # lines inside fenced code as sections", () => {
     rmSync(fenced, { recursive: true, force: true });
   }
 });
+
+test("finds the template at the checkout root when gh pr create runs from a subdirectory", () => {
+  const checkout = mkdtempSync(join(tmpdir(), "pr-template-subdir-"));
+  try {
+    // A linked worktree's `.git` is a file, a nested checkout's a directory.
+    mkdirSync(join(checkout, ".github"));
+    mkdirSync(join(checkout, "pkg/deep"), { recursive: true });
+    mkdirSync(join(checkout, "vendor/inner/.git"), { recursive: true });
+    writeFileSync(join(checkout, ".git"), "gitdir: /elsewhere\n");
+    writeFileSync(join(checkout, ".github/pull_request_template.md"), "## Summary\n\n## Test plan\n");
+    writeFileSync(join(checkout, "pkg/body.md"), "## Summary\n");
+
+    const command = "gh pr create --draft --body '## Summary\nx'";
+    expect(missingTemplateHeadings(command, join(checkout, "pkg/deep"))).toEqual(["Test plan"]);
+    // A relative --body-file is still the one the shell would read from the subdirectory.
+    expect(missingTemplateHeadings("gh pr create --body-file body.md", join(checkout, "pkg"))).toEqual(["Test plan"]);
+    // The outer template does not belong to a checkout nested inside it.
+    expect(missingTemplateHeadings(command, join(checkout, "vendor/inner"))).toEqual([]);
+  } finally {
+    rmSync(checkout, { recursive: true, force: true });
+  }
+});
