@@ -155,6 +155,43 @@ test("Antigravity edit and lint hooks keep workspace bounds and report lint issu
   );
   expect(preEnv).toEqual({ decision: "ask" });
 
+  // CF-1: relative ./ inside workspace is allowed, while any /./ or /../ segment asks.
+  expect(
+    runHook(
+      "japanese-prose-edit.sh",
+      {
+        hookEventName: "PreToolUse",
+        conversationId: "conv-edit-1",
+        cwd: work,
+        workspacePaths: [work],
+        toolCall: { name: "write_file", args: { Path: "./doc.md" } },
+      },
+      env,
+    ),
+  ).toEqual({ decision: "allow" });
+
+  for (const dotTrick of [
+    `${work}/.env/.`,
+    `${work}/missing/../.env`,
+    `${work}/missing/../escape.md`,
+    `${work}/missing/../../outside/note.md`,
+    "../outside/note.md",
+  ]) {
+    expect(
+      runHook(
+        "japanese-prose-edit.sh",
+        {
+          hookEventName: "PreToolUse",
+          conversationId: "conv-edit-1",
+          cwd: work,
+          workspacePaths: [work],
+          toolCall: { name: "write_file", args: { Path: dotTrick } },
+        },
+        env,
+      ),
+    ).toEqual({ decision: "ask" });
+  }
+
   const badJson = join(work, "broken.json");
   writeFileSync(badJson, "{bad\n");
   const linted = runHook(
@@ -256,21 +293,33 @@ test("scripts/link wires the Antigravity plugin, Codex skill disables, Grok dedu
   expect(settingsRaw).not.toContain("@REPO_ROOT@");
   const settings = JSON.parse(settingsRaw) as {
     $schema: string;
+    agentMode: string;
     permissions: { allow: string[]; ask: string[]; deny: string[] };
   };
   expect(settings.$schema).toBe("https://antigravity.google/schemas/v1/settings.json");
+  expect(settings.agentMode).toBe("auto");
   const rulePattern = /^(command|read_file|write_file|read_url|execute_url|mcp|unsandboxed)\(.*\)$/;
   for (const rule of [...settings.permissions.allow, ...settings.permissions.ask, ...settings.permissions.deny]) {
     expect(rule).toMatch(rulePattern);
   }
+  expect(settings.permissions.allow).not.toContain("write_file(*)");
   expect(settings.permissions.allow).toContain("command(git commit)");
   expect(settings.permissions.allow).toContain("command(gh pr)");
   expect(settings.permissions.allow).toContain("command(uv run)");
+  expect(settings.permissions.allow).toContain("command(uv sync)");
+  expect(settings.permissions.allow).toContain("command(pnpm)");
+  expect(settings.permissions.allow).toContain("command(npm)");
+  expect(settings.permissions.allow).toContain("command(composer)");
+  expect(settings.permissions.allow).toContain("command(cargo)");
+  expect(settings.permissions.allow).toContain("command(pytest)");
   expect(settings.permissions.allow).toContain("command(oxlint)");
   expect(settings.permissions.allow).toContain("read_file(/nix)");
   expect(settings.permissions.allow).toContain(`read_file(${home}/.local/share/devbox)`);
   expect(settings.permissions.allow).not.toContain("command(git push)");
   expect(settings.permissions.ask).toContain("command(git push)");
+  expect(settings.permissions.ask).toContain("command(npm publish)");
+  expect(settings.permissions.ask).toContain("command(pnpm publish)");
+  expect(settings.permissions.ask).toContain("command(cargo publish)");
   expect(settings.permissions.ask).toContain("command(gh pr ready)");
   expect(settings.permissions.ask).toContain("command(git reset --hard)");
   expect(settings.permissions.deny).toContain("command(gh repo delete)");
@@ -369,4 +418,160 @@ test("sync-antigravity-settings preserves user settings, converges removed or mo
   const failed = runSync();
   expect(failed.exitCode).toBe(1);
   expect(readFileSync(settingsPath, "utf8")).toBe("{not-valid-json\n");
+});
+
+test("sync-antigravity-settings syncs and converges top-level agentMode, rejects invalid modes, and refuses symlinks", () => {
+  const { root } = sandboxHome();
+  const home = join(root, "mode-home");
+  const settingsDir = join(home, ".gemini/antigravity-cli");
+  const settingsPath = join(settingsDir, "settings.json");
+  const statePath = join(settingsDir, ".dotfiles-managed-permissions.json");
+  const templatePath = join(root, "permissions.json");
+  mkdirSync(settingsDir, { recursive: true });
+
+  // Existing default mode ("") that prompts on every edit, plus legacy state file without settings.
+  writeFileSync(
+    settingsPath,
+    JSON.stringify({
+      agentMode: "",
+      colorScheme: "tokyo night",
+      permissions: { allow: ["command(my-custom-tool)"], ask: [], deny: [] },
+    }),
+  );
+  writeFileSync(statePath, JSON.stringify({ allow: [], ask: [], deny: [] }));
+  writeFileSync(
+    templatePath,
+    JSON.stringify({
+      agentMode: "auto",
+      showTips: false,
+      permissions: { allow: ["command(git status)"], ask: [], deny: [] },
+    }),
+  );
+
+  const runSync = () =>
+    Bun.spawnSync(["/bin/bash", join(repoRoot, "scripts/sync-antigravity-settings"), templatePath, settingsPath], {
+      env: { HOME: home, PATH: process.env.PATH ?? "/opt/homebrew/bin:/usr/bin:/bin" },
+    });
+
+  expect(runSync().exitCode).toBe(0);
+  const first = JSON.parse(readFileSync(settingsPath, "utf8")) as {
+    agentMode?: string;
+    colorScheme?: string;
+    showTips?: boolean;
+    permissions: { allow: string[] };
+  };
+  expect(first.agentMode).toBe("auto");
+  expect(first.showTips).toBe(false);
+  expect(first.colorScheme).toBe("tokyo night");
+  expect(first.permissions.allow).toEqual(["command(git status)", "command(my-custom-tool)"]);
+
+  // User later toggles showTips to true while template drops both agentMode and showTips:
+  // unchanged managed agentMode is removed, user-changed showTips stays.
+  writeFileSync(settingsPath, JSON.stringify({ ...first, showTips: true }));
+  writeFileSync(
+    templatePath,
+    JSON.stringify({
+      permissions: { allow: ["command(git status)"], ask: [], deny: [] },
+    }),
+  );
+  expect(runSync().exitCode).toBe(0);
+  const converged = JSON.parse(readFileSync(settingsPath, "utf8")) as typeof first;
+  expect("agentMode" in converged).toBe(false);
+  expect(converged.showTips).toBe(true);
+  expect(converged.colorScheme).toBe("tokyo night");
+
+  // Invalid agentMode in template is rejected before touching settings.json.
+  const beforeInvalid = readFileSync(settingsPath, "utf8");
+  writeFileSync(
+    templatePath,
+    JSON.stringify({
+      agentMode: "turbo",
+      permissions: { allow: [], ask: [], deny: [] },
+    }),
+  );
+  expect(runSync().exitCode).toBe(1);
+  expect(readFileSync(settingsPath, "utf8")).toBe(beforeInvalid);
+
+  // Symlinked settings.json is refused without touching its target.
+  writeFileSync(
+    templatePath,
+    JSON.stringify({
+      agentMode: "auto",
+      permissions: { allow: [], ask: [], deny: [] },
+    }),
+  );
+  const targetFile = join(root, "victim.json");
+  writeFileSync(targetFile, '{"untouched":true}\n');
+  rmSync(settingsPath);
+  symlinkSync(targetFile, settingsPath);
+  expect(runSync().exitCode).toBe(1);
+  expect(readFileSync(targetFile, "utf8")).toBe('{"untouched":true}\n');
+});
+
+test("sync-antigravity-settings imports clean ~/.claude/settings.local.json rules and converges removals", () => {
+  const { root } = sandboxHome();
+  const home = join(root, "claude-local-home");
+  const settingsDir = join(home, ".gemini/antigravity-cli");
+  const claudeDir = join(home, ".claude");
+  const settingsPath = join(settingsDir, "settings.json");
+  const claudeLocalPath = join(claudeDir, "settings.local.json");
+  const templatePath = join(root, "permissions.json");
+  mkdirSync(settingsDir, { recursive: true });
+  mkdirSync(claudeDir, { recursive: true });
+
+  writeFileSync(
+    templatePath,
+    JSON.stringify({
+      agentMode: "auto",
+      permissions: {
+        allow: ["command(git status)"],
+        ask: ["command(git push)"],
+        deny: ["command(sudo)"],
+      },
+    }),
+  );
+  writeFileSync(
+    claudeLocalPath,
+    JSON.stringify({
+      permissions: {
+        allow: [
+          "Bash(my-proj-cli test *)",
+          "Bash(artisan migrate:status:*)",
+          "Bash(*)",
+          "Bash(sudo *)",
+          "Bash(git push *)",
+          "Bash(foo *--bar*)",
+          "WebFetch(domain:docs.example.com)",
+        ],
+        ask: ["Bash(my-proj-cli deploy *)"],
+        deny: ["Bash(my-proj-cli nuke *)"],
+      },
+    }),
+  );
+
+  const runSync = () =>
+    Bun.spawnSync(["/bin/bash", join(repoRoot, "scripts/sync-antigravity-settings"), templatePath, settingsPath], {
+      env: { HOME: home, PATH: process.env.PATH ?? "/opt/homebrew/bin:/usr/bin:/bin" },
+    });
+
+  expect(runSync().exitCode).toBe(0);
+  const synced = JSON.parse(readFileSync(settingsPath, "utf8")) as {
+    permissions: { allow: string[]; ask: string[]; deny: string[] };
+  };
+  expect(synced.permissions.allow).toContain("command(my-proj-cli test)");
+  expect(synced.permissions.allow).toContain("command(artisan migrate:status)");
+  expect(synced.permissions.allow).toContain("read_url(docs.example.com)");
+  expect(synced.permissions.allow).not.toContain("command(*)");
+  expect(synced.permissions.allow).not.toContain("command(sudo)");
+  expect(synced.permissions.allow).not.toContain("command(git push)");
+  expect(synced.permissions.ask).toContain("command(my-proj-cli deploy)");
+  expect(synced.permissions.deny).toContain("command(my-proj-cli nuke)");
+
+  // Removing a rule from ~/.claude/settings.local.json converges on rerun.
+  writeFileSync(claudeLocalPath, JSON.stringify({ permissions: { allow: [] } }));
+  expect(runSync().exitCode).toBe(0);
+  const after = JSON.parse(readFileSync(settingsPath, "utf8")) as typeof synced;
+  expect(after.permissions.allow).toEqual(["command(git status)"]);
+  expect(after.permissions.ask).toEqual(["command(git push)"]);
+  expect(after.permissions.deny).toEqual(["command(sudo)"]);
 });

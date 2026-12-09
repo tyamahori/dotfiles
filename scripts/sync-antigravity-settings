@@ -1,9 +1,9 @@
 #!/bin/bash
-# Merge repository-managed Antigravity CLI permission rules into
+# Merge repository-managed Antigravity CLI settings and permission rules into
 # ~/.gemini/antigravity-cli/settings.json without clobbering machine-local keys
 # (trustedWorkspaces, model, orchestrator, gcp) or rules the user added in
-# /permissions. Tracks previously synced rules in a sibling state file so
-# removing or moving a rule in antigravity/permissions.json converges on rerun.
+# /permissions. Tracks previously synced keys and rules in a sibling state file
+# so removing or moving an entry in antigravity/permissions.json converges on rerun.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -11,6 +11,7 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
 
 template_file="${1:-${REPO_ROOT}/antigravity/permissions.json}"
 settings_file="${2:-${HOME}/.gemini/antigravity-cli/settings.json}"
+claude_local_file="${3:-${HOME}/.claude/settings.local.json}"
 settings_dir="$(dirname "$settings_file")"
 state_file="${settings_dir}/.dotfiles-managed-permissions.json"
 active_tmp=""
@@ -21,7 +22,18 @@ if ! command -v jq >/dev/null 2>&1; then
 	exit 1
 fi
 
-if ! jq -s -e 'length == 1 and (.[0] | type == "object") and (.[0].permissions | type == "object")' "$template_file" >/dev/null 2>&1; then
+if ! jq -s -e '
+	length == 1
+	and (.[0] | type == "object")
+	and (.[0].permissions | type == "object")
+	and ((.[0].permissions.allow // []) | type == "array" and all(type == "string"))
+	and ((.[0].permissions.ask // []) | type == "array" and all(type == "string"))
+	and ((.[0].permissions.deny // []) | type == "array" and all(type == "string"))
+	and (
+		(.[0] | has("agentMode") | not)
+		or ((.[0].agentMode | type == "string") and (.[0].agentMode | IN("", "accept-edits", "auto", "plan")))
+	)
+' "$template_file" >/dev/null 2>&1; then
 	echo "sync-antigravity-settings: invalid template $template_file" >&2
 	exit 1
 fi
@@ -45,27 +57,68 @@ if [[ -f $settings_file ]]; then
 	current_json="$(cat "$settings_file")"
 fi
 
-prev_managed='{"allow":[],"ask":[],"deny":[]}'
+prev_managed='{"allow":[],"ask":[],"deny":[],"settings":{}}'
 if [[ -f $state_file ]] && jq -s -e '
 	length == 1
 	and (.[0] | type == "object")
 	and ((.[0].allow // []) | type == "array")
 	and ((.[0].ask // []) | type == "array")
 	and ((.[0].deny // []) | type == "array")
+	and (
+		(.[0] | has("settings") | not)
+		or (.[0].settings | type == "object")
+	)
 ' "$state_file" >/dev/null 2>&1; then
 	prev_managed="$(cat "$state_file")"
+fi
+
+claude_local_json='{}'
+if [[ -f $claude_local_file && ! -L $claude_local_file ]] && jq -s -e 'length == 1 and (.[0] | type == "object")' "$claude_local_file" >/dev/null 2>&1; then
+	claude_local_json="$(cat "$claude_local_file")"
 fi
 
 managed_json="$(
 	jq --sort-keys \
 		--arg home "$HOME" \
 		--arg repo "$REPO_ROOT" \
+		--argjson claude_local "$claude_local_json" \
 		'
 		def expand: gsub("@HOME@"; $home) | gsub("@REPO_ROOT@"; $repo);
-		{
-			allow: ((.permissions.allow // []) | map(expand) | unique),
-			ask: ((.permissions.ask // []) | map(expand) | unique),
-			deny: ((.permissions.deny // []) | map(expand) | unique)
+		def expand_tilde: if startswith("~/") then ($home + .[1:]) else . end;
+		def from_claude_rule:
+			if type != "string" then empty
+			elif test("^WebFetch\\(domain:[A-Za-z0-9.-]+\\)$") then
+				"read_url(" + (sub("^WebFetch\\(domain:"; "") | sub("\\)$"; "")) + ")"
+			elif test("^Bash\\([^\\r\\n]+\\)$") then
+				(sub("^Bash\\("; "") | sub("\\)$"; "") | sub("(:\\*| \\*)$"; "") | gsub("^ +| +$"; "")) as $cmd
+				| if ($cmd | test("^[A-Za-z0-9_~./:@+-]+( [A-Za-z0-9_~./:@+-]+)*$")) then
+					($cmd | split(" ") | map(expand_tilde) | join(" ")) as $expanded
+					| if ($expanded | test("^(python3?|op|sudo)( |$)")) then empty
+					  else "command(" + $expanded + ")"
+					  end
+				  else empty
+				  end
+			else empty
+			end;
+		def claude_list($key):
+			[ (($claude_local.permissions // {})[$key] // [])[]? | from_claude_rule ];
+		def cmd_prefix:
+			if startswith("command(") and endswith(")") then .[8:-1] else null end;
+		def shadowed_by($restricted):
+			(cmd_prefix) as $p
+			| ($p != null) and any(
+				$restricted[];
+				(cmd_prefix) as $r
+				| ($r != null) and ($p == $r or ($p | startswith($r + " ")))
+			);
+		(((.permissions.deny // []) | map(expand)) + claude_list("deny") | unique) as $deny
+		| (((.permissions.ask // []) | map(expand)) + claude_list("ask") | unique) as $ask
+		| ($deny + $ask) as $restricted
+		| {
+			allow: ((((.permissions.allow // []) | map(expand)) + [ claude_list("allow")[] | select(shadowed_by($restricted) | not) ]) | unique),
+			ask: $ask,
+			deny: $deny,
+			settings: (del(.permissions, ."$schema"))
 		}
 		' "$template_file"
 )"
@@ -76,16 +129,28 @@ merged_json="$(
 		--argjson prev "$prev_managed" \
 		'
 		($managed.allow + $managed.ask + $managed.deny) as $all_managed
+		| ($managed.settings // {}) as $managed_settings
+		| ($prev.settings // {}) as $prev_settings
 		| def keep_user($list; $prev_list):
 			[ (if ($list | type) == "array" then $list else [] end)[]
 			  | select(type == "string")
 			  | select((. as $item | ($prev_list | index($item))) == null)
 			  | select((. as $item | ($all_managed | index($item))) == null)
 			];
+		def drop_removed_settings($obj):
+			reduce ($prev_settings | keys_unsorted[]) as $k (
+				$obj;
+				if ($managed_settings | has($k) | not) and (has($k) and .[$k] == $prev_settings[$k]) then
+					del(.[$k])
+				else
+					.
+				end
+			);
 		{
 			"$schema": (."$schema" // "https://antigravity.google/schemas/v1/settings.json")
 		}
-		+ .
+		+ drop_removed_settings(.)
+		+ $managed_settings
 		+ {
 			permissions: ((if (.permissions | type) == "object" then .permissions else {} end) + {
 				allow: (($managed.allow + keep_user(.permissions.allow; ($prev.allow // []))) | unique),

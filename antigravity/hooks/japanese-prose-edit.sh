@@ -61,6 +61,9 @@ is_env_target() {
 
 in_workspace() {
 	local target=$1 resolved root canon_root
+	case "/$target/" in
+		*/./* | */../*) return 1 ;;
+	esac
 	is_env_target "$target" && return 1
 	resolved=$(canon_path "$target") || return 1
 	is_env_target "$resolved" && return 1
@@ -79,7 +82,8 @@ expand_path() {
 		"") ;;
 		"~"/*) printf '%s\n' "$HOME/${1#\~/}" ;;
 		/*) printf '%s\n' "$1" ;;
-		*) printf '%s\n' "$cwd/$1" ;;
+		"./"*) printf '%s\n' "${cwd%/}/${1#./}" ;;
+		*) printf '%s\n' "${cwd%/}/$1" ;;
 	esac
 }
 
