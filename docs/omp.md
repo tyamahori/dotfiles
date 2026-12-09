@@ -328,7 +328,7 @@ Herdr は手動の compaction を作業中として扱わないので、`/compac
 
 書き手は2種類あります。
 
-- Claude と Codex: `claude/settings.json` と `codex/hooks.json` の SessionStart が `scripts/session-index-hook claude`（または `codex`）を呼び、hook が payload の値を書きます。`session_id` がない payload は書きません。
+- Claude と Codex: `claude/settings.json` と `codex/hooks.json` の SessionStart が `scripts/session-index-hook claude`（または `codex`）を呼び、hook が payload の値を書きます。`session_id` がない payload は書きません。`XDG_STATE_HOME` も `HOME` もない環境では、置き場所が決まらないので書きません。
 - OMP: `omp/extensions/session-index.ts` が `session_start` で書きます。transcript のファイルがないセッション（一時セッションなど）は書きません。`session_id` が取れないときは transcript のファイル名から取ります。
 
 書き込みに失敗してもセッションは止めません。Claude と Codex の hook は終了コード 0 で戻り、OMP は書き込みの例外を捨てます。そのため、行がないことはセッションが無かった証拠になりません。確かめるときは、`tail -n 3` で最後の行を見るか、対象の `session_id` を `grep` します。

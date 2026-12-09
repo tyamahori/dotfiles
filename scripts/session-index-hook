@@ -14,7 +14,11 @@ payload=$(cat)
 session_id=$(jq -r '.session_id // empty' <<<"$payload" 2>/dev/null) || exit 0
 [ -n "$session_id" ] || exit 0
 
-state_dir=${XDG_STATE_HOME:-$HOME/.local/state}/agent-sessions
+# With neither variable there is no state directory to write to. Falling back
+# to an empty HOME would put the index in the filesystem root.
+state_home=${XDG_STATE_HOME:-${HOME:+$HOME/.local/state}}
+[ -n "$state_home" ] || exit 0
+state_dir=$state_home/agent-sessions
 mkdir -p "$state_dir" || exit 0
 
 jq -c --arg agent "$agent" --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
