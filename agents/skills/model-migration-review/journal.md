@@ -1,6 +1,24 @@
 # model migration journal
 
 新しいサイクルを上に追記。書式は SKILL.md「記録」を参照。
+## 2026-12-10 OMP task: claude-sonnet-5-5 → gpt-6.1-terra
+
+- 契機: 認証済みの各 pool を見直した。`omp usage` では Codex 週次枠に大きな余裕があり、Anthropic の
+  使用率を大きく下回っていた。10-06 に Claude へ移した理由(Codex 週次枠が逼迫)はもう成り立っていない。
+  ユーザーが「task を Codex に戻して」と判断した。判定: 判断。
+- 変更: `omp/config.yml` の `modelRoles.task` を `anthropic/claude-sonnet-5-5` →
+  `openai-codex/gpt-6.1-terra` にした。モデルには Codex CLI の既定と `advisor` で使っている
+  terra を選んだ。`vision` / `smol` / `commit` は変えていない。
+- 収集: 新しい公式資料は読んでいない。新しいモデルの導入ではなく、既に運用している pin を
+  別のロールへ向け直す変更のため。
+- 残るリスク: 10-06 のエントリで解消した同系統レビューが戻る。Codex の task が書いたコードを、
+  `@slow` の Codex reviewer がレビューすることになる。対処(reviewer の系統を切り替えるか、
+  Gemini を予備にするか)は未定。
+- 検証: 設定ファイルから解決した `task` の値と、新しいプロセスの `@task` の応答で確かめる。
+  稼働中の OMP セッションは再起動が必要。
+- 1週間後: Codex 週次枠の推移、Anthropic 7d の減り方、subagent の失敗・再試行の増減を
+  `agent-usage-weekly` で確認する。
+
 ## 2026-12-10 Claude Code 既定: Fable 5.2 → Opus 5.5、Fable は advisor と明示呼び出しへ
 
 - 契機: ユーザーが費用を理由に既定を Opus にし、Fable はここぞというときだけ使う役割分担を依頼。

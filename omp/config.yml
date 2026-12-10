@@ -1,7 +1,7 @@
 modelRoles:
   vision: anthropic/claude-sonnet-5-5
   smol: anthropic/claude-haiku-5-5
-  task: anthropic/claude-sonnet-5-5
+  task: openai-codex/gpt-6.1-terra
   commit: anthropic/claude-haiku-5-5
   plan: anthropic/claude-fable-5-2
   slow: openai-codex/gpt-6-astra
