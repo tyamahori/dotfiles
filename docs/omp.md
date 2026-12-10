@@ -357,8 +357,14 @@ omp config get retry.fallbackChains --json
 | `vision` | 画像確認 |
 | `commit` | commit 文面 |
 | `advisor` | メインセッションの補助レビュー。`advisor.reviewMode: agent-end` で最終応答の前だけ動く。`turn` にするとターンごとに動くが、指摘が届くのは大半が 5 ターン以上あとで、利用量も増える。止めるときは `/advisor off` |
+| `xreview` | `cross-reviewer` エージェント（`omp/agents/cross-reviewer.md`）。Codex が書いた変更を Google AI Ultra の Gemini でレビューする。Claude が書いた変更は従来どおり `reviewer`（`slow`、Codex）が見る |
+| `web` | `web_search` の検索。先頭は Google AI Ultra の Gemini で、X の投稿だけを探す質問は OMP が xAI（Grok）を先頭に回す |
 
 subagent の思考量は `task.enableEffort: true` で spawn ごとに指定できます。`task` ツールの各項目に `effort`（`lo`・`med`・`hi`）を付けると、そのモデルが対応する最低・中間・最高の段階に写し、`task.maxEffort: high` で上限を抑えます。付けなければ agent 既定の思考量のままです。
+
+`omp/agents/` は `scripts/link` で `~/.omp/agent/agents` にリンクされ、OMP は起動時にここのエージェントを読み込みます。
+
+Grok は固定の役を持ちません。読み取り専用の第二意見に `grok_build` を使うほか、入力欄で `^grok-4.7` のようにモデルをタグ付けすると、そのモデルで subagent を起動できます。agy（`antigravity-cli`）のモデルは OMP から呼ぶと応答が返らなかったため、役にも退避先にも入れていません。agy の Gemini は agy CLI か Herdr のピアとして使います。
 
 ### モデルや退避先を見直す
 
@@ -383,7 +389,9 @@ Anthropic と OpenAI Codex は別の subscription pool として使い分けま�
 
 利用枠の退避は双方向です。
 Anthropic の残りが 20% に達すると `retry.fallbackChains` に従って OpenAI Codex へ、Codex 週次枠の残りが 20% に達すると Anthropic へ、どちらも OMP 本体が退避します。
-例外として `openai-codex/gpt-6-astra`（`slow` と reviewer 系）の退避先は Codex 内の `gpt-6.1-sol` だけです。Claude の作業を Claude がレビューしないためで、Codex 枠が尽きるとレビューは止まります。
+例外として `openai-codex/gpt-6-astra`（`slow` と reviewer 系）の退避先は、Codex 内の `gpt-6.1-sol` の次に Google AI Ultra の Gemini です。Claude の作業を Claude がレビューしないためです。
+Google AI Ultra の Gemini は、Anthropic 系と Codex 系の退避先の最後にも置いています。両方の pool が尽きても作業とレビューが止まらないようにするためです。
+Google AI Ultra は OMP から残量を取れないので、使用量による事前の切り替えは働かず、実際にエラーが返ったときだけ次の候補へ進みます。Ultra が使えないとき（未ログイン、枠切れ、障害）、`xreview` は Claude の Opus へ、`web` は `web/google` 以下の従来の検索へ退避します。退避先の最後に足した Gemini が使えないときは、足す前と同じ状態に戻るだけです。エラーを返さずに応答が止まる障害（agy で起きたもの）は、この仕組みでは次へ進みません。
 Anthropic 側はモデル別枠（`anthropic:7d:fable` など）も本体が判定し、現在のモデルに対応する枠の残量で切り替えます。
 両方の pool が同時に 20% を切っていても、本体は `retry.fallbackChains` のとおりに切り替えます。メインを Anthropic に留めて Codex の残りを subagent 用に温存する処理はありません。
 `anthropic-usage-guard` extension は、Codex 週次枠 80% 到達の通知を担当します。

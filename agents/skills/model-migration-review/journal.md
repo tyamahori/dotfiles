@@ -1,6 +1,37 @@
 # model migration journal
 
 新しいサイクルを上に追記。書式は SKILL.md「記録」を参照。
+## 2026-12-10 OMP: Gemini(Ultra) を cross-review・web・最後の退避先へ、Grok を 4.7 へ
+
+- 契機: OMP から Claude・Codex・Grok・Google AI の使い分けを方針として整理し、ユーザーが提案
+  P1〜P5 をすべて承認した。あわせて「Google AI Ultra が使えない場合も考慮」と指示された。
+  直前のエントリで未定にした、Codex の task を Codex の reviewer が見る同系統レビューへの対処を兼ねる。
+- 収集(取得日 2026-12-10): aistudio.google.com の choosing-a-model。要点: 4 Neon は複雑な SWE・
+  複数ファイルのリファクタ・リポジトリ全体のデバッグ向け、4 Hydrogen は速く subagent 向け、
+  Argon は非推奨。OMP 同梱 docs(fallbackChains、カスタム agent の `model` 指定)。要点: role 値の
+  カンマ区切りは「最初に使える候補」、資格情報のない候補は退避で飛ばされる、残量が取れない
+  provider は事前切り替えの対象外(fail open)。Grok 4.7 の外部評価。
+- 提案と承認(すべて判断。ユーザーが承認):
+  - P1 `modelRoles.xreview` を新設(Gemini 4 Neon、使えなければ Opus)し、`omp/agents/cross-reviewer.md`
+    を `@xreview` で追加。Codex が書いた変更を別系統で見る。agents は `scripts/link` でリンク。
+  - P2 `openai-codex/gpt-6-astra` の退避先を sol の次に Gemini 4 Neon、`anthropic/*` と
+    `openai-codex/*` の末尾にも Neon を追加。
+  - P3 `modelRoles.web` を Gemini 4 Hydrogen に。退避は `web/google` から従来の列。
+  - P4 Grok に固定の役は付けず、web 退避の `xai-oauth/grok-4.5` を 4.7 に。課金の要る
+    `xai/grok-4.5` と `google/gemini-2.5-flash` は外した。
+  - P5 `antigravity-cli` はどの役・退避にも入れない(OMP から呼ぶと応答が返らなかった)。
+  - Ultra 不在への備え: 資格情報なし・無効化は role 値のカンマ区切りで Opus へ。実行時のエラーや
+    枠切れは `xreview` と `google-ai-ultra/*` の退避先(Opus)で受ける。
+- 検証(新しいプロセス): `@xreview` の応答が `google-ai-ultra/gemini-4-neon`。
+  `disabledProviders: [google-ai-ultra]` の overlay では同じ呼び出しが `anthropic/claude-opus-5-5`。
+  `task` ツールで `cross-reviewer` を起動すると、subagent の解決モデルが
+  `google-ai-ultra/gemini-4-neon:high`。`omp q` の見出しは `Web Search: Gemini`。
+  Ultra を無効にした overlay でも `web_search` は結果を返した(どの provider が答えたかは出力に出ない)。
+- 残るリスク: Ultra の残量は OMP から見えず、枠切れはエラーが返って初めて退避する。エラーを返さずに
+  止まる障害は退避しない。
+- 1週間後: `agent-usage-weekly` で Claude と Codex の減り方、Ultra のエラーや制限の有無、
+  cross-reviewer の指摘が役に立ったかを確認する。
+
 ## 2026-12-10 OMP task: claude-sonnet-5-5 → gpt-6.1-terra
 
 - 契機: 認証済みの各 pool を見直した。`omp usage` では Codex 週次枠に大きな余裕があり、Anthropic の
