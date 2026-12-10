@@ -134,7 +134,9 @@ fi
 has codex && run codex plugin marketplace upgrade
 # Exact pins from scripts/omp-plugins stay; marketplace plugins move.
 has omp && run omp plugin upgrade
-has npx && run npx -y skills@latest update -g
+# -y: an update flagged by the skills.sh audit installs after its printed
+# warning instead of stopping on "Install the update anyway?".
+has npx && run npx -y skills@latest update -g -y
 
 # Plannotator's own installer owns its binary and per-agent hooks and skills;
 # nothing else updates them. It leaves the exact OMP extension pin as is.

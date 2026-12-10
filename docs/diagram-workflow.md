@@ -214,7 +214,7 @@ trust 前でも skill 自体は見えますが、plan review の自動起動は�
 
 ## 更新と再構築
 
-- **Plannotator と archify などの global skill を更新する**: `update-tools`（Plannotator は版が古いときだけ、installer を attestation 検証付きで実行する。global skill は `npx -y skills@latest update -g` で更新する。追加・削除は `scripts/agent-tools` の `global_skills` を編集する。`--agent '*'` は付けない。理由は `docs/design-skills.md` の「導入と更新」）
+- **Plannotator と archify などの global skill を更新する**: `update-tools`（Plannotator は版が古いときだけ、installer を attestation 検証付きで実行する。global skill は `npx -y skills@latest update -g -y` で更新し、skills.sh の監査で警告が出た更新も確認なしで入れる。追加・削除は `scripts/agent-tools` の `global_skills` を編集する。`--agent '*'` は付けない。理由は `docs/design-skills.md` の「導入と更新」）
 - **OMP の plannotator extension を揃える**: `scripts/omp-plugins`
 - **dotfiles の宣言を再配置する**: `scripts/link`
 
