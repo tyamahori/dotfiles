@@ -1,6 +1,6 @@
 ---
 name: copilot-preflight
-description: Use before requesting Copilot review, or to measure recurring Copilot findings in a repository. Runs verified-review, then the changed-contract sweep.
+description: Use before requesting Copilot review, or to measure recurring Copilot findings in a repository. Applies verified-review with attention to recurring contract drift.
 ---
 
 # Copilot Preflight
@@ -8,8 +8,7 @@ description: Use before requesting Copilot review, or to measure recurring Copil
 Catch the findings Copilot would post before asking for its review, so the
 review round that follows is short. The review itself is `verified-review`:
 rules first, run first, every candidate settled by execution. This skill adds
-the one pass Copilot's history shows is worth repeating on every diff, and the
-script that measures that history.
+Copilot-specific history analysis, not another review pass.
 
 Resolve `SKILL_DIR` as the directory containing this `SKILL.md` before running
 the bundled script. Never assume the repository working directory is the skill
@@ -26,19 +25,11 @@ directory.
 
 ## Review
 
-Run `verified-review` steps 2 to 7 on the fixed target. Copilot's recurring
-findings in this machine's history are cross-file drift, omitted paths,
-boundary failures, and executable-documentation defects, so after the
-viewpoint pass, repeat the contract sweep on its own:
-
-1. List changed and removed identifiers, literals, defaults, limits, paths, commands, environment variables, response fields, documented counts, and old design terminology.
-2. Search both old and new forms across code, schemas, tests, documentation, examples, workflows, runbooks, and the PR description. When the design changed during the PR, implementation tends to follow the new design while comments and documents keep the old one.
-3. Treat the PR body, Markdown links, copied commands, examples, migrations, CI workflows, environment templates, and runbooks as executable or contractual artifacts: verify links against Git-tracked files, run safe read-only variants of commands, and compare quality claims with the latest test run.
-4. Re-read only the final diff and challenge claims such as "already handled", "unchanged", "out of scope", and "same as before" with current evidence.
-
-Settle each finding the same way as any other candidate: a failing test or
-reproduction on the fixed revision, or a cited repository contradiction.
-Label unproven concerns as questions, not findings.
+Run `verified-review` steps 2 to 7 on the fixed target once. Its common
+viewpoints already cover contract drift and executable documentation.
+Copilot's recurring findings are cross-file drift, omitted paths, boundary
+failures, and executable-documentation defects; use relevant repository
+history to prioritize those viewpoints within that pass.
 
 ## Report
 
@@ -46,8 +37,9 @@ Use the report shape of `verified-review` step 8, and separate confirmed
 findings, questions requiring product or scope judgment, likely false
 positives Copilot may still raise (with the evidence that rejects them), and
 structural debt that should become follow-up work rather than block the PR.
-When asked to fix findings, implement only confirmed items, rerun affected
-checks, and repeat the contract sweep after every correction.
+When asked to fix findings, implement only confirmed items and rerun their
+checks plus checks of affected contracts. Do not repeat the whole review or
+contract sweep for unaffected work.
 
 ## Reduce recurring findings structurally
 
