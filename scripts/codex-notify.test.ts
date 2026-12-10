@@ -107,13 +107,14 @@ test.skipIf(realBackend)("a tab and pane without a custom name are shown by thei
   expect(r.where).toBe("Ghostty / Space One / Tab 5 / Pane 9 / Codex");
 });
 
-test.skipIf(realBackend).each([["has no session file", undefined]])(
-  "a pane whose names cannot be looked up is shown by its ids when Herdr %s",
-  (_name, sessionFile) => {
-    const r = notify("turn", turnDone, { env: pane("w9", 1, 2), sessionFile });
-    expect(r.where).toBe("Ghostty / w9 / w9:t1 / w9:p2 / Codex");
-  },
-);
+test.skipIf(realBackend).each([
+  ["has no session file", undefined],
+  ["has a session file that does not list the workspace", session],
+  ["has a session file that is not JSON", "{"],
+])("a pane whose names cannot be looked up is shown by its ids when Herdr %s", (_name, sessionFile) => {
+  const r = notify("turn", turnDone, { env: pane("w9", 1, 2), sessionFile });
+  expect(r.where).toBe("Ghostty / w9 / w9:t1 / w9:p2 / Codex");
+});
 
 test.skipIf(realBackend)("outside Herdr the terminal is named and the pane is unknown", () => {
   const r = notify("turn", turnDone, { env: { TERM_PROGRAM: "WarpTerminal" } });

@@ -79,7 +79,7 @@ if [ -r "$session_file" ] && [ -n "$workspace_id" ]; then
 	fi
 fi
 
-[ -n "$space_name" ] || space_name=Unknown
+[ -n "$space_name" ] || space_name=${workspace_id:-Unknown}
 [ -n "$tab_name" ] || tab_name=${tab_ref:-Unknown}
 [ -n "$pane_name" ] || pane_name=${pane_ref:-Unknown}
 
