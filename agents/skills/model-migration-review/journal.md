@@ -17,8 +17,9 @@
   - ローカルの `~/.claude/agents/deep-solver.md`(model: fable、ユーザーが明示したときだけ使う説明文)を
     作り直す。承認。
 - 検証: 新規 `claude -p` の init で model が `claude-opus-5-5`、agents に `deep-solver` と `Explore`。
-  `claude -p "/advisor"` は `Advisor: Fable 5.2`。ログインの期限切れで実リクエストは失敗したため、
-  Opus での応答と advisor の実呼び出しは未確認(`claude auth login` 後に確認する)。
+  `claude -p "/advisor"` は `Advisor: Fable 5.2`。再ログイン後の新規 `claude -p` で advisor への相談を
+  頼むと、`server_tool_use` の `advisor` が 1 回呼ばれ、result の modelUsage に `claude-opus-5-5` と
+  `claude-fable-5-2` が並んだ。
 - 1週間後: 12-17 以降、`agent-usage-weekly` で Claude の週次消費と Fable 枠(`7d:fable`)を
   11-11〜12-10 の Fable 既定期間と比べる。advisor の呼び出しで Fable 枠が既定期間と変わらないほど
   減るなら、`advisorModel` を外し `claude --advisor fable` の一時利用に切り替える案を提示する。
