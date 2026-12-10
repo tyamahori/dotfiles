@@ -392,7 +392,7 @@ Anthropic の残りが 20% に達すると `retry.fallbackChains` に従って O
 例外として `openai-codex/gpt-6-astra`（`slow` と reviewer 系）の退避先は、Codex 内の `gpt-6.1-sol` の次に Google AI Ultra の Gemini です。Claude の作業を Claude がレビューしないためです。
 Google AI Ultra の Gemini は、Anthropic 系と Codex 系の退避先の最後にも置いています。両方の pool が尽きても作業とレビューが止まらないようにするためです。
 Google AI Ultra は OMP から残量を取れないので、使用量による事前の切り替えは働かず、実際にエラーが返ったときだけ次の候補へ進みます。Ultra が使えないとき（未ログイン、枠切れ、障害）、`xreview` は Claude の Opus へ、`web` は `web/google` 以下の従来の検索へ退避します。退避先の最後に足した Gemini が使えないときは、足す前と同じ状態に戻るだけです。エラーを返さずに応答が止まる障害（agy で起きたもの）は、この仕組みでは次へ進みません。
-契約は Claude だけから4つすべてまでありえるので、Codex がないときの戻り先を `task`・`slow`・`advisor` の値にカンマ区切りで書いています（`xreview` と同じ「最初に使える候補」の指定）。`retry.fallbackChains` は動いている途中でエラーになったときにしか使われず、最初から資格情報のないモデルを指定された subagent は親セッションのモデル（Opus）で起動し、`advisor` は何も言わずに止まるためです。Codex がなければ `task` は Sonnet、`slow`（reviewer 系）と `advisor` は Ultra があれば Gemini 4 Neon、なければ Claude で動きます。
+契約は Claude だけから4つすべてまでありえるので、Codex がないときの戻り先を `task`・`slow`・`advisor` の値にカンマ区切りで書いています（`xreview` と同じ「最初に使える候補」の指定）。実測では、資格情報のないモデルを指定された subagent は `retry.fallbackChains` ではなく親セッションのモデル（Opus）で起動し、`advisor` は何も言わずに止まったためです。Codex がなければ `task` は Sonnet、`slow`（reviewer 系）と `advisor` は Ultra があれば Gemini 4 Neon、なければ Claude で動きます。
 Anthropic 側はモデル別枠（`anthropic:7d:fable` など）も本体が判定し、現在のモデルに対応する枠の残量で切り替えます。
 両方の pool が同時に 20% を切っていても、本体は `retry.fallbackChains` のとおりに切り替えます。メインを Anthropic に留めて Codex の残りを subagent 用に温存する処理はありません。
 `anthropic-usage-guard` extension は、Codex 週次枠 80% 到達の通知を担当します。
