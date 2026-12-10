@@ -1,6 +1,28 @@
 # model migration journal
 
 新しいサイクルを上に追記。書式は SKILL.md「記録」を参照。
+## 2026-12-10 Claude Code 既定: Fable 5.2 → Opus 5.5、Fable は advisor と明示呼び出しへ
+
+- 契機: ユーザーが費用を理由に既定を Opus にし、Fable はここぞというときだけ使う役割分担を依頼。
+  11-11 の「1週間後」に書いた戻し案と同じ方向。
+- 収集(取得日 2026-12-10、取得失敗なし): code.claude.com の model-config と advisor。
+  要点: `opus` は大半のコーディングの推奨起点、Fable は最長・最難の作業向け。Opus 5/5.5 の main に
+  付けられる advisor は Fable か Opus 5 以降。advisor は呼ぶたびに会話全文をキャッシュなしで読み、
+  回数上限はなく、サブエージェントも継承する。Fable の usage-credits consent が必要なプランでは
+  承諾前の Fable advisor は付かない。
+- 提案と承認(すべて判断。ユーザーが選択した):
+  - `model` を `claude-opus-5-5` に。effort は既存の `modelSettings` の high のまま。承認。
+  - `advisorModel: "claude-fable-5-2"` を常設。承認。09-03 の日誌では常設せず一時利用を提案していたが、
+    費用(全文の非キャッシュ再読)を示したうえでユーザーが常設を選んだ。
+  - ローカルの `~/.claude/agents/deep-solver.md`(model: fable、ユーザーが明示したときだけ使う説明文)を
+    作り直す。承認。
+- 検証: 新規 `claude -p` の init で model が `claude-opus-5-5`、agents に `deep-solver` と `Explore`。
+  `claude -p "/advisor"` は `Advisor: Fable 5.2`。ログインの期限切れで実リクエストは失敗したため、
+  Opus での応答と advisor の実呼び出しは未確認(`claude auth login` 後に確認する)。
+- 1週間後: 12-17 以降、`agent-usage-weekly` で Claude の週次消費と Fable 枠(`7d:fable`)を
+  11-11〜12-10 の Fable 既定期間と比べる。advisor の呼び出しで Fable 枠が既定期間と変わらないほど
+  減るなら、`advisorModel` を外し `claude --advisor fable` の一時利用に切り替える案を提示する。
+
 ## 2026-11-11 Claude Code 既定: Opus 5.5 → Fable 5.2
 
 - 契機: ユーザー自身が `claude/settings.json` の `model` を `claude-fable-5-2` に変え、
