@@ -1,11 +1,13 @@
 modelRoles:
   vision: anthropic/claude-sonnet-5-5
   smol: anthropic/claude-haiku-5-5
-  task: openai-codex/gpt-6.1-terra
+  # カンマ区切りは「最初に使える候補」。資格情報のない役は fallbackChains ではなく親のモデルで動くため、
+  # Codex がない契約でも task を Sonnet、レビューを別系統の Neon、advisor を止めずに動かす。
+  task: openai-codex/gpt-6.1-terra,anthropic/claude-sonnet-5-5
   commit: anthropic/claude-haiku-5-5
   plan: anthropic/claude-fable-5-2
-  slow: openai-codex/gpt-6-astra
-  advisor: openai-codex/gpt-6.1-terra
+  slow: openai-codex/gpt-6-astra,google-ai-ultra/gemini-4-neon,anthropic/claude-opus-5-5
+  advisor: openai-codex/gpt-6.1-terra,google-ai-ultra/gemini-4-neon,anthropic/claude-sonnet-5-5
   default: anthropic/claude-opus-5-5
   web: google-ai-ultra/gemini-4-hydrogen
   tiny: local/lfm2.5-350m

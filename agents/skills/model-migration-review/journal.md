@@ -1,6 +1,26 @@
 # model migration journal
 
 新しいサイクルを上に追記。書式は SKILL.md「記録」を参照。
+## 2026-12-10 OMP: task・slow・advisor に Codex がないときの戻り先を書く(P6)
+
+- 契機: 契約は Claude だけから Claude・Codex・Gemini・Grok の4つまでありえる(使う可能性の高い順、
+  ユーザー指定)。組み合わせごとに実際に起動して確かめ、ユーザーが P6 を承認した。判定: 判断。
+- 収集: 新しい公式資料は読んでいない。OMP 同梱 docs の advisor-watchdog(advisor の指定は無効でも
+  黙って退避しない、セレクタは候補列を書ける)と task-agent-discovery(資格情報がなければ親の
+  モデルへ)を照合した。
+- 計測(`disabledProviders` の overlay で契約の欠けを模し、新しいプロセスで task・reviewer・
+  cross-reviewer を起動): Codex がないと task と reviewer は fallbackChains ではなく親の Opus で
+  起動し、advisor は動かなかった。Claude と Gemini の組み合わせでも reviewer は Neon ではなく Opus。
+- 変更: `modelRoles.task` を `openai-codex/gpt-6.1-terra,anthropic/claude-sonnet-5-5`、`slow` を
+  `openai-codex/gpt-6-astra,google-ai-ultra/gemini-4-neon,anthropic/claude-opus-5-5`、`advisor` を
+  `openai-codex/gpt-6.1-terra,google-ai-ultra/gemini-4-neon,anthropic/claude-sonnet-5-5` にした。
+  task の戻り先を Opus でなく Sonnet にしたのは、Claude だけの契約ではメインと同じ枠を使うため。
+- 検証(メインを Haiku にして親への戻りと区別): Claude だけで task が sonnet-5-5、reviewer が opus、
+  advisor が動いた。Claude と Gemini で reviewer が gemini-4-neon。4つすべてでは変化なし。
+  advisor がどのモデルで答えたかは出力に出ない。
+- 残るリスク: Claude だけの契約では reviewer が Claude のままで、Claude の枠が尽きると退避先がない。
+- 1週間後: `agent-usage-weekly` で Codex 不在時の Claude の減り方と advisor の動作を確認する。
+
 ## 2026-12-10 OMP: Gemini(Ultra) を cross-review・web・最後の退避先へ、Grok を 4.7 へ
 
 - 契機: OMP から Claude・Codex・Grok・Google AI の使い分けを方針として整理し、ユーザーが提案
