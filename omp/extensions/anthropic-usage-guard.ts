@@ -429,4 +429,8 @@ export default function (pi: ExtensionHandlerApi): void {
     await check(ctx);
     ctx?.setInterval?.(() => void check(ctx), CHECK_INTERVAL_MS);
   });
+
+  // 19.4.10 から widget は会話単位。/new や /resume で会話が替わると消えるので、
+  // 切替後の ctx で登録し直す。
+  pi.on("session_switch", (_event, ctx) => void check(ctx));
 }

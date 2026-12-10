@@ -40,8 +40,7 @@ export default function (pi: ExtensionHandlerApi): void {
     const result = spawnSync(HOOK, [], {
       encoding: "utf8",
       input: JSON.stringify({
-        // The bash tool's own cwd overrides the session cwd for that call.
-        cwd: resolve(ctx?.cwd || process.cwd(), typeof record?.cwd === "string" ? record.cwd : "."),
+        cwd: resolve(ctx?.cwd || process.cwd()),
         tool_input: { command },
       }),
       maxBuffer: 1024 * 1024,
