@@ -7,24 +7,33 @@ modelRoles:
   slow: openai-codex/gpt-6-astra
   advisor: openai-codex/gpt-6.1-terra
   default: anthropic/claude-opus-5-5
-  web: web/google
+  web: google-ai-ultra/gemini-4-hydrogen
   tiny: local/lfm2.5-350m
   widget: anthropic/claude-haiku-5-5
+  # cross-reviewer エージェント用。Codex が書いた変更を別系統で見る。Ultra が使えなければ Claude へ。
+  xreview: google-ai-ultra/gemini-4-neon,anthropic/claude-opus-5-5
 retry:
   fallbackChains:
+    # Ultra の残量は OMP から見えない(事前判定は素通り)ので、使えないときは実際のエラーで次へ進む。
     openai-codex/gpt-6-astra:
       - openai-codex/gpt-6.1-sol
+      - google-ai-ultra/gemini-4-neon
     anthropic/*:
       - openai-codex/gpt-6-astra
       - openai-codex/gpt-6.1-sol
+      - google-ai-ultra/gemini-4-neon
     openai-codex/*:
       - anthropic/claude-sonnet-5-5
       - anthropic/claude-haiku-5-5
+      - google-ai-ultra/gemini-4-neon
+    xreview:
+      - anthropic/claude-opus-5-5
+    google-ai-ultra/*:
+      - anthropic/claude-opus-5-5
     web:
-      - google/gemini-2.5-flash
+      - web/google
       - anthropic/claude-haiku-5-5
       - openai-codex/gpt-6-luna
-      - xai/grok-4.5
       - web/zai
       - web/exa
       - web/tinyfish
@@ -43,7 +52,7 @@ retry:
       - web/mojeek
       - web/public
       - openai-codex/gpt-6.1-sol
-      - xai-oauth/grok-4.5
+      - xai-oauth/grok-4.7
       - web/ollama
   usageAwareFallback: true
   usageReservePct: 20
