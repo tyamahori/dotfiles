@@ -485,6 +485,8 @@ omp-review --days 7
 `~/.omp/agent/memories/` と managed skill を走査し、前回レビュー以降の
 新しい学習候補があるプロジェクトだけを macOS 通知で知らせます。
 通知が来たら該当プロジェクトで `omp-learning-review` を実行します。
+`omp-learning-review` は OMP を起動する直前に、そのプロジェクトと managed skill の
+候補を既読にします。`omp` が `PATH` になければ既読にせず、終了コード 127 で終わります。
 月曜 9:30 の `agent-usage-weekly` は `omp-review` と同じ計測スクリプト
 (`agent-usage-review/scripts/snapshot.sh`)を過去 7 日で走らせ、レポートを
 `~/.local/state/agent-usage/weekly-YYYY-MM-DD.md` に保存し、OMP の費用・

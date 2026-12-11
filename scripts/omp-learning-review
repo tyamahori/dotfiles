@@ -30,6 +30,13 @@ case $# in
 		;;
 esac
 
+# marker より先に確かめる。omp を起動できないまま既読にすると、週次 nudge が
+# その時点までの候補を二度と知らせない。
+if ! command -v omp >/dev/null 2>&1; then
+	echo "omp-learning-review: omp not found; run scripts/apps first" >&2
+	exit 127
+fi
+
 # 週次 nudge(scripts/omp-learning-weekly)がこの marker と候補ファイルの
 # mtime を比較して新候補を検出する。scope 名は OMP の
 # ~/.omp/agent/memories/ ディレクトリ名と同じ符号化("/" -> "-"、前後を
