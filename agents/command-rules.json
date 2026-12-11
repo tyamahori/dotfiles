@@ -192,11 +192,12 @@
         { "executables": ["sed", "gsed"], "anyArgPattern": "^(?:-[Enrsuz]*i|--in-place(?:=|$))" },
         { "executables": ["perl"], "anyArgPattern": "^-[pnlaw0-9]*i" }
       ],
-      "clients": ["claude", "omp", "agy"],
+      "clients": ["claude", "codex", "omp", "agy"],
       "replacement": { "type": "native-tool" },
       "reasons": {
         "agy": "In-place shell edits (`sed -i`, `perl -pi`) are blocked. Use edit_file/write_file; for the same rewrite across many files use ast-grep (`structural-edit` skill).",
         "claude": "In-place shell edits (`sed -i`, `perl -pi`) are blocked. Use Edit/Write; for the same rewrite across many files use ast-grep (`structural-edit` skill).",
+        "codex": "In-place shell edits (`sed -i`, `perl -pi`) are blocked. Use apply_patch; for the same rewrite across many files use ast-grep (`structural-edit` skill).",
         "omp": "In-place shell edits (`sed -i`, `perl -pi`) are blocked. Use `edit`/`write`; for the same rewrite across many files use the `ast_edit` command."
       }
     },
