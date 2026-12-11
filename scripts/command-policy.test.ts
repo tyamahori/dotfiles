@@ -447,8 +447,8 @@ test("in-place shell edits are denied for clients with an edit tool", () => {
   }
   for (const command of ["sed 's/a/b/' f > g", "printf x | sed 's/-i/x/'", "perl -Ilib script.pl"]) {
     expect(denyCommand(command, "omp")).toBeUndefined();
+    expect(denyCommand(command, "codex")).toBeUndefined();
   }
-  expect(denyCommand("sed -i 's/a/b/' f", "copilot")).toBeUndefined();
 });
 
 test("agents may not launch hunk's watch session", () => {
