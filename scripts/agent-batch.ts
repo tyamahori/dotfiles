@@ -37,7 +37,7 @@ type Settings = { root: string; agent: string[]; jobs: number; timeoutMinutes: n
 
 const DONE_CONTRACT = join(import.meta.dir, "done-contract");
 const WORKTREE_COPY = join(import.meta.dir, "worktree-include-copy");
-// Only `claude -p` was checked against an installed CLI; see docs/agent-batch.md.
+// Each argv was run against its installed CLI; see docs/agent-batch.md.
 const AGENTS: Record<string, string[]> = {
   claude: ["claude", "-p", "{prompt}"],
   codex: ["codex", "exec", "{prompt}"],

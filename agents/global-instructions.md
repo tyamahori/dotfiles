@@ -93,8 +93,7 @@ outlive a commit in ADRs; don't write design docs that restate the code.
 ## Per-project personal rules
 
 `AGENTS.local.md` at a repository root holds my personal rules for that
-project and is loaded automatically (OMP `contextFiles.extra`; Claude Code,
-Codex, Grok, and Antigravity via `SessionStart` hooks). It refines the shared
+project and is loaded automatically. It refines the shared
 AGENTS.md/CLAUDE.md for my sessions; explicit instructions in the conversation
 still win. It is gitignored: never commit it or copy its content into shared
 files.
@@ -114,7 +113,8 @@ the criteria.
   (allowed and refused cases), and gets an independent review with
   `security-audit` in guidance mode (full audit only when asked). Report what
   stays unverified: neither a skill nor a clean review makes a change safe.
-- Framing that needs discussion: `task-briefing`.
+- Framing that needs discussion, or independent units to run unattended
+  (`agent-batch`): `task-briefing`.
 - Japanese prose the user reads as a document (docs, reports, minutes, emails,
   PR descriptions, articles): `natural-japanese`, plus
   `cognitive-rhythm-writing` for pieces read start to finish. Chat replies
