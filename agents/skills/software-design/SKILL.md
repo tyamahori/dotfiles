@@ -1,7 +1,7 @@
 ---
 name: software-design
 description: >
-  Load before shaping a module boundary, public interface, error-handling
+  Load before fixing a bug; before shaping a module boundary, public interface, error-handling
   policy, or data model; before a refactoring larger than a rename; before a
   change touching auth, secrets, untrusted input, file or command
   execution, outbound requests, or CI/deploy privileges; when a decision
@@ -35,6 +35,12 @@ introduced it and that commit's body, then the linked PR or issue. "Nothing
 found" is a finding; report it instead of inventing a reason. Before
 proposing the change, list what must be preserved, what changes, what stays
 untouched, and which risks remain unverified.
+
+For a bug fix, trace one working request through the same path before choosing
+a fix. Name what the caller supplies, what happens automatically, and what the
+caller observes. Reject a fix that makes the caller acknowledge, retry, or
+configure something new unless the requested contract requires that change.
+Use this working request as the control in `test-design`.
 
 ## Design norms
 

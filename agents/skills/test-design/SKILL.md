@@ -25,13 +25,19 @@ read two neighbouring test files before writing one.
 
 | Change | Test |
 | --- | --- |
-| Bug fix | One reproduction that fails before the fix and passes after. Check sibling callers of the fixed function; if they had the same bug, the reproduction covers them or gets a row. Each other viewpoint marked *test* in the walk below gets a test too. |
+| Bug fix | Pair a reproduction that fails for the reported reason before the fix and passes after with a working case that passes on both versions, using the same caller steps. Reuse existing coverage. Include affected sibling callers and each viewpoint marked *test* below. |
 | New behaviour | One test per observable contract: the happy path, each boundary (empty, one, max, off-by-one), each error the caller must handle, each viewpoint marked *test* in the walk below. |
 | Refactoring | No new tests. If the code has none, characterisation tests first (below), then refactor, then change behaviour in a separate commit. |
 | Public interface change | Existing tests updated to the new contract; a migration-path test only if consumers can hit both shapes at once. |
 | Script, hook, skill, config | Run it against controlled input and assert output, exit code, or side effect. Never assert that the source contains a line. |
 | Trivial forwarding, constants, getters, wiring | None. Assert the first consumer-visible result that depends on them instead. |
 | Prose for humans | None. |
+
+If the fix crosses an external boundary, try a failed call or malformed
+reply and check the caller sees the specified outcome. A later successful
+step must not mask an unresolved failure. If retries or competing cleanup
+paths can repeat an effect, exercise both paths and check the effect occurs
+exactly once on success, never on a rejected request.
 
 Scratch checks (a throwaway script proving a change) need not be kept. Keep
 a test when the repository keeps tests for that kind of change, sized like
