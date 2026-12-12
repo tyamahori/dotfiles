@@ -568,7 +568,10 @@ authored skill 以外のサードパーティ skill は原則として dotfiles 
 **diagnosing-bugs**（mattpocock/skills）は pstack 由来の Hillclimb と「前提を疑う」節を足したため、`agents/skills/` に vendoring し、差分を `local.patch` に置いています（README「Vendored third-party skills」）。
 更新はまとめて `npx -y skills@latest update -g` で行います。`@latest` を外すと、PATH 上の同名の別コマンドが実行されることがあります。
 sureforge は「Use SureForge for this task」（高リスクなら「in full mode」）と指示したときだけ使います。
-ローカル差分のレビューは authored skill の `verified-review` が担い、PR への投稿は `github-pr-review` が担います。以前 global に入れていた evidence-code-review（akkie76/code-review-skills）は 2026-12-09 に宣言から外したので、残っているマシンでは `~/.agents/skills/evidence-code-review` を手で消します。
+ローカル差分と `cross-reviewer` のレビューには `verified-review` を使い、PR への投稿には `github-pr-review` を使います。旧 `evidence-code-review` が残っていても、OMP は `skills.ignoredSkills` で読み込み対象から外します。隔離環境を作るときは `~/.omp/agent/skills` だけを複製せず、`~/.agents/skills` の `verified-review` も含めてください。
+
+`skill-trigger-hint` はローカルの TS・JS の実装を読んだときに `software-design`、テストを読んだときに `test-design` をセッションごとに一度だけ案内します。閲覧だけなら読み込む必要はありません。テストの編集時にも `test-design` が未読なら、改めて案内します。
+
 typesafe-ai は Claude Code plugin ではなくこの global skill として一本化し、Claude Code・Codex・OMP の三つから同じコピーを使います。
 それ以外のサードパーティ skill は、対象プロジェクトのルートで `npx -y skills@latest add <owner/repo>` を実行し、project scope に必要な skill だけ導入します。
 図表まわりの使い分けと更新手順は `docs/diagram-workflow.md`、画面と資料のデザイン系 skill の使い分けは `docs/design-skills.md` を参照してください。

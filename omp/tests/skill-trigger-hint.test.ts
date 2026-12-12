@@ -9,6 +9,15 @@ test.each([
   ["bash", { command: "git log --grep python" }, []],
   ["eval", { language: "py", code: "1" }, ["efficient-python"]],
   ["eval", { language: "js", code: "const tab = await browser.open('x')" }, ["efficient-ts-js", "browser-verify"]],
+  ["read", { path: "src/ui.tsx:8-25:raw" }, ["software-design"]],
+  ["read", { path: "lib/app.mjs" }, ["software-design"]],
+  ["read", { path: "src/app.spec.ts:12,20" }, ["test-design"]],
+  ["read", { path: "pkg/test_util.py:raw" }, ["test-design"]],
+  ["read", { path: "skill://test-design/tests/a.ts" }, []],
+  ["read", { path: "local://example.ts" }, []],
+  ["read", { path: "https://example.org/script.js" }, []],
+  ["read", { path: "node_modules/pkg/main.ts" }, []],
+  ["read", { path: "tests/README.md" }, []],
   ["write", { path: "omp/tests/a.test.ts" }, ["test-design", "efficient-ts-js"]],
   ["write", { path: "pkg/test_util.py" }, ["test-design"]],
   ["write", { path: "omp/extensions/a.ts" }, ["efficient-ts-js"]],
@@ -21,7 +30,7 @@ test.each([
 });
 
 function harness() {
-  const handlers: Record<string, (event: { toolName?: string; input?: unknown }) => void> = {};
+  const handlers: Record<string, (event: { toolName?: string; input?: unknown; isError?: boolean }) => void> = {};
   const sent: string[] = [];
   skillTriggerHint({
     on: (event, h) => {
@@ -30,11 +39,54 @@ function harness() {
     sendUserMessage: (content) => sent.push(content),
   });
   return {
-    call: (toolName: string, input: unknown) => handlers.tool_call({ toolName, input }),
+    call: (toolName: string, input: unknown, isError = false) => {
+      handlers.tool_call({ toolName, input });
+      handlers.tool_result({ toolName, input, isError });
+    },
     switchSession: () => handlers.session_switch({}),
     sent,
   };
 }
+
+test("offers design before editing without repeating it or suppressing the JS edit hint", () => {
+  const h = harness();
+  h.call("read", { path: "src/a.ts:1-20" });
+  expect(h.sent[0]).toContain("skill://software-design");
+  h.call("read", { path: "src/b.ts" });
+  h.call("read", { path: "skill://test-design" });
+  h.call("read", { path: "tests/a.ts" });
+  h.call("write", { path: "tests/a.ts" });
+  expect(h.sent).toHaveLength(2);
+  expect(h.sent[1]).toContain("skill://efficient-ts-js");
+  expect(h.sent[1]).not.toContain("skill://test-design");
+  h.switchSession();
+  h.call("read", { path: "tests/a.ts" });
+  expect(h.sent[2]).toContain("skill://test-design");
+});
+
+test("a preview or unsuccessful skill read does not silence the edit reminder", () => {
+  const h = harness();
+  h.call("read", { path: "tests/a.test.ts" });
+  h.call("read", { path: "tests/b.test.ts" });
+  expect(h.sent).toHaveLength(1);
+  expect(h.sent[0]).toContain("skill://test-design");
+  h.call("read", { path: "skill://test-design" }, true);
+  h.call("write", { path: "tests/b.test.ts" });
+  h.call("write", { path: "tests/c.test.ts" });
+  expect(h.sent).toHaveLength(2);
+  expect(h.sent[1]).toContain("skill://test-design");
+});
+
+test("only a full skill read silences the test edit reminder", () => {
+  const h = harness();
+  h.call("read", { path: "skill://test-design:1-120" });
+  h.call("write", { path: "tests/test_app.py" });
+  expect(h.sent[0]).toContain("skill://test-design");
+  h.switchSession();
+  h.call("read", { path: "skill://test-design:raw" });
+  h.call("write", { path: "tests/test_app.py" });
+  expect(h.sent).toHaveLength(1);
+});
 
 test("hints each skill once per session", () => {
   const h = harness();
