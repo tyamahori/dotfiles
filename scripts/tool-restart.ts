@@ -89,11 +89,13 @@ import {
   type SessionEntry,
   type SessionObservation,
   type SessionPlan,
+  shimTarget,
   socketServer,
   type TargetView,
   TOOL_IDS,
   TOOL_LABELS,
   type ToolId,
+  toolOfProcess,
 } from "./tool-restart-core";
 
 export type Ctx = {
@@ -120,11 +122,12 @@ const POLL_MS = 1_000;
 const STOP_ATTEMPTS = 30;
 const CLIENT_CLOSE_MS = 3_000;
 const HEAD_BYTES = 1024 * 1024;
+// Enough for any exec-only wrapper; a tool's own binary is never read further.
+const SHIM_BYTES = 4096;
 const UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 const PANE_ID = /^[A-Za-z0-9][\w:.-]{0,63}$/;
 const PS_FORMAT = "pid=,ppid=,pgid=,uid=,stat=,lstart=,comm=";
 const LOCK_EX_NB = 2 | 4;
-const TOOL_NAMES: readonly string[] = TOOL_IDS;
 
 function homeOf(ctx: Ctx): string {
   const home = ctx.env.HOME;
@@ -227,9 +230,12 @@ function fileIdentity(path: string): Exe | undefined {
   }
 }
 
+// A wrapper that only execs the real file (agy's cask) runs as that file, so that is what a process maps.
 function resolveEntry(ctx: Ctx, tool: ToolId): Exe | undefined {
   const entry = Bun.which(tool, { PATH: ctx.env.PATH ?? "" });
-  return entry ? fileIdentity(entry) : undefined;
+  const file = entry ? fileIdentity(entry) : undefined;
+  const target = file && shimTarget(readOwnedHead(ctx, file.path, SHIM_BYTES) ?? "");
+  return target ? fileIdentity(target) : file;
 }
 
 function sheprdVersion(ctx: Ctx, exePath: string): string | undefined {
@@ -261,7 +267,7 @@ function refreshInstalled(ctx: Ctx, earlier: Record<ToolId, Installed>): Record<
 }
 
 function interestingPids(procs: readonly Proc[], sessions: readonly SessionObservation[], gui: GuiStatus): number[] {
-  const named = procs.filter((proc) => TOOL_NAMES.includes(proc.name)).map((proc) => proc.pid);
+  const named = procs.filter((proc) => toolOfProcess(proc.name)).map((proc) => proc.pid);
   const inPanes = sessions.flatMap((session) => [
     ...(session.serverPid === undefined ? [] : [session.serverPid]),
     ...[...session.processes.values()].flatMap((info) => (info?.foreground ?? []).map((proc) => proc.pid)),
@@ -325,13 +331,13 @@ function ownedFileSize(ctx: Ctx, path: string): number {
 }
 
 // Bounded, and refuses symlinks and other users' files: the path comes from Herdr's session data.
-function readOwnedHead(ctx: Ctx, path: string): string | undefined {
+function readOwnedHead(ctx: Ctx, path: string, limit = HEAD_BYTES): string | undefined {
   try {
     const size = ownedFileSize(ctx, path);
     if (size === 0) return undefined;
     const fd = openSync(path, "r");
     try {
-      const buffer = Buffer.alloc(Math.min(size, HEAD_BYTES));
+      const buffer = Buffer.alloc(Math.min(size, limit));
       return buffer.toString("utf8", 0, readSync(fd, buffer, 0, buffer.length, 0));
     } finally {
       closeSync(fd);

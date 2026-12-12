@@ -3,10 +3,15 @@
 // lives in tool-restart.ts.
 import { basename, join } from "node:path";
 
-export const TOOL_IDS = ["omp", "herdr", "sheprd", "claude", "codex", "grok"] as const;
+export const TOOL_IDS = ["omp", "herdr", "sheprd", "claude", "codex", "grok", "agy"] as const;
 export type ToolId = (typeof TOOL_IDS)[number];
 const AGENT_IDS = ["omp", "claude", "codex", "grok"] as const;
 export type AgentId = (typeof AGENT_IDS)[number];
+// Detected so an old one counts in a session's reasons and holds cleanup, but never restarted: how
+// Herdr restores its conversation is unmeasured.
+type PaneTool = AgentId | "agy";
+// The cask's agy wrapper execs this file, so ps and Herdr name the process after it.
+const PROCESS_NAMES: Partial<Record<ToolId, string>> = { agy: "antigravity" };
 
 export const TOOL_LABELS: Record<ToolId, string> = {
   omp: "OMP",
@@ -15,7 +20,12 @@ export const TOOL_LABELS: Record<ToolId, string> = {
   claude: "Claude Code",
   codex: "Codex",
   grok: "Grok",
+  agy: "Antigravity CLI",
 };
+
+export function toolOfProcess(name: string): ToolId | undefined {
+  return TOOL_IDS.find((id) => (PROCESS_NAMES[id] ?? id) === name);
+}
 
 export type Proc = {
   pid: number;
@@ -190,7 +200,12 @@ const CODEX_BACKEND_BLOCKERS: Record<Backend, string[]> = {
   unknown: ["Codex 共有デーモンの版を確認できない"],
 };
 // A launcher that does nothing but replace itself with another file, so ps shows that file instead.
-const EXEC_SHIM = /^#![^\n]*\n\s*exec "(\/[^"\n]+)" "\$@"\s*$/;
+// Variables assigned on the exec line only change its environment, as in Homebrew's cask wrappers.
+const EXEC_SHIM = /^#![^\n]*\n\s*(?:[A-Za-z_]\w*="[^"\n]*" +)*exec "(\/[^"\n]+)" +"\$@"\s*$/;
+
+export function shimTarget(head: string): string | undefined {
+  return EXEC_SHIM.exec(head)?.[1];
+}
 const REF_KIND: Record<AgentId, string> = { omp: "path", claude: "id", codex: "id", grok: "id" };
 // Native restore keeps the conversation but not other flags (measured: OMP comes back as
 // `omp --allow-home --resume=<path>`), so anything outside these lists is deferred before a stop.
@@ -497,7 +512,7 @@ function launchKeys(argv0: string, entry: string, args: readonly string[], files
 export function mcpIdentityKeys(server: McpServer, files: CommandFiles): string[] {
   const entry = files.resolve(server.command);
   if (!entry) return [];
-  const target = EXEC_SHIM.exec(files.head(entry) ?? "")?.[1];
+  const target = shimTarget(files.head(entry) ?? "");
   const shimmed = target ? launchKeys(target, target, server.args, files) : [];
   return [...launchKeys(server.command, entry, server.args, files), ...shimmed];
 }
@@ -672,8 +687,9 @@ function liveDescendants(root: number, world: World): Proc[] {
   return found;
 }
 
-function isAgentProcess(agent: AgentId, proc: FgProcess): boolean {
-  return [proc.name, proc.argv0, proc.argv?.[0]].some((name) => name !== undefined && procName(name) === agent);
+function isAgentProcess(agent: PaneTool, proc: FgProcess): boolean {
+  const names = new Set([agent, PROCESS_NAMES[agent]]);
+  return [proc.name, proc.argv0, proc.argv?.[0]].some((name) => name !== undefined && names.has(procName(name)));
 }
 
 function findAgentRoot(agent: AgentId, info: PaneProcesses, world: World): Proc | undefined {
@@ -848,6 +864,8 @@ function assessPane(pane: Pane, info: PaneProcesses | undefined, env: AssessEnv)
   const helpers: string[] = [];
   if (!info) return { blockers: ["プロセス情報を取得できない"], helpers };
   if (!pane.agent) return { blockers: shellPaneBlockers(pane, info, env), helpers };
+  if (pane.agent === "agy")
+    return { blockers: ["Antigravity CLI は自動で再起動しない。手動で終了して再開する"], helpers };
   if (!isAgentId(pane.agent)) return { blockers: [`未対応のエージェント ${inert(pane.agent)}`], helpers };
   return assessAgentPane(pane, pane.agent, info, env);
 }
@@ -896,7 +914,7 @@ function upgradeLabel(tool: ToolId, from: string | undefined, world: World): str
 function agentReasons(session: SessionObservation, world: World): string[] {
   return (session.panes ?? []).flatMap((pane) => {
     const agent = pane.agent;
-    if (!isAgentId(agent)) return [];
+    if (!isAgentId(agent) && agent !== "agy") return [];
     const agents = session.processes.get(pane.id)?.foreground.filter((proc) => isAgentProcess(agent, proc)) ?? [];
     return agents.flatMap((proc) => {
       const exe = world.exes.get(proc.pid);
@@ -1135,7 +1153,7 @@ export function runningRows(observed: Observed): RunningRow[] {
   const servers = new Map(observed.sessions.map((session) => [session.serverPid, session]));
   return [...observed.world.procs.values()].flatMap((proc) => {
     const placement = placed.get(proc.pid);
-    const tool = placement?.agent ?? TOOL_IDS.find((id) => id === proc.name);
+    const tool = placement?.agent ?? toolOfProcess(proc.name);
     return tool ? [toRow({ proc, tool, placement, server: servers.get(proc.pid) }, observed)] : [];
   });
 }

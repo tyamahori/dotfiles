@@ -671,6 +671,51 @@ function useGrok(world: FakeWorld, box: Box, argv = ["grok"]) {
   Object.assign(proc(world, 211), { name: "grok", exe: box.exe("grok") });
 }
 
+// Installs agy the way its cask does: a wrapper that sets a variable and execs the real file.
+function installAgy(box: Box, version: string): string {
+  const dir = `${box.home}/opt/Caskroom/antigravity-cli/${version},4984632496750592`;
+  writeStub(`${dir}/antigravity`, `[ "$*" = --version ] && echo ${version}`);
+  writeProgram(
+    `${dir}/.homebrew-command-wrappers/agy`,
+    `#!/bin/bash\nAGY_CLI_DISABLE_AUTO_UPDATE="true" exec "${dir}/antigravity"  "$@"\n`,
+  );
+  rmSync(join(box.bin, "agy"), { force: true });
+  symlinkSync(`${dir}/.homebrew-command-wrappers/agy`, join(box.bin, "agy"));
+  return `${dir}/antigravity`;
+}
+
+test("an Antigravity CLI pane on an old cask makes its session wait for a manual restart and holds cleanup", async () => {
+  const box = setup();
+  const old = installAgy(box, "1.0.0");
+  installAgy(box, "2.0.0");
+  const world = restored(box);
+  Object.assign(pane(world, "w1:p2"), {
+    agent: "agy",
+    ref: undefined,
+    foreground: [{ pid: 411, name: "antigravity", argv: [old] }],
+  });
+  Object.assign(proc(world, 411), { name: "antigravity", exe: old });
+  box.world(world);
+
+  const status = await box.status();
+  const agy = status.tools.find((tool: { id: string }) => tool.id === "agy");
+  const applied = await box.run(["--apply"]);
+  const cleanup = await box.run(["--cleanup-check"]);
+
+  expect(agy.installed.version).toBe("2.0.0");
+  expect(agy.running.map((row: { state: string; version: string }) => [row.state, row.version])).toEqual([
+    ["pending", "1.0.0"],
+  ]);
+  expect(status.sessions[0].reasons).toEqual(["Antigravity CLI 1.0.0→2.0.0"]);
+  expect(status.sessions[0].blockers).toContainEqual({
+    pane: "w1:p2",
+    reason: "Antigravity CLI は自動で再起動しない。手動で終了して再開する",
+  });
+  expect(applied.code).toBe(3);
+  expect(box.stops()).toEqual([]);
+  expect(cleanup.code).not.toBe(0);
+});
+
 const daemonExe = (box: Box, version: string) =>
   `${box.home}/.codex/packages/app-server-daemon/releases/${version}-aarch64/bin/codex`;
 
@@ -779,6 +824,7 @@ const onlyOmpInstalled = (omp: Installed): Record<ToolId, Installed> => ({
   claude: {},
   codex: {},
   grok: {},
+  agy: {},
 });
 
 const KEG = "/opt/Cellar/omp/2.0.0/bin/omp";
