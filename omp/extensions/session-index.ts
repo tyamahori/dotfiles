@@ -25,7 +25,8 @@ function sessionRecord(event: unknown, ctx: unknown): Rec | undefined {
   if (typeof file !== "string") return undefined;
   const id = sm?.getSessionId?.();
   return {
-    ts: new Date().toISOString(),
+    // hook と同じ秒までの形式。ミリ秒つきだと jq の fromdateiso8601 が OMP の行だけ読めない。
+    ts: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
     agent: "omp",
     session_id: typeof id === "string" ? id : basename(file, ".jsonl"),
     source: (event as Rec | undefined)?.reason ?? null,
