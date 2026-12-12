@@ -1,6 +1,42 @@
 # model migration journal
 
 新しいサイクルを上に追記。書式は SKILL.md「記録」を参照。
+## 2026-12-13 OMP: default を opus-5-5 → gpt-6.3-astra、advisor を Terra 系 → Fable（次に Opus）に
+
+- 契機: Issue #45 の比較実験（本選・委任の強制版・Astra と Opus それぞれの単独版）の結果から、
+  ユーザーが役の見直しを依頼した。default・default の退避先・advisor の3件を承認し、Fable の退避先は
+  実装後に追加で承認した。判定: すべて判断。
+- 収集: 新しい公式資料は読んでいない。モデル名の変更も新モデルの導入もなく、すでに使える pin の
+  割り当てを替えるだけだからである。根拠は Issue #45 のコメント（7648829852・7650804163・
+  7653219711）と手元の試行記録。
+- 根拠: ④②（既読の記録）の不合格は 6.3 Astra が14回中0回、委任を強制しない Opus が12回中5回
+  （結果を見たあとの参考検定で p≈0.012）。時間とトークンは、単独版の As と Os のあいだで計画の基準
+  （中央値1.5倍以上、範囲が重ならない）に届く差がなかった。
+- 採用:
+  - `modelRoles.default` を `openai-codex/gpt-6.3-astra,anthropic/claude-opus-5-5` にした。
+    Codex がない契約では Opus で動く。
+  - `retry.fallbackChains` に `openai-codex/gpt-6.3-astra`（Opus → Neon）を足した。足さないと
+    `openai-codex/*` の先頭の Sonnet に落ちる。`anthropic/*` の先頭は gpt-6-astra から
+    gpt-6.3-astra に替えた。
+  - `modelRoles.advisor` を `anthropic/claude-fable-5-2,anthropic/claude-opus-5-5` にした
+    （ユーザーの指定）。メインと同じ系列になるのを避けるためである。Fable の枠が尽きたとき Codex 系より
+    先に Opus へ移るよう、`anthropic/claude-fable-5-2` の退避先（Opus → Neon）も足した。これは plan にも効く。
+    Opus と Neon も使えなければ、本体が Opus 自身のチェーン（`anthropic/*`）を調べて Codex へ進む
+    （独立レビューの指摘を `omp://settings.md` で確認）。Codex を完全に除くには Opus 専用のチェーンが
+    要り、メインの退避まで変わるので入れていない。
+- 据え置き: task（Terra と Sol の差は基準に届かなかった）、slow（GPT-6 Astra と 6.3 Astra の差は
+  基準に届かず、誤指摘は 6.3 のほうが多かった）、xreview、plan。委任の強制は入れない。
+- 検証（新しいプロセスで `omp -p`）: メインは `openai-codex/gpt-6.3-astra`、advisor は
+  `anthropic/claude-fable-5-2` が応答した。`disabledProviders: [openai-codex]` の overlay では、
+  メインが `anthropic/claude-opus-5-5` で応答した。退避先は `omp config get` の値だけを確かめ、
+  枠切れを起こしての確認はしていない。
+- 残るリスク: メインの消費が、Anthropic より小さい Codex の週次枠に移る。メインが書いた変更は cross-reviewer
+  （Neon、使えなければ Opus）に回るので、実験中に一度尽きた Neon の月間枠への負荷が増える。
+  レビューを1回足した場合の時間とトークン、`omp-build` の経路（最初の編集で Terra に替わる）は
+  測っていない。
+- 1週間後: `agent-usage-weekly` で Codex 週次枠の減り方、Opus への退避の回数、
+  cross-reviewer が Opus に落ちた回数を確かめる。
+
 ## 2026-12-10 OMP: task・slow・advisor に Codex がないときの戻り先を書く(P6)
 
 - 契機: 契約は Claude だけから Claude・Codex・Gemini・Grok の4つまでありえる(使う可能性の高い順、

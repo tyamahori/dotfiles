@@ -7,8 +7,10 @@ modelRoles:
   commit: anthropic/claude-haiku-5-5
   plan: anthropic/claude-fable-5-2
   slow: openai-codex/gpt-6-astra,google-ai-ultra/gemini-4-neon,anthropic/claude-opus-5-5
-  advisor: openai-codex/gpt-6.1-terra,google-ai-ultra/gemini-4-neon,anthropic/claude-sonnet-5-5
-  default: anthropic/claude-opus-5-5
+  # メインが Codex なので、advisor は別系統の Claude に置く。
+  advisor: anthropic/claude-fable-5-2,anthropic/claude-opus-5-5
+  # Issue #45: ④②(既読の記録)の不合格が 6.3 Astra 0/14、Opus 5/12。時間とトークンは基準に届く差なし。
+  default: openai-codex/gpt-6.3-astra,anthropic/claude-opus-5-5
   web: google-ai-ultra/gemini-4-hydrogen
   tiny: local/lfm2.5-350m
   widget: anthropic/claude-haiku-5-5
@@ -20,8 +22,16 @@ retry:
     openai-codex/gpt-6-astra:
       - openai-codex/gpt-6.1-sol
       - google-ai-ultra/gemini-4-neon
+    # メインは Codex の枠が減ったら Sonnet ではなく Opus に引き継ぐ。
+    openai-codex/gpt-6.3-astra:
+      - anthropic/claude-opus-5-5
+      - google-ai-ultra/gemini-4-neon
+    # advisor・plan はメインと同じ Codex 系より先に Opus へ移す。Opus と Gemini も尽きると anthropic/* の Codex へ進む。
+    anthropic/claude-fable-5-2:
+      - anthropic/claude-opus-5-5
+      - google-ai-ultra/gemini-4-neon
     anthropic/*:
-      - openai-codex/gpt-6-astra
+      - openai-codex/gpt-6.3-astra
       - openai-codex/gpt-6.1-sol
       - google-ai-ultra/gemini-4-neon
     openai-codex/*:
