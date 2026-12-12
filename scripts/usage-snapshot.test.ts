@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
+import { Database } from "bun:sqlite";
 import ruleTable from "../agents/command-rules.json";
 
 const root = resolve(import.meta.dir, "..");
@@ -208,6 +209,64 @@ test("snapshot marks the ccusage sections unavailable when ccusage prints nothin
     const body = (heading: string) => run.stdout.split(heading)[1].split("\n## ")[0].trim().split("\n").slice(1);
     expect(body("## 日次合計 (agent 別)")).toEqual(["(取得不能: `ccusage daily` が出力を返さない)"]);
     expect(body("## コスト上位セッション")).toEqual(["(取得不能: `ccusage session` が出力を返さない)"]);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+}, 60_000);
+
+test("snapshot lists agy sessions by tokens with generations from each conversation DB", () => {
+  const scratch = resolve(root, ".agent-msgs/scratch");
+  mkdirSync(scratch, { recursive: true });
+  const home = mkdtempSync(resolve(scratch, "usage-snapshot-"));
+  const conversations = resolve(home, ".gemini/antigravity-cli/conversations");
+  mkdirSync(conversations, { recursive: true });
+  const conversation = (id: string, generations: number) => {
+    const db = new Database(resolve(conversations, `${id}.db`));
+    db.run("create table gen_metadata (idx integer primary key, data blob)");
+    for (let i = 0; i < generations; i++) db.run("insert into gen_metadata (idx) values (?)", [i]);
+    db.close();
+  };
+  conversation("bloated", 2); // 400k tokens over 2 generations
+  conversation("lean", 4); // 200k tokens over 4 generations
+  // "missing" has no DB: its generations stay unknown.
+  const sessions = {
+    session: [
+      { agent: "antigravity", period: "lean", totalTokens: 200_000, totalCost: 0 },
+      { agent: "claude", period: "c", totalTokens: 900_000, totalCost: 5 },
+      { agent: "antigravity", period: "bloated", totalTokens: 400_000, totalCost: 0 },
+      { agent: "antigravity", period: "missing", totalTokens: 50_000, totalCost: 0 },
+    ],
+  };
+  writeFileSync(resolve(home, "sessions.json"), JSON.stringify(sessions));
+  const bin = resolve(home, "bin");
+  mkdirSync(bin);
+  symlinkSync(Bun.which("jq")!, resolve(bin, "jq"));
+  writeFileSync(resolve(bin, "ccusage"), '#!/bin/sh\n[ "$1" = session ] && cat "$HOME/sessions.json"\n', {
+    mode: 0o755,
+  });
+
+  try {
+    const run = spawnSync(Bun.which("bash")!, [snapshot, "--days", "7"], {
+      env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, LC_ALL: "C" },
+      encoding: "utf8",
+    });
+    expect(run.status).toBe(0);
+    // Drop the criteria comment and the blank line under it.
+    const body = run.stdout
+      .split("## agy (Antigravity CLI) セッション")[1]
+      .split("\n## ")[0]
+      .trim()
+      .split("\n")
+      .slice(2);
+    expect(body).toEqual([
+      "sessions\tgenerations\ttotal_tokens\tover_per_gen_limit",
+      "3\t6\t650000\t1",
+      "",
+      "session\tgenerations\ttotal_tokens\ttokens_per_gen",
+      "bloated\t2\t400000\t200000",
+      "lean\t4\t200000\t50000",
+      "missing\t0\t50000\t-",
+    ]);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
