@@ -195,8 +195,14 @@ fi
 
 if $macos; then
 	# --apply asks for confirmation and refuses inside Herdr and Sheprd, whose
-	# sessions it restarts. Exit 3 (deferred or declined) is reported below.
-	if [ -t 0 ] && [ -z "${HERDR_ENV:-}${HC_TERMINAL_ID:-}" ]; then
+	# sessions it restarts, so there a Terminal.app window runs it instead.
+	# Exit 3 (deferred or declined) is reported below.
+	if [ -n "${HERDR_ENV:-}${HC_TERMINAL_ID:-}" ]; then
+		if ! "$here/tool-restart" --cleanup-check >/dev/null 2>&1; then
+			echo "update-tools: sessions wait for a restart; confirm tool-restart --apply in the new Terminal window" >&2
+			run open -a Terminal "$here/tool-restart-apply.command"
+		fi
+	elif [ -t 0 ]; then
 		"$here/tool-restart" --apply
 		[ $? -ne 1 ] || fail 1 "tool-restart --apply"
 	fi
@@ -207,7 +213,7 @@ if $macos; then
 		# --prune=all also drops the download cache, which is only kept for reinstalls.
 		run brew cleanup --prune=all
 	else
-		echo "update-tools: skipping brew cleanup; run tool-restart --apply outside Herdr, then update-tools again" >&2
+		echo "update-tools: skipping brew cleanup; after tool-restart --apply, run update-tools again" >&2
 	fi
 fi
 

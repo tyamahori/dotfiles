@@ -843,6 +843,12 @@ outside `update-tools`. A process whose executable cannot be identified,
 including one `lsof` reports without an inode, is reported as unknown, never as
 current or as an update to restart for.
 
+The Antigravity CLI (`agy`) is detected but never restarted: an old one shows
+in `--status` and notifications, holds `brew cleanup`, and defers its session
+until you quit and reopen it yourself, since Herdr's restore of its
+conversations is unmeasured. Google AI (`google-ai-ultra`) runs inside OMP, so
+an OMP restart covers it.
+
 | Command | What it does |
 | --- | --- |
 | `tool-restart`, `--status`, `--json` | Reports installed and running versions, pending and unknown processes, each affected session, and why it would be deferred. The JSON carries no conversation references or argv. |
@@ -1181,9 +1187,10 @@ This command does not schedule updates or upgrade installed tools.
 8. On macOS, in an interactive terminal outside Herdr and Sheprd,
    `tool-restart --apply`; then `brew cleanup --prune=all` (old kegs and the
    whole download cache) unless `tool-restart --cleanup-check` still finds a
-   running tool on an old or unidentifiable executable. Inside Herdr, run
-   `tool-restart --apply` from Terminal.app and rerun `update-tools` to finish
-   cleanup.
+   running tool on an old or unidentifiable executable. Inside Herdr or
+   Sheprd, when a restart is pending it opens a Terminal.app window running
+   `tool-restart --apply` (`scripts/tool-restart-apply.command`) for you to
+   confirm; rerun `update-tools` afterwards to finish cleanup.
 9. `nix-collect-garbage -d`: drops old Nix profile generations and every store
    path no root keeps, such as packages replaced by an earlier
    `devbox global update`. Before each update, `update-tools` roots the devbox

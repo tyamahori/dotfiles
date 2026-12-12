@@ -31,6 +31,7 @@ function sandbox() {
   mkdirSync(bin, { recursive: true });
   mkdirSync(join(home, ".bun/bin"), { recursive: true });
   copyFileSync(resolve(import.meta.dir, "update-tools"), join(scripts, "update-tools"));
+  copyFileSync(resolve(import.meta.dir, "tool-restart-apply.command"), join(scripts, "tool-restart-apply.command"));
   for (const name of ["skill-sync", "tool-release-review", "agent-tools", "omp-apply"])
     stub(join(scripts, name), "exit 0");
   stub(join(scripts, "tool-restart"), '[ "$FAIL" = tool-restart ] && exit 1; exit 0');
@@ -67,6 +68,23 @@ test.each([
   if (fail === "upgrade" || fail === "omp") expect(result.stderr.toString()).toContain("update-tools: ");
   // A failed brew update does not cancel the upgrades after it.
   if (fail === "update") expect(log).toContain("upgrade --cask --greedy");
+});
+
+test.each([
+  ["a session waits for a restart", "tool-restart", true],
+  ["nothing waits", "none", false],
+])("inside Herdr, when %s, a Terminal window opens for tool-restart --apply: %p", (_, fail, opened) => {
+  const { home, bin, run } = sandbox();
+  stub(join(bin, "open"), 'echo "$*" >>"$HOME/open.log"');
+
+  expect(run("Darwin", fail, [], { HERDR_ENV: "1" }).exitCode).toBe(0);
+
+  const log = existsSync(join(home, "open.log")) ? readFileSync(join(home, "open.log"), "utf8") : "";
+  const command = join(realpathSync(home), "scripts/tool-restart-apply.command");
+  expect(log).toBe(opened ? `-a Terminal ${command}\n` : "");
+  // What the window runs.
+  stub(join(home, "scripts/tool-restart"), 'echo "$*"');
+  expect(Bun.spawnSync([command]).stdout.toString()).toBe("--apply\n");
 });
 
 test("hook state older than a week is removed and newer state is kept", () => {
