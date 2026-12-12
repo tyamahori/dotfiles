@@ -170,6 +170,7 @@ autolearn:
   autoContinue: false
 skills:
   ignoredSkills:
+    - evidence-code-review
     - php-code-review
     - php-project-guide
     - upgrade-php
