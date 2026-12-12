@@ -853,7 +853,7 @@ an OMP restart covers it.
 | --- | --- |
 | `tool-restart`, `--status`, `--json` | Reports installed and running versions, pending and unknown processes, each affected session, and why it would be deferred. The JSON carries no conversation references or argv. |
 | `--notify` | Sends one `terminal-notifier` alert per stale state and stops nothing. `launchd/com.tyamahori.tool-restart.plist` runs it at load and every 30 minutes. |
-| `--cleanup-check` | Exits nonzero while an old or unidentifiable executable could still be using a Homebrew keg. `update-tools` skips `brew cleanup` then; rerun it after restarting. |
+| `--cleanup-check` | Exits nonzero while an old or unidentifiable executable could still be using a Homebrew keg. `update-tools` skips `brew cleanup` then, and the window it opens inside Herdr runs it after the restart. |
 | `--apply` | Shows the plan, asks for `yes` once, and restarts what is ready. There is no unattended form. |
 | `--apply --session <name>` | The same for one local session; other sessions and the GUI are left alone even when stale. |
 
@@ -1190,7 +1190,8 @@ This command does not schedule updates or upgrade installed tools.
    running tool on an old or unidentifiable executable. Inside Herdr or
    Sheprd, when a restart is pending it opens a Terminal.app window running
    `tool-restart --apply` (`scripts/tool-restart-apply.command`) for you to
-   confirm; rerun `update-tools` afterwards to finish cleanup.
+   confirm, and that window runs `brew cleanup --prune=all` once nothing waits
+   any more. A failed brew upgrade leaves cleanup to the next `update-tools`.
 9. `nix-collect-garbage -d`: drops old Nix profile generations and every store
    path no root keeps, such as packages replaced by an earlier
    `devbox global update`. Before each update, `update-tools` roots the devbox

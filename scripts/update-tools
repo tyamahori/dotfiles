@@ -195,10 +195,15 @@ fi
 
 if $macos; then
 	# --apply asks for confirmation and refuses inside Herdr and Sheprd, whose
-	# sessions it restarts, so there a Terminal.app window runs it instead.
+	# sessions it restarts, so there a Terminal.app window runs it instead and
+	# cleans up after it when the marker says this run's upgrade succeeded.
 	# Exit 3 (deferred or declined) is reported below.
+	marker=${XDG_STATE_HOME:-$HOME/.local/state}/update-tools/cleanup-after-restart
+	rm -f "$marker"
+	handed_off=false
 	if [ -n "${HERDR_ENV:-}${HC_TERMINAL_ID:-}" ]; then
 		if ! "$here/tool-restart" --cleanup-check >/dev/null 2>&1; then
+			$brew_ok && mkdir -p "${marker%/*}" && : >"$marker" && handed_off=true
 			echo "update-tools: sessions wait for a restart; confirm tool-restart --apply in the new Terminal window" >&2
 			run open -a Terminal "$here/tool-restart-apply.command"
 		fi
@@ -208,6 +213,9 @@ if $macos; then
 	fi
 	if ! $brew_ok; then
 		echo "update-tools: skipped brew cleanup after the failed upgrade" >&2
+	# The window alone owns cleanup once handed off: a quick restart there would otherwise run two at once.
+	elif $handed_off; then
+		echo "update-tools: brew cleanup runs in the Terminal window after the restart" >&2
 	# Nonzero also covers "could not inspect": cleanup is the part that can wait.
 	elif "$here/tool-restart" --cleanup-check; then
 		# --prune=all also drops the download cache, which is only kept for reinstalls.

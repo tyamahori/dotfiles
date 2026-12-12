@@ -82,9 +82,51 @@ test.each([
   const log = existsSync(join(home, "open.log")) ? readFileSync(join(home, "open.log"), "utf8") : "";
   const command = join(realpathSync(home), "scripts/tool-restart-apply.command");
   expect(log).toBe(opened ? `-a Terminal ${command}\n` : "");
-  // What the window runs.
-  stub(join(home, "scripts/tool-restart"), 'echo "$*"');
-  expect(Bun.spawnSync([command]).stdout.toString()).toBe("--apply\n");
+});
+
+test.each([
+  ["the upgrade succeeded and nothing waits any more", "none", false, true],
+  ["the restart was declined", "none", true, false],
+  ["brew upgrade failed", "upgrade", false, false],
+])("after the restart, the Terminal window runs brew cleanup when %s: %p", (_, fail, stillWaiting, cleaned) => {
+  const { home, bin, run } = sandbox();
+  stub(join(bin, "open"), "exit 0");
+  // The session waits while this file exists; the window's --apply removes it unless declined.
+  const waiting = join(home, "waiting");
+  writeFileSync(waiting, "");
+  stub(
+    join(home, "scripts/tool-restart"),
+    `echo "$*" >>"$HOME/tool-restart.log"
+[ "$1" = --apply ] && { ${stillWaiting ? "exit 3" : 'rm -f "$HOME/waiting"; exit 0'}; }
+[ -e "$HOME/waiting" ] && exit 1; exit 0`,
+  );
+  run("Darwin", fail, [], { HERDR_ENV: "1" });
+  expect(readFileSync(join(home, "brew.log"), "utf8")).not.toContain("cleanup");
+  writeFileSync(join(home, "tool-restart.log"), "");
+
+  const window = Bun.spawnSync([join(home, "scripts/tool-restart-apply.command")], {
+    env: { HOME: home, PATH: [bin, "/usr/bin", "/bin"].join(":") },
+  });
+
+  expect(window.exitCode).toBe(0);
+  expect(readFileSync(join(home, "tool-restart.log"), "utf8")).toStartWith("--apply\n");
+  expect(readFileSync(join(home, "brew.log"), "utf8").includes("cleanup --prune=all")).toBe(cleaned);
+});
+
+test("when the Terminal window restarts before update-tools checks again, brew cleanup runs only once, in the window", () => {
+  const { home, bin, run } = sandbox();
+  // The window's restart finishes as soon as it opens, before update-tools reaches its cleanup step.
+  stub(join(bin, "open"), 'rm -f "$HOME/waiting"');
+  writeFileSync(join(home, "waiting"), "");
+  stub(join(home, "scripts/tool-restart"), '[ "$1" = --apply ] && exit 0; [ -e "$HOME/waiting" ] && exit 1; exit 0');
+
+  expect(run("Darwin", "none", [], { HERDR_ENV: "1" }).exitCode).toBe(0);
+  Bun.spawnSync([join(home, "scripts/tool-restart-apply.command")], {
+    env: { HOME: home, PATH: [bin, "/usr/bin", "/bin"].join(":") },
+  });
+
+  const cleanups = readFileSync(join(home, "brew.log"), "utf8").match(/^cleanup /gm) ?? [];
+  expect(cleanups.length).toBe(1);
 });
 
 test("hook state older than a week is removed and newer state is kept", () => {
