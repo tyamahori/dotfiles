@@ -1,5 +1,6 @@
 {
   "advisorModel": "claude-fable-5-2",
+  "agentPushNotifEnabled": true,
   "cleanupPeriodDays": 365,
   "effortLevel": "high",
   "enabledPlugins": {
