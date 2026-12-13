@@ -1,16 +1,7 @@
-import { existsSync, readFileSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, openSync, readSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { commandIndex, segments } from "./command-policy.ts";
-
-// `gh pr create --body` skips the repo's PR template, so agents that pass a
-// body silently drop its sections. This finds the template headings missing
-// from the body. Flags are read from the `gh pr create` segment's words, so a
-// commit message or echo that only mentions the phrase, or a body that
-// contains `-w`, does not count. ponytail: the heading match runs on the raw
-// command text, not the expanded body — a body passed as `"$VAR"` reads as
-// missing every heading; the deny reason tells the agent to inline it or use
-// --body-file.
 
 const TEMPLATES = [
   ".github/pull_request_template.md",
@@ -20,55 +11,36 @@ const TEMPLATES = [
   "docs/pull_request_template.md",
   "docs/PULL_REQUEST_TEMPLATE.md",
 ];
-// A heading whose first non-blank line is this marker may be left out.
+const TOPICS = {
+  summary: ["概要", "変更概要", "summary", "overview"],
+  impact: ["影響範囲", "影響", "impact", "scope"],
+  verification: ["検証結果", "検証サマリー", "動作確認", "test plan", "testing", "verification"],
+  merge: ["マージ判断", "マージ可否", "merge readiness", "merge decision"],
+  why: ["背景・変更理由", "背景", "変更理由", "why", "motivation", "background"],
+  what: ["変更内容", "変更点", "what", "changes"],
+  evidence: ["検証詳細", "検証証拠", "evidence", "test results"],
+  risk: ["リスク・懸念事項", "リスク", "risk", "risks"],
+  rollback: ["リリース・切り戻し", "切り戻し", "rollback", "rollout and rollback"],
+  review: ["レビュー観点", "レビュアーに確認してほしいこと", "review focus", "review notes"],
+};
 const OPTIONAL_MARKER = "<!-- pr-template:optional -->";
+const UNREADABLE = "inspectable PR body";
+const MAX_BYTES = 1024 * 1024;
 
-/** Arguments after `gh pr create` or its alias `gh pr new`, skipping assignments and shell prefixes (`time`, `then`, `{`); undefined when absent. */
-function createArguments(command: string): string[] | undefined {
-  for (const { words } of segments(command)) {
-    const start = commandIndex(words);
-    if (words[start] === "gh" && words[start + 1] === "pr" && /^(?:create|new)$/.test(words[start + 2] ?? "")) {
-      return words.slice(start + 3);
-    }
+// A pre-tool hook must not block on a pipe or echo file contents into a denial.
+function readMarkdown(path: string): string | undefined {
+  let fd: number | undefined;
+  try {
+    fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
+    const stat = fstatSync(fd);
+    if (!stat.isFile() || stat.size > MAX_BYTES) return;
+    const bytes = Buffer.alloc(stat.size);
+    if (readSync(fd, bytes) === stat.size) return bytes.toString("utf8");
+  } catch {
+    return undefined;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
   }
-  return undefined;
-}
-
-function bodyText(args: string[], command: string, cwd: string): string | undefined {
-  // gh fills the body from the template itself with these flags.
-  if (args.some((arg) => /^(?:--fill\S*|--template|-T|--web|-w)(?:=|$)/.test(arg))) return undefined;
-  const fileIndex = args.findIndex((arg) => /^(?:--body-file|-F)(?:=|$)/.test(arg));
-  if (fileIndex >= 0) {
-    const flag = args[fileIndex];
-    const file = flag.includes("=") ? flag.slice(flag.indexOf("=") + 1) : args[fileIndex + 1];
-    if (!file || file === "-") return undefined;
-    // The shell expands `~/`, so read the same file it would.
-    const path = resolve(cwd, file.replace(/^~(?=\/|$)/, homedir()));
-    return existsSync(path) ? readFileSync(path, "utf8") : undefined;
-  }
-  const bodyIndex = args.findIndex((arg) => /^(?:--body|-b)(?:=|$)/.test(arg));
-  if (bodyIndex < 0) return undefined;
-  const flag = args[bodyIndex];
-  const body = flag.includes("=") ? flag.slice(flag.indexOf("=") + 1) : (args[bodyIndex + 1] ?? "");
-  // The tokenizer drops heredoc text, so `--body "$(cat <<EOF …)"` falls back to the raw command.
-  return body.includes("$") ? command : body;
-}
-
-function requiredHeadings(template: string): string[] {
-  const lines = template.split("\n");
-  let fence: string | undefined;
-  return lines.flatMap((line, index) => {
-    // A `# comment` inside a fenced shell snippet is not a section.
-    const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
-    if (marker && (!fence || marker.startsWith(fence))) {
-      fence = fence ? undefined : marker;
-      return [];
-    }
-    if (fence || !/^#{1,6}\s+\S/.test(line)) return [];
-    const next = lines.slice(index + 1).find((candidate) => candidate.trim() !== "");
-    if (next?.trim() === OPTIONAL_MARKER) return [];
-    return [line.replace(/^#+\s+/, "").trim()];
-  });
 }
 
 /** Nearest ancestor of `cwd` holding `.git` (a file in a linked worktree); `cwd` itself outside a checkout. */
@@ -79,22 +51,214 @@ function checkoutRoot(cwd: string): string {
   }
 }
 
-/** Template headings absent from a `gh pr create` body; empty when nothing to check. */
-export function missingTemplateHeadings(command: string, cwd: string): string[] {
-  // The agent's cwd may be a package directory; the template sits at the checkout root.
+interface Section {
+  title: string;
+  topics: string[];
+  optional: boolean;
+  filled: boolean;
+  invalid: boolean;
+}
+
+// Only a mapping on the heading itself has meaning. Hidden examples must not count.
+function stripComments(raw: string, comment: boolean) {
+  if (!comment && raw.trim() === OPTIONAL_MARKER) return { line: OPTIONAL_MARKER, comment };
+  let line = "";
+  let start = 0;
+  while (start < raw.length) {
+    const marker = comment ? "-->" : "<!--";
+    const end = raw.indexOf(marker, start);
+    if (!comment) line += raw.slice(start, end < 0 ? undefined : end);
+    if (end < 0) break;
+    start = end + marker.length;
+    comment = !comment;
+  }
+  return { line, comment };
+}
+
+function visibleLines(markdown: string) {
+  let fence = "";
+  let comment = false;
+  const lines: string[] = [];
+  for (const raw of markdown.split("\n")) {
+    if (fence) {
+      if (raw.trimStart().startsWith(fence)) fence = "";
+      continue;
+    }
+    const visible = stripComments(raw, comment);
+    const mapping = !comment && /^#[^<]*(<!-- pr:[a-z ]+ -->)/.exec(raw);
+    if (mapping) visible.line += mapping[1];
+    comment = visible.comment;
+    fence = /^(`{3,}|~{3,})/.exec(visible.line.trimStart())?.[1] ?? "";
+    if (!fence && visible.line.trim()) lines.push(visible.line);
+  }
+  return lines;
+}
+
+const PLACEHOLDERS: Record<string, true> = {
+  xxx: true,
+  "n/a": true,
+  na: true,
+  none: true,
+  未確認: true,
+  未実施: true,
+  未検証: true,
+  なし: true,
+  対象外: true,
+  影響なし: true,
+  テスト済み: true,
+  確認待ち: true,
+  マージ可能: true,
+  マージ不可: true,
+  条件付き: true,
+  成功: true,
+  pass: true,
+  pending: true,
+};
+
+function isScaffolding(text: string, next: string): boolean {
+  return (
+    text === OPTIONAL_MARKER ||
+    text.startsWith("[ ]") ||
+    /^<\/?(?:details|summary)\b/i.test(text) ||
+    (text.startsWith("|") && /^\|[ :|-]+\|$/.test(next.trim()))
+  );
+}
+
+function content(line: string, next = ""): "filled" | "invalid" | "empty" {
+  const text = line.trim().replace(/^[-*+]\s+/, "");
+  if (isScaffolding(text, next)) return "empty";
+  const value = text.replace(/[*_`~|#]/g, "").trim();
+  if (!value || /^[-: ]+$/.test(value) || /[:：]$/.test(value)) return "empty";
+  if (Object.hasOwn(PLACEHOLDERS, value.toLowerCase()) || /\b(?:todo|tbd|fixme)\b|未記入|^[.。…?？-]+$/i.test(value))
+    return "invalid";
+  return "filled";
+}
+
+function sections(markdown: string, repositoryHeadings?: Set<string>): Section[] {
+  const lines = visibleLines(markdown);
+  const result: Section[] = [];
+  const parents: Section[] = [];
+  for (const [index, line] of lines.entries()) {
+    // Folded appendices are siblings of the decision above them, regardless of heading depth.
+    if (/^<\/?details\b/i.test(line.trimStart())) parents.length = 0;
+    const heading = /^(#{1,6})\s+(.+)/.exec(line);
+    if (heading) {
+      const [name, mapping] = heading[2].split("<!-- pr:");
+      const section = {
+        title: name.trim().toLowerCase(),
+        topics: mapping?.split(" -->")[0].split(" ") ?? [],
+        optional: lines[index + 1] === OPTIONAL_MARKER,
+        filled: false,
+        invalid: false,
+      };
+      parents.length = heading[1].length - 1;
+      parents.push(section);
+      result.push(section);
+    } else {
+      const current = parents.at(-1);
+      if (!current) continue;
+      const state = content(line, lines[index + 1]);
+      if (state === "invalid") current.invalid = true;
+      if (state === "filled") {
+        current.filled = true;
+        // A repository may group its own checks under e.g. Testing > Manual.
+        parents.forEach((section) => {
+          if (repositoryHeadings?.has(section.title)) section.filled = true;
+        });
+      }
+    }
+  }
+  return result;
+}
+
+function checkBody(body: string | undefined, cwd: string): string[] {
+  if (!body || body.length > MAX_BYTES) return [UNREADABLE];
   const root = checkoutRoot(cwd);
   const template = TEMPLATES.map((name) => join(root, name)).find((path) => existsSync(path));
-  if (!template) return [];
-  const args = createArguments(command);
-  if (!args) return [];
-  const body = bodyText(args, command, cwd);
-  if (body === undefined) return [];
-  return requiredHeadings(readFileSync(template, "utf8")).filter((heading) => !body.includes(heading));
+  const source = template ? readMarkdown(template) : "";
+  if (source === undefined) return ["readable repository template"];
+  const required = sections(source).filter((section) => !section.optional);
+  const repositoryHeadings = new Set(required.map((section) => section.title));
+  const present = new Set<string>();
+  const topics = new Set<string>();
+  for (const section of sections(body, repositoryHeadings)) {
+    if (!section.filled || section.invalid) continue;
+    present.add(section.title);
+    for (const topic of section.topics) topics.add(topic);
+  }
+  const missing = Object.entries(TOPICS)
+    .filter(([key, aliases]) => !topics.has(key) && !aliases.some((alias) => present.has(alias)))
+    .map(([, aliases]) => aliases[0]);
+  if (required.some((section) => !present.has(section.title))) {
+    missing.push("required repository sections");
+  }
+  return missing;
+}
+
+function skipRepo(words: string[], index: number): number {
+  if (["-R", "--repo"].includes(words[index])) return index + 2;
+  return /^(?:-R.|--repo=)/.test(words[index] ?? "") ? index + 1 : index;
+}
+
+function prArguments(words: string[]): string[] | undefined {
+  const start = commandIndex(words);
+  if (basename(words[start] ?? "") !== "gh") return;
+  const pr = skipRepo(words, start + 1);
+  if (words[pr] !== "pr") return;
+  const action = skipRepo(words, pr + 1);
+  if (["create", "new", "edit"].includes(words[action])) return words.slice(action);
+}
+
+function bodyFlag(arg: string) {
+  const flag = /^(--body-file|--body)(?:=(.*))?$|^(-[Fb])(?:=?(.+))?$/s.exec(arg);
+  if (!flag) return;
+  return { file: flag[1] === "--body-file" || flag[3] === "-F", value: flag[2] ?? flag[4] };
+}
+
+function checkArguments(args: string[], cwd: string): string[] {
+  let input: { file: boolean; value: string } | undefined;
+  for (let i = 1; i < args.length; i++) {
+    const arg = args[i];
+    if (/^(?:-t|--title|-B|--base|-H|--head|-R|--repo)$/.test(arg)) {
+      i++;
+      continue;
+    }
+    if (/^(?:--web|--editor|-w|-e)$/.test(arg)) return [UNREADABLE];
+    const flag = bodyFlag(arg);
+    if (!flag) continue;
+    if (input) return [UNREADABLE];
+    input = { file: flag.file, value: flag.value ?? args[++i] ?? "" };
+  }
+  if (!input) return args[0] === "edit" ? [] : [UNREADABLE];
+  return checkBody(resolveBody(input.value, input.file, cwd), cwd);
+}
+
+function resolveBody(body: string, file: boolean, cwd: string) {
+  if (body === "-" || /\$[({\w]/.test(body)) return;
+  return file ? readMarkdown(resolve(cwd, body.replace(/^~(?=\/|$)/, homedir()))) : body;
+}
+
+/** Check every PR write, not shell prose, unrelated flags or another segment's body. */
+export function missingTemplateHeadings(command: string, cwd: string): string[] {
+  if (!command.includes("gh")) return [];
+  for (const { words } of segments(command)) {
+    const args = prArguments(words);
+    if (!args) continue;
+    const missing = checkArguments(args, cwd);
+    if (missing.length) return missing;
+  }
+  return [];
 }
 
 export function templateReason(missing: string[]): string {
-  return (
-    `This repo has a PR template, and \`gh pr create --body\` skips it. The body is missing these template sections: ${missing.join(", ")}. ` +
-    "Fill every section (tick only verified checkboxes), passing the body inline or via --body-file so it can be checked."
-  );
+  return `PR body missing or incomplete: ${missing.join(", ")}. Follow github-pr-create, preserve the repository template and supply verified content via --body or --body-file (regular file, up to 1 MiB).`;
+}
+
+if (import.meta.main) {
+  const path = process.argv[2];
+  const missing = checkBody(path ? readMarkdown(path) : undefined, process.cwd());
+  if (missing.length) {
+    console.error(templateReason(missing));
+    process.exitCode = 1;
+  } else console.log("PR body: required sections filled");
 }
