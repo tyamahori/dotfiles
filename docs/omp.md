@@ -364,7 +364,8 @@ subagent の思考量は `task.enableEffort: true` で spawn ごとに指定で�
 
 `omp/agents/` は `scripts/link` で `~/.omp/agent/agents` にリンクされ、OMP は起動時にここのエージェントを読み込みます。
 
-Grok は固定の役を持ちません。読み取り専用の第二意見に `grok_build` を使うほか、入力欄で `^grok-4.7` のようにモデルをタグ付けすると、そのモデルで subagent を起動できます。agy（`antigravity-cli`）のモデルは OMP から呼ぶと応答が返らなかったため、役にも退避先にも入れていません。agy の Gemini は agy CLI か Herdr のピアとして使います。
+Grok は固定の役を持ちません。読み取り専用の第二意見に `grok_build` を使うほか、入力欄で `^grok-4.7` のようにモデルをタグ付けすると、そのモデルで subagent を起動できます。
+agy（`antigravity-cli`）の Gemini を直接使うには、`omp --model antigravity-cli/gemini-4-neon` で起動します。agy CLI や Herdr のピアとしても使えます。
 
 ### モデルや退避先を見直す
 
@@ -394,7 +395,9 @@ Anthropic の残りが 20% に達すると `retry.fallbackChains` に従って O
 メインの `openai-codex/gpt-6.3-astra` は Sonnet ではなく Opus へ、advisor と plan の `anthropic/claude-fable-5-2` はメインと同じ Codex 系より先に Opus へ、それぞれ次に Gemini へ退避します。
 Opus と Gemini も使えないときは、本体が退避先の Opus 自身のチェーン（`anthropic/*`）も調べるので、advisor と plan も Codex に進みます。
 Google AI Ultra の Gemini は、Anthropic 系と Codex 系の退避先の最後にも置いています。両方の pool が尽きても作業とレビューが止まらないようにするためです。
-Google AI Ultra は OMP から残量を取れないので、使用量による事前の切り替えは働かず、実際にエラーが返ったときだけ次の候補へ進みます。Ultra が使えないとき（未ログイン、枠切れ、障害）、`xreview` は Claude の Opus へ、`web` は `web/google` 以下の従来の検索へ退避します。退避先の最後に足した Gemini が使えないときは、足す前と同じ状態に戻るだけです。エラーを返さずに応答が止まる障害（agy で起きたもの）は、この仕組みでは次へ進みません。
+OMP からは Google AI Ultra の月間枠の残量を取得できません。チャットで Ultra が枠切れなどのエラーを返すと、OMP は別枠の agy で同じモデル ID を試します（`google-ai-ultra/*` の退避先 `antigravity-cli/*`）。
+`xreview` では agy の Gemini 4 Neon も使えなければ Opus に切り替えます。Ultra に未ログインなら最初から Opus を使います。以前 agy で起きたように、エラーを返さずに応答が止まると、自動では切り替わりません。
+`web` は検索専用の退避順に従い、Ultra が使えなければ `web/google` から順に試します。
 契約は Claude だけから4つすべてまでありえるので、Codex がないときの戻り先を `default`・`task`・`slow` の値にカンマ区切りで書いています（`xreview` と同じ「最初に使える候補」の指定）。実測では、資格情報のないモデルを指定された subagent は `retry.fallbackChains` ではなく親セッションのモデル（Opus）で起動し、`advisor` は何も言わずに止まったためです。Codex がなければ `default` は Opus、`task` は Sonnet、`slow`（reviewer 系）は Ultra があれば Gemini 4 Neon、なければ Claude で動きます。`advisor` は Codex を使わず、Fable が使えなければ Opus で動きます。
 Anthropic 側はモデル別枠（`anthropic:7d:fable` など）も本体が判定し、現在のモデルに対応する枠の残量で切り替えます。
 両方の pool が同時に 20% を切っていても、本体は `retry.fallbackChains` のとおりに切り替えます。メインを一方の pool に留めて、もう一方の残りを subagent 用に温存する処理はありません。

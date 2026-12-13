@@ -14,7 +14,7 @@ modelRoles:
   web: google-ai-ultra/gemini-4-hydrogen
   tiny: local/lfm2.5-350m
   widget: anthropic/claude-haiku-5-5
-  # cross-reviewer エージェント用。Codex が書いた変更を別系統で見る。Ultra が使えなければ Claude へ。
+  # cross-reviewer 用。Ultra 未ログイン時は Opus。実行時の枠切れは下の fallbackChains で扱う。
   xreview: google-ai-ultra/gemini-4-neon,anthropic/claude-opus-5-5
 retry:
   fallbackChains:
@@ -39,8 +39,11 @@ retry:
       - anthropic/claude-haiku-5-5
       - google-ai-ultra/gemini-4-neon
     xreview:
+      - antigravity-cli/gemini-4-neon
       - anthropic/claude-opus-5-5
+    # Ultra の月間枠とは別の agy の枠で、同じモデル ID を試す。
     google-ai-ultra/*:
+      - antigravity-cli/*
       - anthropic/claude-opus-5-5
     web:
       - web/google
