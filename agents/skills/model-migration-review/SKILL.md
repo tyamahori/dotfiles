@@ -31,7 +31,7 @@ scripts/model-pins check
 対象は `~/dotfiles` のグローバル設定だけである。
 モデルピンの正本は次の三か所とする。
 
-- `claude/settings.json` の `.model`
+- `claude/settings.json` の `.model` と `.advisorModel`
 - `codex/config.toml` の `model` と `model_reasoning_effort`
 - `omp/config.yml` の `modelRoles:`
 
