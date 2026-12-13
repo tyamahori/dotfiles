@@ -51,7 +51,11 @@ PR の作成・更新時は、最新の head SHA、CI の状況と動作確認�
 | 条件付き | 技術的な確認は済んだが、リリース時刻など合意した条件が残る。満たすまではマージしない。 |
 | マージ可能 | Draft 解除済みで全条件を最新 head で確認し、残存リスクの扱いも決まっている。 |
 
-初回は Draft。本文、添付、リンク先から秘密・個人情報・ローカルパス・社外秘情報を除き、投稿先と承認範囲を確認する。投稿せず検査するには対象 checkout で `bun ~/dotfiles/scripts/pr-template-check.ts 本文.md` を使う。`gh pr create --dry-run` は push する場合がある。
+初回は Draft。
+
+PR の作成時と毎回の本文更新時に、本文、添付、リンク先から秘密・個人情報・ローカルパス・社外秘情報を除き、投稿先と承認範囲を確認する。
+
+投稿せず検査するには対象 checkout で `bun ~/dotfiles/scripts/pr-template-check.ts 本文.md` を使う。`gh pr create --dry-run` は push する場合がある。
 
 承認を得たら `gh pr create --draft --body-file 本文.md` で作成し、表示を確認する。PR 作成後と追加 push 後は `github-pr-respond` で最新 head の CI を完了まで追い、レビューと未解決スレッドも確認する。
 
