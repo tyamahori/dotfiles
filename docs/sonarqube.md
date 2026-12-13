@@ -94,7 +94,7 @@ Git rootを検出して、次の処理を順に行う。
 2. `http://sonarqube.local`が応答するまで待つ。
 3. 初回にadmin passwordとanalysis tokenを生成してmacOS Keychainへ保存する（保存済みtokenが無効になっていた場合は再生成する）。
 4. 未作成のprojectをlocal Serverへ登録する。
-5. OrbStackのContainerで`sonarsource/sonar-scanner-cli`を実行し、Quality Gateの判定を最大300秒待つ。
+5. OrbStackのContainerでSonarScanner CLIを実行し、Quality Gateの判定を最大300秒待つ。
 
 成功時は次の1行だけを出力する。Scanner logは失敗したときにだけ表示する。
 
@@ -166,8 +166,14 @@ passwordやanalysis tokenをrepository、shell history、`.env`へ保存しな�
 Compose fileは`~/dotfiles/sonarqube/compose.yaml`にある。
 OrbStackの自動domain routingを使うため、host portは公開しない。
 
-Macでは、Scannerを`sonarsource/sonar-scanner-cli`のContainerで実行する。
-repositoryとGit directoryはread-onlyでmountし、Scannerのcacheは`sonar-scanner-cache` volumeに置く。
+Apple Siliconでは、公式イメージのScannerをARM版のJavaで実行する。
+初回は`~/dotfiles/sonarqube/Dockerfile.scanner`から実行環境をビルドするため、イメージとパッケージの取得にネットワーク接続が必要になる。
+次回からはDockerのビルドキャッシュを再利用する。Scannerのキャッシュは`sonar-scanner-cache-arm64`に保存する。
+Scannerを更新するときは、Dockerfileの`cli`ステージに指定した公式イメージのダイジェストを更新する。
+ARM版はJava、Git、Node.js、Pythonを含むが、公式イメージにあるPoetryとpipは含まない。
+Intel Macでは公式イメージ`sonarsource/sonar-scanner-cli`と`sonar-scanner-cache`を使う。
+どちらもリポジトリとGitディレクトリを読み取り専用でマウントする。
+
 launchdから起動されたHerdrの下では、host上のScannerのJavaが`sonarqube.local`へ接続できず`No route to host`で失敗した。
 同じ環境でもcurlとContainerからは接続でき、同じJavaをTerminal.appから起動すると接続できた。
 macOSのLocal Network権限が原因という見立ては未検証であり、システム設定の「ローカルネットワーク」にHerdrは表示されなかった。

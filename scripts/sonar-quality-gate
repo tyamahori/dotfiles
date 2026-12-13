@@ -244,12 +244,21 @@ if [[ $os == Darwin ]]; then
 	# Under a launchd-started Herdr, host Java failed to reach sonarqube.local
 	# (No route to host) while curl and containers could; the cause is
 	# unverified, so the scanner runs in a container instead of on the host.
+	platform=linux/amd64
+	image=sonarsource/sonar-scanner-cli
+	cache=sonar-scanner-cache
+	if [[ $(uname -m) == arm64 ]]; then
+		platform=linux/arm64
+		cache=sonar-scanner-cache-arm64
+		# Build from stdin so the scanned repository never becomes a build context.
+		image=$(docker build --platform "$platform" --quiet - <"$DOTFILES_ROOT/sonarqube/Dockerfile.scanner")
+	fi
 	# The Git directory is mounted too because a worktree's lives outside it.
 	git_dir=$(git -C "$project_root" rev-parse --path-format=absolute --git-common-dir)
-	scanner=(docker run --rm --platform linux/amd64 -e SONAR_HOST_URL -e SONAR_TOKEN
+	scanner=(docker run --rm --platform "$platform" -e SONAR_HOST_URL -e SONAR_TOKEN
 		-v "$project_root:$project_root:ro" -v "$git_dir:$git_dir:ro"
-		-v sonar-scanner-cache:/opt/sonar-scanner/.sonar/cache
-		-w "$project_root" sonarsource/sonar-scanner-cli)
+		-v "$cache:/opt/sonar-scanner/.sonar/cache"
+		-w "$project_root" "$image")
 else
 	require curl jq sonar-scanner
 	scanner=(sonar-scanner)

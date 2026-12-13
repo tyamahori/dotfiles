@@ -27,7 +27,7 @@ function fixture(os: "Darwin" | "Linux") {
     writeFileSync(join(bin, name), `#!/bin/bash\n${body}\n`);
     chmodSync(join(bin, name), 0o755);
   };
-  stub("uname", `echo ${os}`);
+  stub("uname", `if [[ $1 == -m ]]; then echo "\${TEST_ARCH:-x86_64}"; else echo ${os}; fi`);
   stub(
     "docker",
     `touch '${home}/docker-called'
@@ -138,6 +138,34 @@ esac`,
     expect(r.stdout.toString()).toBe("vm-tok\n");
     expect(readFileSync(join(f.home, "generate"), "utf8")).toContain("name=dotfiles-quality-gate-vmname");
     expect(readFileSync(join(f.home, "security-calls"), "utf8")).not.toContain("add-generic-password");
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("Apple Silicon runs the native scanner with a separate cache and stops if the build fails", () => {
+  const f = fixture("Darwin");
+  try {
+    const env = { TEST_ARCH: "arm64", SONAR_TOKEN: "test-token" };
+    writeFileSync(join(f.home, "dotfiles/sonarqube/Dockerfile.scanner"), "native");
+    f.stub(
+      "docker",
+      `case "$1" in
+         build) [[ $(< /dev/stdin) == native ]] || exit 1; echo sha256:abc ;;
+         run) printf '%s\\n' "$@" > "$HOME/args" ;;
+       esac`,
+    );
+    expect(f.run([], env).exitCode).toBe(0);
+    const args = readFileSync(join(f.home, "args"), "utf8");
+    expect(args).toContain("--platform\nlinux/arm64\n");
+    expect(args).toContain("sonar-scanner-cache-arm64:/opt/sonar-scanner/.sonar/cache");
+    expect(args).toContain("sha256:abc\n-Dsonar.qualitygate.wait=true");
+    expect(args).not.toContain(env.SONAR_TOKEN);
+
+    rmSync(join(f.home, "args"));
+    f.stub("docker", `if [[ $1 == build ]]; then exit 17; fi; touch "$HOME/args"`);
+    expect(f.run([], env).exitCode).toBe(17);
+    expect(existsSync(join(f.home, "args"))).toBe(false);
   } finally {
     f.cleanup();
   }
