@@ -788,8 +788,22 @@ Claude Code・Codex・Copilot CLI のフック実行には、`scripts/devbox` �
 | `hunk diff --watch` | ユーザーに起動を頼み（Herdr では `cmd+r` で右隣、`cmd+shift+r` で新タブ）、`hunk-review` で操作 | 四 CLI |
 | Herdr の pane 内（`HERDR_ENV=1`）での素の `git worktree add` | `herdr worktree create` / `herdr worktree open` | OMP |
 
-ルール表とは別に、同じフック経路で `scripts/pr-template-check.ts` が `gh pr create`（別名の `gh pr new` を含む）の `--body` / `--body-file` を検査します。
-リポジトリに PR テンプレートがあり、本文にその見出しが欠けていれば拒否します。テンプレートは、作業ディレクトリから親へたどって最初に `.git` があるディレクトリで探すので、サブディレクトリから実行しても検査されます。見出しの直後の行に `<!-- pr-template:optional -->` がある節は省略できます。本文を `"$VAR"` で渡すと見出しを確認できず拒否されるので、インラインか `--body-file` で渡します。
+**PR 本文と検証証拠**
+
+[github-pr-create](../agents/skills/github-pr-create/SKILL.md) はプロジェクトの `verify-*` を優先し、実際に確認した結果から本文を書きます。リポジトリの様式を保ち、不足する観点だけを[標準テンプレート](../agents/skills/github-pr-create/references/template.md)から補います。テンプレートがなければ標準を使います。冒頭で影響、検証結果、未確認事項、対象コミットとマージ判断を伝え、再現手順や証拠は折りたたみます。
+
+投稿せずに検査するには、対象リポジトリで次を実行します。
+
+```sh
+bun ~/dotfiles/scripts/pr-template-check.ts 本文.md
+```
+
+同じ検査をコマンドフックが `gh pr create`、`gh pr new`、本文を変更する `gh pr edit` に適用します。本文は `--body-file` で通常ファイルを渡すか、`--body` で直接指定します。`--fill` だけの作成、標準入力、変数参照など、投稿前に本文を確認できない指定は拒否します。
+
+フックは作業ディレクトリから最寄りの `.git` を探し、ルート、`.github/`、`docs/` の単一の `pull_request_template.md`（大文字名も可）と共通の観点を照合します。見出し直後の `<!-- pr-template:optional -->` はリポジトリ固有の節を任意にします。独自の見出しには `## 動作確認 <!-- pr:verification evidence -->` のように対応する観点を記せます。
+
+検査対象は見出し、空欄、代表的な未記入表現です。証拠の妥当性や最新の CI・承認・競合は Skill と独立レビューで確認します。追加 push 後は再判定します。別リポジトリを `-R` で指定した場合のリモートの様式や、GitHub の画面から直接投稿する本文は自動で検査できません。
+
 同じ経路で `scripts/slack-notice.ts` が Slack MCP の投稿系ツール（send / schedule / update。下書きは対象外）を検査し、本文が `[自動投稿です。玉堀の秘書システムによるものです。]` で終わらなければ拒否します。
 
 `deny-command-hook.ts` を呼ぶ PreToolUse フックには `onFailure: "block"` を付けています。Claude Code（`claude/settings.json`、2.1.295 以降）と Codex（`codex/hooks.json`、0.173.0 以降）の両方で Bash と Slack MCP の 2 つです。

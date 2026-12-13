@@ -11,10 +11,10 @@ loads this file automatically. Its rules bind like the always-loaded ones.
   the parent PR branch for a stacked PR (declare it as the PR base).
 - Before the first push of a stacked branch, including one an earlier session
   created, run `git config branch.<branch>.gh-merge-base <parent>`.
-- `gh pr create --body` skips the repo's template, so follow it yourself and
-  tick only verified checkboxes. Either way, state what is out of scope and
-  what else the change could affect. Keep the description readable in a
-  minute: link run logs, SHA lists, and metric tables instead of pasting them.
+- Before drafting or updating a PR body or assessing merge readiness, read
+  `github-pr-create` (`~/dotfiles/agents/skills/github-pr-create/SKILL.md`).
+  Preserve the repo template, fill gaps from the global template, and report
+  actual checks and remaining risks against the current head. Open as Draft.
 - `--attach` on `gh pr create|edit|comment` and `gh issue create|edit|comment`
   uploads a local image or video into the body; use it for screenshots instead
   of browser uploads or external hosting.
