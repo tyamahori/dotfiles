@@ -7,6 +7,9 @@ STATE_FILE="$HOME/.local/state/model-migration/last-reviewed.tsv"
 show_pins() {
 	jq -r '.model' "$REPO_ROOT/claude/settings.json" \
 		| sed 's/^/claude\tmodel\t/'
+	# Optional key: no line when the settings pin no advisor.
+	jq -r '.advisorModel // empty' "$REPO_ROOT/claude/settings.json" \
+		| sed 's/^/claude\tadvisorModel\t/'
 	# Only top-level keys: [profiles.x] tables may set their own model.
 	sed -n \
 		-e '/^\[/q' \
