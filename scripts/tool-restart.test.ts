@@ -2,6 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import {
   chmodSync,
   existsSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -109,10 +110,18 @@ function writeText(path: string, value: unknown) {
   writeFileSync(path, typeof value === "string" ? value : JSON.stringify(value));
 }
 
+// macOS charges a first-launch cost per executable. Share only immutable scripts, never $STUB state.
+const stubFiles = new Map<string, string>();
 function writeStub(path: string, body: string) {
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `#!/bin/bash\n[ -f "$STUB/hook.sh" ] && . "$STUB/hook.sh" "$(basename "$0") $*"\n${body}\n`);
-  chmodSync(path, 0o755);
+  let source = stubFiles.get(body);
+  if (!source) {
+    source = join(root, `stub-${stubFiles.size}`);
+    const hook = '[ -f "$STUB/hook-call" ] && . "$STUB/hook.sh" "${0##*/} $*"';
+    writeFileSync(source, `#!/bin/bash\n${hook}\n${body}\n`, { mode: 0o555 });
+    stubFiles.set(body, source);
+  }
+  linkSync(source, path);
 }
 
 // An executable file nothing here ever runs. The default content has no shebang, so it reads as a
@@ -125,7 +134,9 @@ function writeProgram(path: string, content = "\u007fELF\n") {
 const HERDR_STUB = `echo "herdr $*" >>"$STUB/calls.log"
 [ -n "\${HERDR_PANE_ID:-}" ] && echo "leaked" >>"$STUB/calls.log"
 c="$STUB/current"
-d="$c/$(basename "$(dirname "\${HERDR_SOCKET_PATH:-/none/none}")")"
+socket=\${HERDR_SOCKET_PATH:-/none/none}
+dir=\${socket%/*}
+d="$c/\${dir##*/}"
 case "$*" in
 --version) echo "herdr 2.0.0" ;;
 "session list --json") cat "$c/sessions.json" ;;
@@ -222,8 +233,9 @@ function setup(attempts = 20) {
 esac
 [ -e "$STUB/ps-fails" ] && exit 1
 cat "$STUB/current/ps.txt"
-parent=$(cat "$STUB/self-ppid" 2>/dev/null || echo 1)
-echo "$PPID $parent $PPID $(id -u) S ${STARTED} bun"`,
+parent=1
+if [ -f "$STUB/self-ppid" ]; then parent=$(<"$STUB/self-ppid"); fi
+echo "$PPID $parent $PPID $UID S ${STARTED} bun"`,
   );
   writeStub(
     join(bin, "lsof"),
@@ -236,7 +248,7 @@ esac`,
   writeStub(join(bin, "plutil"), 'cat "$STUB/sheprd-version" 2>/dev/null || echo 2.0.0');
   writeText(
     join(stub, "hook.sh"),
-    `if [ "$(cat "$STUB/hook-call" 2>/dev/null)" = "$1" ]; then
+    `if [ "$(<"$STUB/hook-call")" = "$1" ]; then
   rm -f "$STUB/hook-call"
   if [ -f "$STUB/hook-action" ]; then . "$STUB/hook-action"; else cp -R "$STUB/after-hook/." "$STUB/current/"; fi
 fi`,

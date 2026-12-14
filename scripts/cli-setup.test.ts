@@ -27,7 +27,7 @@ function sandbox() {
     [ -z "\${BUN_OPTIONS+x}" ] || exit 6
     if [[ $* == *typescript-language-server* ]]; then
       mkdir -p node_modules/.bin
-      cp /usr/bin/true node_modules/.bin/typescript-language-server
+      ln -sf /usr/bin/true node_modules/.bin/typescript-language-server
     fi`,
   );
   stub(
@@ -37,8 +37,8 @@ function sandbox() {
     case "$url" in
       https://cursor.com/install) echo 'DOWNLOAD_URL="https://downloads.cursor.com/lab/'"$VERSION"'/darwin/arm64/agent-cli-package.tar.gz"' >"$out" ;;
       https://downloads.cursor.com/*) touch "$out" ;;
-      https://chatgpt.com/*) echo 'touch "$HOME/.zprofile"; test "$CODEX_NON_INTERACTIVE" = 1 && cp /usr/bin/true "$CODEX_INSTALL_DIR/codex"' >"$out" ;;
-      https://claude.ai/*) echo 'cp /usr/bin/true "$HOME/.local/bin/claude"' >"$out"; if [ "$FAIL" = claude ]; then exit 22; fi ;;
+      https://chatgpt.com/*) echo 'touch "$HOME/.zprofile"; test "$CODEX_NON_INTERACTIVE" = 1 && ln -sf /usr/bin/true "$CODEX_INSTALL_DIR/codex"' >"$out" ;;
+      https://claude.ai/*) echo 'ln -s /usr/bin/true "$HOME/.local/bin/claude"' >"$out"; if [ "$FAIL" = claude ]; then exit 22; fi ;;
       https://antigravity.google/*|https://cli.kiro.dev/*)
         name=agy; [[ $url = *kiro* ]] && name=kiro-cli
         echo 'mkdir -p "$HOME/.local/bin"; touch "$HOME/.changed-profile"; cp /usr/bin/true "$HOME/.local/bin/'"$name"'"' >"$out" ;;
