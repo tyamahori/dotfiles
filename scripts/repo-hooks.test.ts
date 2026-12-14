@@ -73,7 +73,8 @@ test.each<[string, boolean]>([
   ["scripts/a", false],
 ])("a commit touching %s says OMP needs a restart: %p", (path, notified) => {
   const { sh, write } = setupRepo();
-  write(path);
+  // Formatted TS: with Biome installed, pre-commit refuses anything else.
+  write(path, path.endsWith(".ts") ? "export {};\n" : "x\n");
   sh(`git add -- ${path}`);
 
   const result = sh("git commit -q -m change -m why");
