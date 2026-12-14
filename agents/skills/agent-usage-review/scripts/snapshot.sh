@@ -583,13 +583,14 @@ else
 	echo
 	echo "### Context growth"
 	echo
-	echo "> 閾値: peak context >= ${CONTEXT_PEAK_TOKENS} tokens または単一応答間の増分 >= ${CONTEXT_JUMP_TOKENS} tokens。session_file はローカル調査用。"
+	echo "> 会話のみ（補助呼び出しを除く）。閾値: peak context >= ${CONTEXT_PEAK_TOKENS} tokens または同一モデルの応答間の増分 >= ${CONTEXT_JUMP_TOKENS} tokens。session_file はローカル調査用。"
 	echo
 	echo 'session_file	role	calls	peak_context	max_context_jump	models'
 	# 増分は同一モデル内で取る。main には数 k 文脈の小モデル呼出（haiku 等）が挟まり、
 	# モデルをまたいで差を取ると急増に見える（2026-11-01: 50k 超 110 件中 107 件がこれ）。
 	# 直前の文脈が 0 のレコード（中断した呼出）も起点にしない。
-	OMP_CONTEXT_GROWTH="$(
+	# 同じモデルの補助呼び出しも、LAG の前に除かないと会話への復帰が急増に見える。
+	if ! OMP_CONTEXT_GROWTH="$(
 		sqlite3 -noheader -separator $'\t' "$OMP_STATS" "
 			WITH ordered AS (
 				SELECT session_file, agent_type, timestamp, model,
@@ -597,7 +598,7 @@ else
 				       LAG(input_tokens + cache_read_tokens + cache_write_tokens)
 				         OVER (PARTITION BY session_file, agent_type, model ORDER BY timestamp) AS prev_context
 				FROM messages
-				WHERE timestamp >= $CUTOFF_MS
+				WHERE timestamp >= $CUTOFF_MS AND purpose IS NULL
 			), deltas AS (
 				SELECT session_file, agent_type, model, context_tokens,
 				       CASE WHEN prev_context > 0 THEN context_tokens - prev_context END AS context_delta
@@ -613,8 +614,9 @@ else
 			ORDER BY MAX(context_tokens) DESC
 			LIMIT 8;
 		" 2>/dev/null
-	)"
-	if [ -n "$OMP_CONTEXT_GROWTH" ]; then
+	)"; then
+		echo "- 取得不能（stats.db の照会に失敗）。"
+	elif [ -n "$OMP_CONTEXT_GROWTH" ]; then
 		printf '%s\n' "$OMP_CONTEXT_GROWTH"
 	else
 		echo "(該当なし)"

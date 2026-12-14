@@ -409,3 +409,47 @@ test("snapshot counts main sessions that answered first on a non-default model w
     rmSync(home, { recursive: true, force: true });
   }
 }, 60_000);
+
+test("snapshot measures conversation growth across auxiliary calls but bills all calls", () => {
+  const scratch = resolve(root, ".agent-msgs/scratch");
+  mkdirSync(scratch, { recursive: true });
+  const home = mkdtempSync(resolve(scratch, "usage-snapshot-"));
+  mkdirSync(resolve(home, ".omp/agent/sessions"), { recursive: true });
+  const db = new Database(resolve(home, ".omp/stats.db"));
+  db.exec(`
+    CREATE TABLE messages (
+      session_file TEXT, timestamp INTEGER, input_tokens INTEGER, purpose TEXT,
+      model TEXT DEFAULT 'sample', agent_type TEXT DEFAULT 'main', cache_read_tokens INTEGER DEFAULT 0,
+      cache_write_tokens INTEGER DEFAULT 0, output_tokens INTEGER DEFAULT 0, cost_total REAL DEFAULT 1
+    );
+    CREATE TABLE tool_calls (timestamp INTEGER);
+    INSERT INTO messages (session_file, timestamp, input_tokens, purpose) VALUES
+      ('steady', unixepoch()*1000-4, 80000, NULL),
+      ('steady', unixepoch()*1000-3, 250000, 'summary'),
+      ('steady', unixepoch()*1000-2, 1000, 'title'),
+      ('steady', unixepoch()*1000-1, 81000, NULL),
+      ('jump', unixepoch()*1000-3, 20000, NULL),
+      ('jump', unixepoch()*1000-2, 70000, 'summary'),
+      ('jump', unixepoch()*1000-1, 70000, NULL),
+      ('peak', unixepoch()*1000-1, 200000, NULL);
+  `);
+  db.close();
+  const bin = resolve(home, "bin");
+  mkdirSync(bin);
+  for (const tool of ["jq", "sqlite3"]) symlinkSync(Bun.which(tool)!, resolve(bin, tool));
+  writeFileSync(resolve(bin, "omp"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+
+  try {
+    const run = spawnSync(Bun.which("bash")!, [snapshot, "--days", "7"], {
+      env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, LC_ALL: "C" },
+      encoding: "utf8",
+    });
+    expect(run.status).toBe(0);
+    const section = run.stdout.split("### Context growth")[1].split("###")[0];
+    const rows = section.split("\n").filter((line) => line.includes("\t") && !line.startsWith("session_file\t"));
+    expect(rows).toEqual(["peak\tmain\t1\t200000\t0\t1", "jump\tmain\t2\t70000\t50000\t1"]);
+    expect(run.stdout).toContain("sample\tmain\t8\t3\t772000\t0\t0\t0.0%\t0\t8.0");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+}, 60_000);
