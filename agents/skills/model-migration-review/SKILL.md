@@ -33,7 +33,7 @@ scripts/model-pins check
 
 - `claude/settings.json` の `.model` と `.advisorModel`
 - `codex/config.toml` の `model` と `model_reasoning_effort`
-- `omp/config.yml` の `modelRoles:`
+- `omp/config.yml` の `modelRoles:` と `retry.fallbackChains:`
 
 照合時は、必要に応じて次も対象にする。
 
