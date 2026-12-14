@@ -137,9 +137,6 @@ the criteria.
 
 - Stack logical, self-contained commits in dependency order; never squash a
   whole feature into one. Follow repo conventions.
-- Branch from the fresh tip of the intended base; never fork from a stale or
-  unrelated branch. Before opening a PR, `git log --oneline <base>..HEAD` must
-  show only intended commits (measured).
 - `gh` gains flags between releases, so before a `gh` subcommand you haven't
   checked this session, read `gh help <command> <subcommand>` for the
   installed version instead of relying on memory.
@@ -230,9 +227,9 @@ Without a Git toplevel, skip the copy and say so.
   work (inspections, build, run configurations, database, Xdebug), passing the
   repo root as `projectPath`. Run configurations wait for confirmation in the
   IDE, so unattended work runs tests from the shell.
-- Slack messages posted or updated on my behalf, by any tool or identity, must
-  end exactly with `[自動投稿です。玉堀の秘書システムによるものです。]`.
-  Check the final body before sending; prefer an existing guarded wrapper.
+- Slack posts on my behalf end exactly with
+  `[自動投稿です。玉堀の秘書システムによるものです。]`; a hook checks MCP
+  posts, so check shell or API posts yourself.
 - Google Calendar: include `primary`, `kazuki.tamahori@gmail.com`, and
   `tyamahori@gmail.com` by default.
 - Before work that runs unattended for more than a few minutes (parallel
