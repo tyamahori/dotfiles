@@ -184,6 +184,38 @@ ensure_project() {
 		fail "could not create local SonarQube project $project_key"
 }
 
+gate_request() {
+	local remaining=$((deadline - SECONDS))
+	((remaining > 0)) || fail "Quality Gate timed out after 300 seconds"
+	curl -q -fsS --max-time "$remaining" -H @- --get --data-urlencode "$2" \
+		"$SONAR_HOST_URL/api/$1" <<<"Authorization: Bearer $SONAR_TOKEN"
+}
+
+# Scanner's fixed five-second poll often outlasts the whole local server job.
+wait_for_local_gate() {
+	local deadline=$((SECONDS + 300)) task_id task status analysis_id
+	task_id=$(sed -n 's/^ceTaskId=//p' "$report") || return 1
+	[[ $task_id =~ ^[a-zA-Z0-9_-]+$ ]] || fail "missing or invalid Scanner task ID"
+	while :; do
+		task=$(gate_request ce/task "id=$task_id") || return 1
+		status=$(jq -ser --arg id "$task_id" --arg key "$project_key" \
+			'select(length == 1) | .[0].task | select(.id == $id and .componentKey == $key) | .status' <<<"$task") ||
+			fail "invalid response for SonarQube task $task_id"
+		case $status in
+		SUCCESS) break ;;
+		PENDING | IN_PROGRESS) sleep 0.5 || return 1 ;;
+		*) fail "SonarQube task $task_id ended with status: $status" ;;
+		esac
+	done
+	analysis_id=$(jq -er '.task.analysisId | strings | select(length > 0)' <<<"$task") ||
+		fail "missing SonarQube analysis ID"
+	status=$(gate_request qualitygates/project_status "analysisId=$analysis_id" |
+		jq -ser 'select(length == 1) | .[0].projectStatus.status') ||
+		fail "could not retrieve Quality Gate status"
+	[[ $status == OK ]] ||
+		fail "QUALITY GATE STATUS: FAILED - View details on $SONAR_HOST_URL/dashboard?id=$project_key"
+}
+
 # devvm calls this on the Mac to give a VM its own analysis token; the Mac's
 # Keychain token stays as it is.
 if [[ -n $issue_name ]]; then
@@ -238,6 +270,12 @@ while IFS= read -r -d '' path; do
 	sonar_exclusions="${sonar_exclusions:+$sonar_exclusions,}$path"
 done < <(git -C "$project_root" ls-files --others --exclude-standard -z)
 
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+scanner_log=$scratch/scanner.log
+report=
+gate_args=(-Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=300)
+
 if [[ $os == Darwin ]]; then
 	[[ -f $COMPOSE_FILE ]] || fail "missing $COMPOSE_FILE; run ~/dotfiles/scripts/link"
 	require curl docker dscacheutil jq
@@ -257,8 +295,14 @@ if [[ $os == Darwin ]]; then
 	git_dir=$(git -C "$project_root" rev-parse --path-format=absolute --git-common-dir)
 	scanner=(docker run --rm --platform "$platform" -e SONAR_HOST_URL -e SONAR_TOKEN
 		-v "$project_root:$project_root:ro" -v "$git_dir:$git_dir:ro"
-		-v "$cache:/opt/sonar-scanner/.sonar/cache"
-		-w "$project_root" "$image")
+		-v "$cache:/opt/sonar-scanner/.sonar/cache")
+	if [[ $SONAR_HOST_URL == http://sonarqube.local ]]; then
+		report=$scratch/report-task.txt
+		touch "$report"
+		scanner+=(-v "$report:/tmp/report-task.txt")
+		gate_args=(-Dsonar.qualitygate.wait=false -Dsonar.scanner.metadataFilePath=/tmp/report-task.txt)
+	fi
+	scanner+=(-w "$project_root" "$image")
 else
 	require curl jq sonar-scanner
 	scanner=(sonar-scanner)
@@ -285,8 +329,7 @@ else
 fi
 
 scanner_args=(
-	-Dsonar.qualitygate.wait=true
-	-Dsonar.qualitygate.timeout=300
+	"${gate_args[@]}"
 	-Dsonar.scm.exclusions.disabled=false
 )
 if [[ -n $sonar_exclusions ]]; then
@@ -298,11 +341,12 @@ export SONAR_TOKEN=$token
 cd "$project_root"
 # Scanner INFO logs are captured and shown only on failure; a passing gate
 # costs one line of agent context instead of hundreds.
-scanner_log=$(mktemp)
-trap 'rm -f "$scanner_log"' EXIT
-if "${scanner[@]}" "${scanner_args[@]}" >"$scanner_log" 2>&1; then
-	echo "sonar-quality-gate: passed ($project_key)"
-else
+if ! "${scanner[@]}" "${scanner_args[@]}" >"$scanner_log" 2>&1; then
 	cat "$scanner_log" >&2
 	exit 1
 fi
+if [[ -n $report ]] && ! (wait_for_local_gate) >>"$scanner_log" 2>&1; then
+	cat "$scanner_log" >&2
+	exit 1
+fi
+echo "sonar-quality-gate: passed ($project_key)"

@@ -96,6 +96,10 @@ Git rootを検出して、次の処理を順に行う。
 4. 未作成のprojectをlocal Serverへ登録する。
 5. OrbStackのContainerでSonarScanner CLIを実行し、Quality Gateの判定を最大300秒待つ。
 
+Macから`http://sonarqube.local`に接続するときは、`sonar-quality-gate`が0.5秒ごとに処理状況を確認する。
+同じprojectの解析が重なっても、今回の解析IDに対する判定が`OK`の場合だけ成功する。
+VMからの実行や別のURLへの接続では、Scannerが判定を待つ。
+
 成功時は次の1行だけを出力する。Scanner logは失敗したときにだけ表示する。
 
 ```text
@@ -264,4 +268,4 @@ commandのexit statusと、失敗時に表示されるScanner logの`QUALITY GAT
 Homebrew caskの`sonarqube-cli`が提供する`sonar`は別のcommandであり、このQuality Gateでは使わない。
 `sonar`のserverless analysisはSecrets detectionに限定されるため、通常の完了前検査を置き換えない。
 
-最終更新日：2026-11-30
+最終更新日：2026-12-14

@@ -171,6 +171,84 @@ test("Apple Silicon runs the native scanner with a separate cache and stops if t
   }
 });
 
+const localEnv = {
+  SONAR_TOKEN: "test-token",
+  SONAR_HOST_URL: "http://sonarqube.local",
+  TASK_REPLY: '{"task":{"id":"task-1","componentKey":"my-key","status":"SUCCESS","analysisId":"analysis-1"}}',
+};
+
+function localGate() {
+  const f = fixture("Darwin");
+  f.stub("dscacheutil", "echo registered");
+  f.stub("sleep", `echo "$1" >> "$HOME/delays"`);
+  f.stub(
+    "docker",
+    `[[ $1 == run ]] || exit 0
+echo "scanner log"
+for arg in "$@"; do
+  case $arg in
+    *:/tmp/report-task.txt) report=\${arg%:*} ;;
+    -Dsonar.scanner.metadataFilePath=/tmp/report-task.txt) echo "ceTaskId=task-1" > "$report" ;;
+  esac
+done
+exit "\${SCAN_EXIT:-0}"`,
+  );
+  f.stub(
+    "curl",
+    `case "$*" in
+  *api/ce/task*|*api/qualitygates/*)
+    [[ $* != *"$SONAR_TOKEN"* && $(</dev/stdin) == "Authorization: Bearer $SONAR_TOKEN" ]] || exit 1
+    echo "$*" >> "$HOME/requests" ;;
+  *) echo '{"status":"UP","valid":true}'; exit 0 ;;
+esac
+case "$*" in
+  *id=task-1*)
+    if [[ ! -f $HOME/delays ]]; then echo '{"task":{"id":"task-1","componentKey":"my-key","status":"IN_PROGRESS"}}'
+    else echo "$TASK_REPLY"; fi ;;
+  *analysisId=analysis-1*) printf '{"projectStatus":{"status":"%s"}}' "\${GATE:-OK}" ;;
+  *) exit 1 ;;
+esac`,
+  );
+  return f;
+}
+
+test("local Mac gate waits less than five seconds to recheck and follows this scan's analysis ID", () => {
+  const f = localGate();
+  try {
+    const result = f.run([], localEnv);
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout.toString()).toBe("sonar-quality-gate: passed (my-key)\n");
+    expect(Number(readFileSync(join(f.home, "delays"), "utf8"))).toBeLessThan(5);
+    expect(readFileSync(join(f.home, "requests"), "utf8")).toContain("analysisId=analysis-1");
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("local Mac gate fails closed on scan, task, response and quality failures", () => {
+  const f = localGate();
+  try {
+    const failedScan = f.run([], { ...localEnv, SCAN_EXIT: "1" });
+    expect(failedScan.exitCode).toBe(1);
+    expect(existsSync(join(f.home, "requests"))).toBe(false);
+    for (const reply of [
+      "not-json",
+      '{"task":{"id":"task-1","componentKey":"my-key","status":"FAILED"}}',
+      '{"task":{"id":"task-1","componentKey":"my-key","status":"SUCCESS"}}',
+      localEnv.TASK_REPLY.replace("task-1", "other-task"),
+    ]) {
+      expect(f.run([], { ...localEnv, TASK_REPLY: reply }).exitCode).toBe(1);
+    }
+    const failedGate = f.run([], { ...localEnv, GATE: "ERROR" });
+    expect(failedGate.exitCode).toBe(1);
+    expect(failedGate.stderr.toString()).toContain("scanner log");
+    expect(failedGate.stderr.toString()).toContain("QUALITY GATE STATUS: FAILED");
+    expect(failedGate.stdout.toString()).not.toContain("passed");
+  } finally {
+    f.cleanup();
+  }
+});
+
 test("on the Mac the scanner runs in a container that also mounts a Git directory kept outside the work tree", () => {
   const f = fixture("Darwin");
   try {
