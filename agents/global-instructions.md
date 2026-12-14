@@ -85,6 +85,8 @@ Read the skill before starting the matching work. In read-only review sessions
 (`codex exec -s read-only`), skip these skill loads; the review prompt defines
 the criteria.
 
+- Match skills to the goal. Before choosing skills for a multi-domain task,
+  read `skill-router` FIRST if eligible. Skip it for routine tasks.
 - A change touching auth/authz, secrets, untrusted input, file or command
   execution, outbound requests, or CI/deploy privileges loads
   `software-design` (security gate) and `test-design` (allowed and refused

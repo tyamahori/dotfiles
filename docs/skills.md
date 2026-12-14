@@ -22,6 +22,7 @@ dotfiles で導入するスキルを、このリポジトリで OMP を起動し
 | スキル | 選び方 | いつ何をするか |
 | --- | --- | --- |
 | `ponytail` | 常時 | 要件を満たす最小の変更にする。毎ターン適用するのは基本方針だけで、レビューや監査は別途依頼する。[既定は full](ponytail.md) |
+| [skill-router](../agents/skills/skill-router/SKILL.md) | 自動 | 複数の専門分野にまたがる複雑な依頼で、目的に合うスキルと使う順番を決める。通常のバグ修正とテストには使わない |
 | [task-briefing](../agents/skills/task-briefing/SKILL.md) | 自動 | 依頼が曖昧なとき、背景やゴール、対象外の作業、成果物を一緒に決める |
 | `sureforge` | 依頼 | 「Use SureForge for this task」。複雑な作業で計画と検証方法を決め、独立レビューと証拠をそろえる。OMP の自動選択候補だが、[このリポジトリの運用](omp.md#設定を変更する)では依頼時のみ |
 | [software-design](../agents/skills/software-design/SKILL.md) | 自動 | バグ修正や設計変更の前に、責務の境界、データの制約、エラー処理を確認する |
@@ -281,7 +282,7 @@ claude-artifacts-ops repo:9ebd4718669639d1
 claude-md-improver plugin/claude-md-management@claude-plugins-official:983b0daec178f0ee
 co-marketing pack/coreyhaines31/marketingskills:fdcbca40317173ee
 codex-insights repo:5c2545bf67735bb2
-cognitive-rhythm-writing repo:28fbfce918ae6c8c
+cognitive-rhythm-writing repo:47d1c8978ee55844
 cold-email pack/coreyhaines31/marketingskills:fb1d5e6c63219fd6
 community-marketing pack/coreyhaines31/marketingskills:4aaef2e4da92fdcc
 competitor-profiling pack/coreyhaines31/marketingskills:1f4a3bcdabc4eada
@@ -309,13 +310,13 @@ frontend-design global/anthropics/skills:f6aca329665c9761
 github-pr-create repo:c6879bb754cc9a26
 github-pr-respond repo:cb977debd83fcbff
 github-pr-review repo:7726327a70791b73
-grill-me repo:a535d4e5fc6fe23d
+grill-me repo:ae242cf2183ddc22
 humanizer repo:621cb772d655b786
 image pack/coreyhaines31/marketingskills:af533836fa80f52b
 imozuru global/MaryCache/imozuru:0e229c6c04fb32f8
 influencer-marketing pack/coreyhaines31/marketingskills:96e7de7687ba769d
 isolated-autoresearch repo:8601e1fd6f68e2d7
-ja-html-typography repo:4e24ae4688cbdf08
+ja-html-typography repo:9b43abb458dd1d5c
 japanese-tech-writing repo:adf9688a6f606bba
 launch pack/coreyhaines31/marketingskills:c975ca2c6ca3f34d
 lead-magnets pack/coreyhaines31/marketingskills:354d0d7fe4341f67
@@ -366,12 +367,13 @@ sales-enablement pack/coreyhaines31/marketingskills:9c5a64e4f7e23596
 schema pack/coreyhaines31/marketingskills:2d7dca3bcc1bfc9c
 security-audit global/cloudflare/security-audit-skill:28865efaaaea7d56
 seo-audit pack/coreyhaines31/marketingskills:bc26aa95b7dfcfe5
-show-me-your-work repo:768c397210ae45cf
+show-me-your-work repo:7e6ed650815658b8
 signup pack/coreyhaines31/marketingskills:0e03fcc8c2699da1
 site-architecture pack/coreyhaines31/marketingskills:140885bddc1460d7
+skill-router repo:a4a098f9a8a5faa4
 sms pack/coreyhaines31/marketingskills:c4fcd6f1f9f174b2
 social pack/coreyhaines31/marketingskills:65bed1c80735ec12
-software-design repo:d17228748c723e26
+software-design repo:56ea2fbc55702cdf
 structural-edit repo:a15ee14adc9831db
 sureforge global/Da7-Tech/SureForge:4058cc771db64088
 task-briefing repo:f74e9d77337d2158

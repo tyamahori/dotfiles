@@ -1,6 +1,6 @@
 ---
 name: ja-html-typography
-description: 日本語の HTML を人が読む成果物（Claude Artifact に上げる資料、関係者向けレポート、一枚ものページ）として手書きするとき、frontend-design と一緒に読む。狭い表示幅で崩れる改行（数値と単位の分断、式の途中折返し、表の列潰れ、識別子の任意位置切断）を CSS とマークアップで防ぐ規範と検証手順。
+description: 日本語の HTML 資料、Claude Artifact、レポート、一枚ものを手書きするときに frontend-design と併用。狭い画面での改行、数値と単位の分断、表の列潰れを防ぐ。
 ---
 
 # ja-html-typography

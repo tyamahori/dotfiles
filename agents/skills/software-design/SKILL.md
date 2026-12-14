@@ -1,16 +1,11 @@
 ---
 name: software-design
 description: >
-  Load before fixing a bug; before shaping a module boundary, public interface, error-handling
-  policy, or data model; before a refactoring larger than a rename; before a
-  change touching auth, secrets, untrusted input, file or command
-  execution, outbound requests, or CI/deploy privileges; when a decision
-  outlives a commit (ADR); and before writing a design doc. Design norms
-  (deep modules, dependency direction, invariants, one error policy, when
-  to abstract), the security gate and its independent review, the TS/JS
-  shape (functional core, when a class earns its place, minimal capability
-  types), the refactoring procedure, what a design doc must contain, and
-  the ADR template and placement rule.
+  Load before fixing bugs; designing module boundaries, public interfaces,
+  error policy or data models; refactoring beyond a rename; writing design
+  docs or making decisions that outlive a commit (ADR); or changing auth,
+  secrets, untrusted input, file/command execution, outbound requests or
+  CI/deploy privileges. Covers TS/JS design, security gates and independent review.
 ---
 
 # software-design
