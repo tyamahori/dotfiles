@@ -112,12 +112,12 @@ Claude Code、Codex、OMPは、rootに`sonar-project.properties`があるリポ�
 ### このdotfilesでは、先にBunのカバレッジを生成する
 
 リポジトリのrootで次を実行する。
-BunでコマンドフックとOMP拡張の全テストを計測する。
+BunでコマンドフックとOMP拡張の全テストを計測する。テストファイルを4つのプロセスに分けて並列に実行する。
 続いてcoverage.pyで週次レビューのテストと、そのテストが子プロセスで実行する集計処理を計測する。
 両方の計測に成功した場合だけGateへ進む。
 
 ```bash
-bun test --coverage --coverage-reporter=text --coverage-reporter=lcov \
+bun test --parallel=4 --coverage --coverage-reporter=text --coverage-reporter=lcov \
   --coverage-dir=.agent-msgs/scratch/coverage \
   ./scripts/*.test.ts ./omp/tests/*.test.ts &&
   uvx coverage@7.14.0 erase &&
