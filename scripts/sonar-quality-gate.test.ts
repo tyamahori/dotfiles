@@ -271,3 +271,29 @@ test("on the Mac the scanner runs in a container that also mounts a Git director
     f.cleanup();
   }
 });
+
+test("a declared coverage report that was not generated stops the gate before anything starts", () => {
+  const f = fixture("Linux");
+  try {
+    writeFileSync(
+      join(f.repo, "sonar-project.properties"),
+      "sonar.projectKey=my-key\nsonar.javascript.lcov.reportPaths=cov/lcov.info\nsonar.python.coverage.reportPaths = cov/python.xml\n",
+    );
+    mkdirSync(join(f.repo, "cov"));
+    writeFileSync(join(f.repo, "cov/lcov.info"), "TN:\n");
+
+    const missing = f.run([], { SONAR_TOKEN: "t" });
+
+    expect(missing.exitCode).toBe(1);
+    expect(missing.stderr.toString()).toContain(
+      "coverage report cov/python.xml (sonar.python.coverage.reportPaths) is missing",
+    );
+    expect(existsSync(join(f.home, "args"))).toBe(false);
+
+    writeFileSync(join(f.repo, "cov/python.xml"), "<coverage/>\n");
+
+    expect(f.run([], { SONAR_TOKEN: "t" }).stdout.toString()).toContain("passed (my-key)");
+  } finally {
+    f.cleanup();
+  }
+});

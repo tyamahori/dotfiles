@@ -1,7 +1,8 @@
 {
   "files": {
-    "agents/global-instructions.md": 14900,
-    "omp/APPEND_SYSTEM.md": 2250
+    "agents/global-instructions.md": 12806,
+    "omp/APPEND_SYSTEM.md": 2250,
+    "AGENTS.md": 900
   },
   "skillDescriptions": 10300
 }

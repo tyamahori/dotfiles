@@ -59,7 +59,8 @@ global) and prints the `biome format --write` command for the files to fix.
 Pass Biome file paths only, never `.` or a directory: it follows symlinks out
 of the repository (scratch links into `$HOME`) and rewrites what it finds there.
 The post-merge hook
-runs `scripts/link` when a pull changes `agents/` or `omp/`, reruns
+runs `scripts/link` when a pull changes a managed placement (the path list is
+in `git/hooks/post-merge`), reruns
 `scripts/agent-tools` when it changes, and says when running OMP sessions need
 a restart.
 
@@ -608,9 +609,9 @@ commands cannot read `.env` files: `sandbox.filesystem.denyRead` plus the
 outside it through the regular permission flow, where `denyRead` no longer
 applies. `excludedCommands` keeps a few commands
 outside: `docker *` (Docker cannot run in the sandbox) and `make *` (caps
-reaches Docker through `make`), plus `gh *` and `git fetch/pull/push *`, which
-fail inside it (`gh` cannot read its denied `hosts.yml`, and SSH remotes fail
-under the macOS sandbox). Excluded commands follow the regular permission flow:
+reaches Docker through `make`), plus `gh *` and the `git` subcommands listed
+in `claude/settings.json`, which fail inside it (`gh` cannot read its denied
+`hosts.yml`, and SSH remotes fail under the macOS sandbox). Excluded commands follow the regular permission flow:
 those matching a `permissions.allow` rule (`gh api *`, `gh pr *`,
 `git fetch *`, `git pull *`, `docker compose *`, `docker exec *`, ...) run
 unsandboxed with no prompt and no classifier review; the rest go to auto mode's
@@ -663,7 +664,7 @@ at `~/.gemini/config/plugins/dotfiles`); OMP uses extensions in
   `uv tool install`) point to the owning file (`~/.Brewfile`,
   `devbox/devbox.json`, `scripts/python`, `scripts/apps`). Sweeping stages
   (`git add -A/./-u`, `git commit -a`) and agent-launched `hunk diff --watch`
-  are rejected; Claude/OMP/Antigravity also reject `sed -i` / `perl -pi` in
+  are rejected, as are `sed -i` / `perl -pi` in
   favor of the edit tools. Inside a Herdr pane (`HERDR_ENV=1`, rule field `requireEnv`),
   OMP rejects raw `git worktree add` in favor of `herdr worktree create` /
   `open`. Slack MCP posting tools (send/schedule/update, not drafts) are
@@ -1214,7 +1215,7 @@ This command does not schedule updates or upgrade installed tools.
    (`claude plugin update`, which shows a changed install command for
    confirmation), Codex marketplaces, OMP marketplace plugins
    (`omp plugin upgrade`; exact pins from `scripts/omp-plugins` stay), and
-   global skills (`npx skills update -g`).
+   global skills (`npx -y skills@latest update -g -y`).
 5. The Plannotator CLI, when its version is behind the latest GitHub release,
    through its installer with `--verify-attestation`.
 6. `bun upgrade`, `scripts/pi-setup` (Pi CLI), `scripts/python`, `uv tool upgrade --all`, `npm update -g`,
@@ -1298,7 +1299,8 @@ duplicate silently shadows the brew copy and forks behavior.
   anything touching Keychain, launchd, notifications, or a GUI.
   `homebrew/brew.env` lists CLIs owned by other layers in
   `HOMEBREW_FORBIDDEN_FORMULAE` and `HOMEBREW_FORBIDDEN_CASKS`, so brew
-  refuses duplicates. Keep both lists in sync when changing owners.
+  refuses duplicates (`scripts/brew-layering.test.ts` fails when the lists and
+  the owners disagree).
 - **Linux** — the Brewfile's CLI formulae (zsh plugins, ripgrep, fd, jaq,
   ast-grep, hunk, and so on) are devbox packages restricted with
   `--platform x86_64-linux,aarch64-linux`, so macOS keeps the brew copy. apt

@@ -262,6 +262,22 @@ project_key=$(read_property sonar.projectKey) ||
 project_name=$(read_property sonar.projectName || true)
 project_name=${project_name:-$project_key}
 
+# A coverage report the project declares but has not generated makes the gate
+# judge 0% coverage, or last run's numbers. Refuse before starting anything:
+# measure first (docs/sonarqube.md), then run the gate.
+for report_key in sonar.javascript.lcov.reportPaths sonar.python.coverage.reportPaths; do
+	report_paths=$(read_property "$report_key" || true)
+	IFS=, read -ra report_list <<<"$report_paths"
+	for report in "${report_list[@]}"; do
+		report=${report#"${report%%[![:space:]]*}"}
+		report=${report%"${report##*[![:space:]]}"}
+		[[ -z $report || $report == *'*'* ]] && continue
+		[[ $report == /* ]] || report="$project_root/$report"
+		[[ -s $report ]] ||
+			fail "coverage report ${report#"$project_root/"} ($report_key) is missing; generate coverage before the gate (docs/sonarqube.md)"
+	done
+done
+
 sonar_exclusions=$(read_property sonar.exclusions || true)
 while IFS= read -r -d '' path; do
 	if [[ $path == *','* || $path == *'*'* || $path == *'?'* || $path == *$'\n'* ]]; then

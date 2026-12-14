@@ -23,4 +23,8 @@ fi
 if grep -qx 'codex/hooks.json' <<<"$changed"; then
 	echo "post-merge: codex/hooks.json changed; open /hooks in Codex and trust the updated definition" >&2
 fi
+# Show where the checkout stands after the pull (ahead/behind, leftover local
+# edits) instead of relying on someone remembering to look.
+echo "post-merge: git status --short --branch" >&2
+git status --short --branch >&2 || true
 exit 0

@@ -46,6 +46,19 @@ if ((${#failures[@]} > 0)); then
 	exit 1
 fi
 
+# docs/ops/ is the owner's journal, committed by the owner on its own. A commit
+# that carries journal files together with other paths is a sweep that picked
+# the journal up (the incident behind the former AGENTS.md rule), so refuse it.
+# --no-renames: a journal file moved elsewhere must still show its docs/ops/ side.
+staged_paths=$(git diff --cached --name-only --no-renames --)
+if grep -q '^docs/ops/' <<<"$staged_paths" && grep -qv '^docs/ops/' <<<"$staged_paths"; then
+	printf "pre-commit: docs/ops/ (the owner's journal) is staged together with other paths:\n" >&2
+	grep '^docs/ops/' <<<"$staged_paths" | sed 's/^/  - /' >&2
+	printf 'Agents do not edit or commit the journal: git restore --staged docs/ops\n' >&2
+	printf 'Owner: commit the journal on its own, or use --no-verify.\n' >&2
+	exit 1
+fi
+
 # A model pin change needs a model-migration-review cycle recorded in its
 # journal. Warn-only: a revert or a journal-first commit is legitimate.
 # ponytail: line regexes on the -U0 diff, not a config parser. The omp pattern

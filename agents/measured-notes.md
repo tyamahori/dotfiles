@@ -4,10 +4,10 @@ Evidence behind the "measured" rules in `global-instructions.md`. This file
 is not loaded by any agent; the incidents live here so the always-loaded
 instructions stay small.
 
-Every entry below must end with a `Mechanized:` line: either the check/hook
-that enforces it, or a one-sentence reason it resists mechanization (a
-judgment call, a one-time decision, no structural signal to key on). Add it
-when you add the entry — no separate audit pass.
+A `Mechanized: no` or `partially` line gives, in one sentence, the reason
+the rest resists mechanization (a judgment call, a one-time decision, no
+structural signal to key on). `scripts/measured-notes.test.ts` checks the
+rest of the `Mechanized:` format.
 
 ## Commits and PRs — branch from an up-to-date base
 

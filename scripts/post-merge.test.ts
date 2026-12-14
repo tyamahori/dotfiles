@@ -67,4 +67,6 @@ test.each<[string, string[], string]>([
   if (expectedNotice) {
     expect(result.stderr.toString()).toContain(expectedNotice);
   }
+  // The pull ends by showing where the checkout stands.
+  expect(result.stderr.toString()).toMatch(/post-merge: git status --short --branch\n## /);
 });

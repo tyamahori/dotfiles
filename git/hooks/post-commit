@@ -10,6 +10,12 @@ main() {
 	local repo_root output status
 
 	repo_root=$(git rev-parse --show-toplevel)
+	# OMP reads its config and extensions at startup only (docs/omp.md), so a
+	# running session keeps the old behaviour until it restarts. post-merge
+	# says the same after a pull.
+	if [[ -n $(git diff-tree --no-commit-id --name-only -r --root HEAD -- omp/config.yml omp/extensions) ]]; then
+		printf '%s\n' "post-commit: omp/config.yml or omp/extensions/ changed; restart running OMP sessions to load it (tell the user)" >&2
+	fi
 	if ! model_pins_changed; then
 		return 0
 	fi

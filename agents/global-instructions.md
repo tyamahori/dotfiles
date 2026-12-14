@@ -69,26 +69,7 @@ passing build or a self-report, and don't hand the user a check you can run.
 Review findings, a reviewer's or your own, are hypotheses until a run or a
 cited source settles them. A change gets one independent review; the
 follow-up pass only reruns each adopted finding's check, and new findings
-below high become follow-ups, not another round (measured). Keep tests when
-requested or conventional, sized like neighboring tests.
-
-Change/build/fix work beyond a single-file edit, and any unattended or
-handed-over work, opens a done contract before the first edit:
-`done-contract new --goal … --check '<command>' [--scope '<glob>']`
-(`done-contract help`). A check exits 0 only when a requested behaviour
-holds, and at least one must fail before the work (`--guard` for refactors).
-The harness holds the turn until `done-contract verify` passes on the final
-worktree with every change in scope. Report every amendment.
-
-## Where each kind of knowledge lives
-
-Code carries the How; tests the What; commit logs the Why; match repo comment
-idioms, otherwise comments carry only the Why-not (rejected alternatives,
-non-obvious constraints).
-Docs carry discovery and operation: update canonical docs when changing
-user-facing commands, config, setup, integrations, or operational behavior,
-and state the documentation impact before committing. Record decisions that
-outlive a commit in ADRs; don't write design docs that restate the code.
+below high become follow-ups, not another round (measured).
 
 ## Per-project personal rules
 
@@ -104,23 +85,18 @@ Read the skill before starting the matching work. In read-only review sessions
 (`codex exec -s read-only`), skip these skill loads; the review prompt defines
 the criteria.
 
-- Module boundary, interface, error policy, data model, refactor beyond a
-  rename, or an ADR: `software-design`. Writing, changing, or deleting tests,
-  adding a mock or test helper, or deciding which tests new or changed
-  behaviour needs: `test-design`. A change touching auth/authz, secrets,
-  untrusted input, file or command execution, outbound requests, or CI/deploy
-  privileges loads `software-design` (security gate) and `test-design`
-  (allowed and refused cases), and gets an independent review with
-  `security-audit` in guidance mode (full audit only when asked). Report what
-  stays unverified: neither a skill nor a clean review makes a change safe.
+- A change touching auth/authz, secrets, untrusted input, file or command
+  execution, outbound requests, or CI/deploy privileges loads
+  `software-design` (security gate) and `test-design` (allowed and refused
+  cases), and gets an independent review with `security-audit` in guidance
+  mode (full audit only when asked). Report what stays unverified: neither a
+  skill nor a clean review makes a change safe.
 - Framing that needs discussion, or independent units to run unattended
   (`agent-batch`): `task-briefing`.
 - Japanese prose the user reads as a document (docs, reports, minutes, emails,
   PR descriptions, articles): `natural-japanese`, plus
   `cognitive-rhythm-writing` for pieces read start to finish. Chat replies
   follow the same norms without loading them; code comments are exempt.
-- Writing or running Python: `efficient-python`. Generated JS/TS scripts,
-  including one-offs and JS Eval cells: `efficient-ts-js`.
 - Any browser action: `browser-verify`.
 - Dockerized projects, container-only failures, a `*.local` domain that
   stops resolving, or work inside a `devvm` project VM: `orbstack-dev`.
@@ -135,11 +111,6 @@ the criteria.
 
 ## Commits and pull requests
 
-- Stack logical, self-contained commits in dependency order; never squash a
-  whole feature into one. Follow repo conventions.
-- Branch from the fresh tip of the intended base; never fork from a stale or
-  unrelated branch. Before opening a PR, `git log --oneline <base>..HEAD` must
-  show only intended commits (measured).
 - `gh` gains flags between releases, so before a `gh` subcommand you haven't
   checked this session, read `gh help <command> <subcommand>` for the
   installed version instead of relying on memory.
@@ -149,12 +120,8 @@ the criteria.
 
 ## Quality gates
 
-`semgrep-quality-gate` already runs from the global pre-commit hook; don't run
-it separately. Run `sonar-quality-gate` once before reporting a non-trivial
-implementation complete, only when `sonar-project.properties` is at the repo
-root; a failed gate blocks completion. Never loosen a gate's thresholds,
-exclusions, or suppressions to make it pass; fix the cause, or ask with the
-reason.
+Never loosen a gate's thresholds, exclusions, or suppressions to make it pass;
+fix the cause, or ask with the reason.
 
 ## Diagnosis and failures
 
@@ -230,9 +197,9 @@ Without a Git toplevel, skip the copy and say so.
   work (inspections, build, run configurations, database, Xdebug), passing the
   repo root as `projectPath`. Run configurations wait for confirmation in the
   IDE, so unattended work runs tests from the shell.
-- Slack messages posted or updated on my behalf, by any tool or identity, must
-  end exactly with `[自動投稿です。玉堀の秘書システムによるものです。]`.
-  Check the final body before sending; prefer an existing guarded wrapper.
+- Slack posts on my behalf end exactly with
+  `[自動投稿です。玉堀の秘書システムによるものです。]`; a hook checks MCP
+  posts, so check shell or API posts yourself.
 - Google Calendar: include `primary`, `kazuki.tamahori@gmail.com`, and
   `tyamahori@gmail.com` by default.
 - Before work that runs unattended for more than a few minutes (parallel
