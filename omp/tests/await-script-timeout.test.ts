@@ -9,9 +9,11 @@ function call(input: Record<string, unknown>) {
   return handler?.({ toolName: "bash", input });
 }
 
-test("await-*.sh runs async with the timeout disabled", () => {
+test("await-*.sh runs with the timeout disabled and without the removed async flag", () => {
   const input = { command: "bash .claude/skills/funadev-watch/await-event.sh", i: "x" };
-  expect(call(input)?.input).toEqual({ ...input, async: true, timeout: 0 });
+  expect(call(input)?.input).toEqual({ ...input, timeout: 0 });
+  expect(call({ ...input, async: true, timeout: 0 })?.input).toEqual({ ...input, timeout: 0 });
+  expect(call({ ...input, timeout: 0 })).toBeUndefined();
 });
 
 test("quoted await-*.sh paths are rewritten too", () => {
@@ -19,7 +21,7 @@ test("quoted await-*.sh paths are rewritten too", () => {
     `bash "$HOME/.agents/skills/herdr/scripts/await-agent.sh" --pane 1`,
     `bash '/opt/my skills/await-agent.sh'`,
   ]) {
-    expect(call({ command })?.input).toEqual({ command, async: true, timeout: 0 });
+    expect(call({ command })?.input).toEqual({ command, timeout: 0 });
   }
 });
 
@@ -40,7 +42,7 @@ test("commands that only name an await script stay synchronous", () => {
   }
   // ...while running it after another command still counts.
   const chained = "cd ~/repo && ./scripts/await-pr-change.sh o r 1";
-  expect(call({ command: chained })?.input).toEqual({ command: chained, async: true, timeout: 0 });
+  expect(call({ command: chained })?.input).toEqual({ command: chained, timeout: 0 });
 });
 
 test("named finite jobs drop name and ready instead of being rejected", () => {
@@ -56,7 +58,7 @@ test("named finite jobs drop name and ready instead of being rejected", () => {
     // name を外した後に await-*.sh の規則が当たる
     [
       { command: "bash await-event.sh", name: "w", async: true },
-      { command: "bash await-event.sh", async: true, timeout: 0 },
+      { command: "bash await-event.sh", timeout: 0 },
     ],
   ];
   for (const [input, want] of cases) expect(call(input)?.input).toEqual(want);

@@ -100,6 +100,16 @@ test("extracts edit sources and move targets in stable order", () => {
   ).toEqual(["source.ts", "destination.ts", "other file.ts"]);
 });
 
+test("extracts sloppy-mode @@:open paths and skips escaped headers", () => {
+  expect(
+    editedPaths({
+      toolName: "edit",
+      input:
+        "@@:open src/a.ts\n@@:find\nold\n@@:rep\nnew\n\\@@:open body.ts\n@@:open 'b file.md'\n@@:open local://x.md",
+    }),
+  ).toEqual(["src/a.ts", "b file.md"]);
+});
+
 test("extracts every apply_patch dialect and rejects malformed boundaries", () => {
   expect(
     editedPaths({

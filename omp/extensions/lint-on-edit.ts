@@ -71,6 +71,10 @@ export function editedPaths(event: ToolEvent): string[] {
     for (const match of patch.matchAll(/^\[([^#\r\n]+)#[0-9A-F]{4}\]$/gm)) {
       paths.add(match[1]);
     }
+    // omp 19.5.0 から既定の sloppy 形式。`\@@:open` のように逃がした行は本文なので拾わない。
+    for (const match of patch.matchAll(/^@@:open (.+)$/gm)) {
+      paths.add(unquote(match[1]));
+    }
     for (const match of patch.matchAll(/^MV (.+)$/gm)) {
       paths.add(unquote(match[1]));
     }

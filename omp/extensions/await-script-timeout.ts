@@ -1,5 +1,6 @@
 // `await-*.sh`(イベントや状態変化が起きるまで終わらない待機スクリプト)を呼ぶ bash を、
-// 常に async かつタイムアウト無効で実行させる。
+// 常にタイムアウト無効で実行させる。omp 19.4.10 で bash は `async` を受け付けなくなった
+// ので、モデルが付けた `async` も外す。
 // bash の既定タイムアウト(300秒)で待機が切られると、変化がないのに結果配信で
 // セッションが起き、context 全体を読み直すターンが数分おきに積み上がる
 // (2026-10-01〜02 の見張りで 341 回起床し、イベントは約 5 回だった)。
@@ -54,8 +55,9 @@ export default function awaitScriptTimeout(pi: ExtensionHandlerApi): void {
     let input = dropServiceArgs(original);
     // name 付きは常駐サービスで、タイムアウトの対象外なので触らない
     const awaitJob = input.name === undefined && typeof input.command === "string" && runsAwaitScript(input.command);
-    if (awaitJob && !(input.async === true && input.timeout === 0)) {
-      input = { ...input, async: true, timeout: 0 };
+    if (awaitJob && ("async" in input || input.timeout !== 0)) {
+      const { async: _async, ...rest } = input;
+      input = { ...rest, timeout: 0 };
     }
     return input === original ? undefined : { input };
   });
