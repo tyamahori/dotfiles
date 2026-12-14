@@ -126,6 +126,17 @@ class ReviewRoundsTest(unittest.TestCase):
         self.assertIn("レビュー呼出 中央値 4・最大 4", out)
         self.assertIn("全稼働の 33%", out)
 
+    def test_quoted_pane_name_does_not_hide_the_review_command(self) -> None:
+        t = time.time() - 60
+        commands = [
+            """herdr pane run "my pane" 'codex exec review'""",
+            '''herdr pane run 'my pane' "claude -p 'security check'"''',
+            """herdr pane run "review pane" 'git status'""",
+        ]
+        calls = [{"id": str(i), "name": "bash", "arguments": {"command": cmd}} for i, cmd in enumerate(commands)]
+        out, _ = self.run_script({"one": [message("user", t), message("assistant", t + 10, t, calls)]})
+        self.assertIn("レビュー呼出 中央値 2・最大 2", out)
+
     def test_direct_review_launches_with_multiline_prompts(self) -> None:
         t = time.time() - 3 * 3600
         commands = [

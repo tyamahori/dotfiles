@@ -21,11 +21,21 @@ from pathlib import Path
 
 REVIEW_AGENTS = {"reviewer", "cross-reviewer", "security-reviewer"}
 REVIEW_COMMAND = re.compile(
-    r"""(?:herdr\s+pane\s+run\s.*?["'])?(?:codex\s+(?:review|exec)|claude\s+-p)\b"""
+    r"""(?:herdr\s+pane\s+run\s.*["'])?(?:codex\s+(?:review|exec)|claude\s+-p)\b"""
 )
 REVIEW_REQUEST = re.compile(r"""(?:bash\s+)?(?:\S*/)?send\.sh["']?\s.*?--tag(?:\s+|=)review-req(?:\s|$)""")
 # これより長い間隔はユーザー不在か外部の待機であり、作業時間に数えない。
 IDLE_SECONDS = 3600
+
+
+def _is_review_command(command: str, code: str) -> bool:
+    if "--record-only" not in command and REVIEW_REQUEST.match(command):
+        return True
+    if not REVIEW_COMMAND.match(command):
+        return False
+    # heredoc や複数行の引用では、依頼文がコマンドの行に収まらない。
+    prompt = code if "<<" in code or command.count('"') % 2 or command.count("'") % 2 else command
+    return re.search(r"review|security", prompt, re.IGNORECASE) is not None
 
 
 def is_review(call: dict) -> bool:
@@ -44,13 +54,8 @@ def is_review(call: dict) -> bool:
         command = part.lstrip()
         if is_eval:
             command = re.sub(r"""^(?:await\s+)?sh(?:\(["']|`)""", "", command)
-        if "--record-only" not in command and REVIEW_REQUEST.match(command):
+        if _is_review_command(command, code):
             return True
-        if REVIEW_COMMAND.match(command):
-            # heredoc で依頼文を先にファイルへ書き、同じ呼出で CLI に渡す場合もある。
-            prompt = code if "<<" in code or command.count('"') % 2 or command.count("'") % 2 else command
-            if re.search(r"review|security", prompt, re.IGNORECASE):
-                return True
     return False
 
 
