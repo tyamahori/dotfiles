@@ -6,15 +6,15 @@
 # ~/.agents/skills and are covered by `npx skills check` instead. Vendoring
 # is used when the repo depends on the skill's files (scripts/japanese-prose-lint
 # calls natural-japanese/scripts/lint.py) or carries deliberate local edits:
-# those edits live in <skill>/local.patch and are re-applied after every sync,
-# so a sync that no longer applies cleanly stops instead of silently dropping
-# them.
+# those edits live in <skill>/local.patch. Apply the patch in the temporary
+# clone before syncing any files. A conflict leaves the vendored files and
+# recorded commit unchanged.
 #
 # Usage: scripts/skill-sync [--check | --apply] [skill ...]
 #   --check  (default) report skills whose upstream HEAD differs from the
 #            recorded commit; exit 1 when any is behind.
-#   --apply  replace the vendored files with upstream, re-apply local.patch,
-#            record the new commit. Review with git diff, then commit.
+#   --apply  apply local.patch to upstream, sync the result, and record the
+#            new commit. Review with git diff, then commit.
 set -euo pipefail
 
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
@@ -75,20 +75,22 @@ for name in "${skills[@]}"; do
 		echo "skill-sync: $name: $subpath not found in upstream" >&2
 		exit 2
 	fi
-	rsync -a --delete \
-		--exclude .openskills.json --exclude local.patch --exclude __pycache__ --exclude .git \
-		"$work/src/$subpath/" "$dir/"
 	if [ -f "$dir/local.patch" ]; then
-		# --directory scopes patch paths to the skill dir. No --3way: it needs
-		# the index to match the worktree, which rsync just invalidated.
-		if ! git -C "$root" apply --directory="agents/skills/$name" "$dir/local.patch"; then
+		# git apply rejects paths prefixed with ./ even for a whole-repo skill.
+		prefix=${subpath#./}
+		if [ "$prefix" = . ]; then prefix=; fi
+		if ! git -C "$work/src" apply --directory="$prefix" "$dir/local.patch"; then
 			echo "skill-sync: $name: local.patch no longer applies; resolve by hand, then regenerate local.patch (see README)" >&2
 			exit 1
 		fi
 	fi
-	# shellcheck disable=SC2016 # $c/$t are jaq variables, not shell
-	jaq -i --arg c "$head" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-		'.commit = $c | .installedAt = $t' "$marker"
+	# shellcheck disable=SC2016 # $c/$t are jq variables, not shell
+	jq -e --arg c "$head" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+		'.commit = $c | .installedAt = $t' "$marker" >"$work/marker"
+	rsync -ac --delete \
+		--exclude .openskills.json --exclude local.patch --exclude __pycache__ --exclude .git \
+		"$work/src/$subpath/" "$dir/"
+	mv "$work/marker" "$marker"
 	rm -rf "$work"
 	trap - EXIT
 	echo "skill-sync: $name: synced to $head; review with git diff agents/skills/$name"

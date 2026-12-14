@@ -531,12 +531,15 @@ no live probes, paid scans, or Strix runs.
 
 `scripts/skill-sync --check` compares the recorded commit with upstream HEAD;
 `update-tools` runs it so drift shows up during the routine update.
-`scripts/skill-sync --apply` replaces the files with upstream, re-applies
-`local.patch`, and records the new commit; review with `git diff` and commit.
-If the patch stops applying, resolve by hand and regenerate it: copy the
-upstream subpath into a scratch git repo, commit it, rsync the vendored
-directory over it (excluding `.openskills.json` and `local.patch`), and save
-`git diff` as `local.patch`.
+`scripts/skill-sync --apply` applies `local.patch` in a temporary clone,
+then syncs the patched files and records the new commit. Review with `git diff`
+and commit. A patch conflict leaves that skill and its recorded commit unchanged.
+To resolve a conflict, copy the new upstream skill into a scratch Git repo
+and commit it. Reapply only the intended local edits there by hand, using
+the old patch as a guide. Stage the edited, added, and deleted paths in the
+scratch repo and save `git diff --cached --binary` as the vendored skill's
+`local.patch`.
+Then rerun `scripts/skill-sync --apply <skill>`.
 
 `scripts/tool-release-review` runs near the end of `update-tools`. When
 the installed herdr, omp, Claude Code, or Codex version differs from the last
