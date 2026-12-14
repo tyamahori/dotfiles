@@ -722,7 +722,10 @@ const daemonExe = (box: Box, version: string) =>
 test("first run reports old, current, unmapped, and bundled executables separately, without session secrets", async () => {
   const box = setup();
   const world = before(box);
+  const agy = join(box.bin, "agy");
+  writeStub(agy, `echo 2.0.0`);
   world.procs.push(
+    { pid: 503, ppid: 1, name: "agy", exe: agy },
     { pid: 500, ppid: 1, name: "grok" },
     { pid: 501, ppid: 1, name: "codex", exe: "/Applications/ChatGPT.app/Contents/Resources/codex" },
     { pid: 502, ppid: 1, name: "codex", exe: daemonExe(box, "1.0.0") },
@@ -739,6 +742,7 @@ test("first run reports old, current, unmapped, and bundled executables separate
   expect(tool("omp").running[0].version).toBe("1.0.0");
   expect(tool("omp").installed.version).toBe("2.0.0");
   expect(tool("claude").running.map((row: { state: string }) => row.state)).toEqual(["current"]);
+  expect(tool("agy").running).toMatchObject([{ pid: 503, state: "current" }]);
   expect(tool("grok").running.map((row: { state: string }) => row.state)).toEqual(["unknown"]);
   expect(tool("codex").running.map((row: { role: string; state: string }) => [row.role, row.state])).toEqual([
     ["embedded", "external"],

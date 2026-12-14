@@ -10,7 +10,7 @@ export type AgentId = (typeof AGENT_IDS)[number];
 // Detected so an old one counts in a session's reasons and holds cleanup, but never restarted: how
 // Herdr restores its conversation is unmeasured.
 type PaneTool = AgentId | "agy";
-// The cask's agy wrapper execs this file, so ps and Herdr name the process after it.
+// Old sessions can still be running the cask's antigravity executable.
 const PROCESS_NAMES: Partial<Record<ToolId, string>> = { agy: "antigravity" };
 
 export const TOOL_LABELS: Record<ToolId, string> = {
@@ -24,7 +24,7 @@ export const TOOL_LABELS: Record<ToolId, string> = {
 };
 
 export function toolOfProcess(name: string): ToolId | undefined {
-  return TOOL_IDS.find((id) => (PROCESS_NAMES[id] ?? id) === name);
+  return TOOL_IDS.find((id) => id === name || PROCESS_NAMES[id] === name);
 }
 
 export type Proc = {
