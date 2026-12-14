@@ -42,7 +42,11 @@ function setupRepo() {
 test.each<[string, string[], boolean]>([
   ["a work commit that sweeps up a journal entry is refused", ["docs/ops/2026-01-01-session.md", "scripts/a"], false],
   ["a journal deletion riding on a work commit is refused", ["scripts/a"], false],
-  ["the owner's journal-only commit passes", ["docs/ops/2026-01-01-session.md", "docs/ops/2026-01-02-session.md"], true],
+  [
+    "the owner's journal-only commit passes",
+    ["docs/ops/2026-01-01-session.md", "docs/ops/2026-01-02-session.md"],
+    true,
+  ],
   ["a commit without journal files passes", ["scripts/a", "docs/guide.md"], true],
 ])("%s", (name, paths, accepted) => {
   const { sh, write } = setupRepo();

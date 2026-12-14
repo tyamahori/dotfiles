@@ -207,7 +207,9 @@ test("a declared coverage report that was not generated stops the gate before an
     const missing = f.run([], { SONAR_TOKEN: "t" });
 
     expect(missing.exitCode).toBe(1);
-    expect(missing.stderr.toString()).toContain("coverage report cov/python.xml (sonar.python.coverage.reportPaths) is missing");
+    expect(missing.stderr.toString()).toContain(
+      "coverage report cov/python.xml (sonar.python.coverage.reportPaths) is missing",
+    );
     expect(existsSync(join(f.home, "args"))).toBe(false);
 
     writeFileSync(join(f.repo, "cov/python.xml"), "<coverage/>\n");
