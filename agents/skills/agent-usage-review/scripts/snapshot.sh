@@ -733,7 +733,7 @@ fi
 echo
 echo "### 既定外モデルで始まった main セッション"
 echo
-echo '> model_change を持たずに既定（modelRoles.default）以外のモデルで最初の応答をした main セッションを、モデル別に数える。newSession() は live model を引き継ぐので、フォールバック中のモデルが handoff の連鎖で残ると現れる（2026-11-27〜12-03 に実例）。'
+echo '> 最初の応答前に model_change がなく、応答モデルが現在の modelRoles.default の候補に含まれない main セッションを数える。開始当時の設定とは異なる場合がある。'
 echo
 OMP_DEFAULT_MODEL="$(sed -n 's/^[[:space:]]*default:[[:space:]]*//p' "$OMP_CONFIG" 2>/dev/null | sed -n '1p')"
 if [ -d "$OMP_SESSIONS" ] && [ -n "$OMP_DEFAULT_MODEL" ]; then
@@ -748,8 +748,9 @@ if [ -d "$OMP_SESSIONS" ] && [ -n "$OMP_DEFAULT_MODEL" ]; then
 					def epoch: sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601;
 					first(inputs | select(.type == "model_change" or (.type == "message" and .message.role == "assistant")))
 					| select(.type == "message" and (try (.timestamp | epoch) catch 0) >= $cutoff_epoch)
-					| (.message.provider + "/" + .message.model)
-					| select(. != $default)
+					| (.message.provider + "/" + .message.model) as $model
+					| $default | split(",") | map(gsub("^[[:space:]]+|[[:space:]]+$"; ""))
+					| select(index($model) == null) | $model
 				' "$file" 2>/dev/null
 			done | sort | uniq -c | sort -rn | awk '{ print $2 "\t" $1 }'
 	)"

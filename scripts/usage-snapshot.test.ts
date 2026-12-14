@@ -374,7 +374,11 @@ test("snapshot counts main sessions that answered first on a non-default model w
   });
   const sol = reply("openai-codex", "gpt-6.1-sol");
   mkdirSync(resolve(home, ".omp/agent"), { recursive: true });
-  writeFileSync(resolve(home, ".omp/agent/config.yml"), "modelRoles:\n  default: anthropic/claude-opus-5-5\n");
+  writeFileSync(
+    resolve(home, ".omp/agent/config.yml"),
+    "modelRoles:\n  default: openai-codex/gpt-6.3-astra , anthropic/claude-opus-5-5\n",
+  );
+  jsonl(".omp/agent/sessions/p/first.jsonl", [reply("openai-codex", "gpt-6.3-astra")]);
   // Inherited the fallback model through a handoff: counted, twice.
   jsonl(".omp/agent/sessions/p/a.jsonl", [sol, sol]);
   jsonl(".omp/agent/sessions/p/b.jsonl", [sol]);
