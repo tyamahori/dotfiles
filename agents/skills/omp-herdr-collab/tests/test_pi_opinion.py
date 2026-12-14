@@ -41,11 +41,14 @@ exit "$STATUS"
     def test_only_read_tools_and_one_literal_question(self):
         question = "--tools bash\n@private\n$(touch injected)\n設計を見て".encode()
         result = self.ask(question)
-        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b"opinion", b""))
+        self.assertEqual((result.returncode, result.stderr), (0, b""))
+        self.assertEqual(result.stdout, b"Pi (anthropic/claude-opus-5-5)\nopinion")
         self.assertTrue((self.root / "brief").read_bytes().endswith(question))
         self.assertFalse((self.root / "injected").exists())
         args = (self.root / "args").read_text().splitlines()
         self.assertEqual(args.count("--print"), 1)
+        self.assertEqual(args[args.index("--model") + 1], "anthropic/claude-opus-5-5")
+        self.assertEqual(args[args.index("--thinking") + 1], "high")
         self.assertEqual(args[args.index("--tools") + 1], "read,grep,find,ls")
         self.assertLessEqual(
             {"--no-session", "--no-extensions", "--no-skills", "--no-approve",
@@ -61,14 +64,22 @@ exit "$STATUS"
         self.assertNotEqual(self.ask(herdr="").returncode, 0)
         self.assertNotEqual(self.ask(b"review", "--extension", "other").returncode, 0)
         self.assertFalse((self.root / "args").exists())
-        self.assertEqual(self.ask(b"x" * 65536).stdout, b"opinion")
+        self.assertEqual(self.ask(b"x" * 65536).stdout, b"Pi (anthropic/claude-opus-5-5)\nopinion")
 
     def test_no_partial_or_empty_answer(self):
-        for status, answer in [(1, "partial"), (0, " \n")]:
-            result = self.ask(status=status, answer=answer)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertEqual(result.stdout, b"")
-            self.assertNotIn(b"private diagnostic", result.stderr)
+        for status, answer in [(1, "partial"), (0, ""), (0, " \n"), (0, "\u3000"), (0, "\u00a0"), (0, b"\xff")]:
+            with self.subTest(status=status, answer=answer):
+                result = self.ask(status=status, answer=answer)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, b"")
+                self.assertNotIn(b"private diagnostic", result.stderr)
+                self.assertNotIn(b"Traceback", result.stderr)
+
+    def test_preserves_whitespace_around_answer(self):
+        answer = "\u3000根拠あり\u00a0\n"
+        result = self.ask(answer=answer)
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, b"Pi (anthropic/claude-opus-5-5)\n" + answer.encode())
 
     def test_missing_pi(self):
         self.pi.unlink()
