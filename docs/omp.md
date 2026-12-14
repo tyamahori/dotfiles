@@ -551,6 +551,7 @@ compaction 回数・churn 率を macOS 通知で知らせます。気になる�
 
 `claude/settings.json`、`codex/config.toml`、`omp/config.yml` のモデルピンは
 `scripts/model-pins` で確認します。
+OMP では `modelRoles` と、`retry.fallbackChains` に並べた退避先が対象です。
 `check` は前回レビュー済みの値との差分を示し、レビュー完了後の `ack` が現在値を記録します。
 
 これらのファイルを変えた commit の post-commit hook と、月曜の

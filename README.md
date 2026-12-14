@@ -992,7 +992,8 @@ delete it, and the session becomes eligible again.
 ### Model migration review
 
 `scripts/model-pins` reports the model pins in `claude/settings.json`,
-`codex/config.toml`, and `omp/config.yml`. Its `check` command compares them
+`codex/config.toml`, and `omp/config.yml`; for OMP that covers `modelRoles`
+and each `retry.fallbackChains` entry. Its `check` command compares them
 with the last reviewed values; `ack` records the current values after a
 completed review.
 
