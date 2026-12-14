@@ -223,6 +223,11 @@ if [[ "$OSTYPE" == linux* || -n "$SSH_CONNECTION" ]] || (( EUID == 0 )); then
   export STARSHIP_HOST="${(%):-%n@%m }"
 fi
 
+# Treat review prompts as text, never as options that could enable more tools.
+pi-review() {
+  command pi --tools read,grep,find,ls --no-extensions --no-skills --no-session -- "$@"
+}
+
 # omp: ~ で起動しても temp ディレクトリへ自動退避せずカレントで開く。
 # quota退避はOMP本体のusage-aware fallbackが全起動経路で処理する。
 omp() {

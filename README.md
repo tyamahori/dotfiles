@@ -20,10 +20,11 @@ cd ~/project/dotfiles
 1. `scripts/init` — install Homebrew (macOS), Nix, and Devbox
 2. `scripts/devbox` — link `devbox/devbox.json` and `devbox/devbox.lock` into devbox global, install the pinned packages (including `gh` and the Copilot CLI), install Bun from its official distribution, and install lockfile-pinned dependencies for local hooks
 3. `scripts/apps` — macOS: install the repository Brewfile; Linux: install Claude Code from Anthropic's signed apt repository (latest channel), Docker CE from Docker's signed apt repository (adding you to the `docker` group), and Ghostty from the Ubuntu archive when the release ships it (26.04 and later; skipped on the 24.04 VM) (asks for sudo), Codex with npm, OMP with its upstream installer, and `ax` from its upstream release binary. It stops if the Docker snap is installed: remove it first with `sudo snap remove --purge docker` (this deletes the snap's images and volumes), because its AppArmor profile can block dockerd's DNS lookups so every pull fails
-4. `scripts/python` — install the latest CPython via `uv`, register it as the global `python` / `python3`, and install or upgrade the debugpy and Strix CLI tools
-5. `scripts/link` — local placement only: create the stable `~/dotfiles` alias, symlink dotfiles, shared instructions, runtime adapters, and OMP configuration, set this repo's `core.hooksPath`, and load launchd jobs (macOS). It also writes files derived from what is installed: the herdr skill and agent-state hook scripts (from the `herdr` binary), and the Codex `skills.config` entry; on Linux it removes the Ghostty GL wrapper and desktop entry that older links generated. It never touches the network, so it is safe to rerun after any pull
-6. `scripts/agent-tools` — install what is missing from the network: Playwright tooling, Plannotator, the `global_skills` set, and the Codex ponytail plugin
-7. `scripts/omp-plugins` — install the declared OMP plugin set (`omp plugin install`)
+4. `scripts/pi-setup` — install Pi with Bun
+5. `scripts/python` — install the latest CPython via `uv`, register it as the global `python` / `python3`, and install or upgrade the debugpy and Strix CLI tools
+6. `scripts/link` — local placement only: create the stable `~/dotfiles` alias, symlink dotfiles, shared instructions, runtime adapters, and OMP configuration, set this repo's `core.hooksPath`, and load launchd jobs (macOS). It also writes files derived from what is installed: the herdr skill and agent-state hook scripts (from the `herdr` binary), and the Codex `skills.config` entry; on Linux it removes the Ghostty GL wrapper and desktop entry that older links generated. It never touches the network, so it is safe to rerun after any pull
+7. `scripts/agent-tools` — install what is missing from the network: Playwright tooling, Plannotator, the `global_skills` set, and the Codex ponytail plugin
+8. `scripts/omp-plugins` — install the declared OMP plugin set (`omp plugin install`)
 
 Spotlight indexing is no longer disabled by setup; run `scripts/disable-spotlight`
 to opt in (undo with `sudo mdutil -a -i on`).
@@ -279,6 +280,23 @@ files do not configure.
 日常の起動方法、セッション操作、モデル運用、local memory、自動学習、定期レビュー、設定変更、トラブル対応は [`docs/omp.md`](docs/omp.md) にまとめています。
 
 最短では、対象リポジトリで `omp`、場所を間違えたくない場合は `omp-repo <repository-path>`、非 trivial な実装は `omp-build` を使います。
+
+## Pi
+
+Use `pi` for a normal [Pi](https://pi.dev/) session. Run `/login` in Pi to
+connect a provider. Pi keeps its own configuration under `~/.pi/agent`;
+the OMP configuration and credentials are not linked there.
+
+For a second opinion, open a new zsh shell and run `pi-review` or
+`pi-review "Review the error handling in src/"`. The model gets only
+`read`, `grep`, `find`, and `ls`. This shortcut disables extensions
+(including MCP), skills, and session persistence. Project instructions
+still apply. It does not sandbox file access.
+
+On an existing machine, run `./scripts/pi-setup` to install or update just
+Pi. On macOS and Linux, `update-tools` runs the same script to pick up
+`@earendil-works/pi-coding-agent@latest` directly from npm via Bun, without
+running package lifecycle scripts. Do not install a second copy via Homebrew.
 
 ## Agent instructions
 
@@ -1186,7 +1204,7 @@ This command does not schedule updates or upgrade installed tools.
    global skills (`npx skills update -g`).
 5. The Plannotator CLI, when its version is behind the latest GitHub release,
    through its installer with `--verify-attestation`.
-6. `bun upgrade`, `scripts/python`, `uv tool upgrade --all`, `npm update -g`,
+6. `bun upgrade`, `scripts/pi-setup` (Pi CLI), `scripts/python`, `uv tool upgrade --all`, `npm update -g`,
    then `omp-apply`.
 7. Hook state older than a week in `~/.cache` (`agent-japanese-prose`,
    `agent-fail-fast`), the herdr skill, `skill-sync --check`, and
@@ -1208,7 +1226,7 @@ This command does not schedule updates or upgrade installed tools.
    cannot be made, the GC is skipped. Rollback to an older generation is gone
    afterwards. Devbox owns the Nix packages, so the default Nix profile stays
    empty and needs no `nix profile upgrade`.
-10. Reports any AI CLI (claude, codex, omp, herdr, grok, cursor-agent,
+10. Reports any AI CLI (claude, codex, omp, pi, herdr, grok, cursor-agent,
    kiro-cli, copilot, plannotator, and others) that has a second, different
    copy on PATH: the first one runs and the updated one never does. Remove
    the copy the owning layer does not manage.
@@ -1248,6 +1266,7 @@ duplicate silently shadows the brew copy and forks behavior.
   `https://bun.com/install` so security updates do not wait for nixpkgs.
   `update-tools` updates it with `bun upgrade`. Do not add Bun back
   to Devbox or Homebrew.
+- **Bun global** (`scripts/pi-setup`) — install and update the [Pi CLI](#pi) directly from npm on macOS and Linux.
 - **`~/.Brewfile`** (`scripts/apps`) — macOS-integrated tools and casks:
   anything touching Keychain, launchd, notifications, or a GUI.
   `homebrew/brew.env` lists CLIs owned by other layers in

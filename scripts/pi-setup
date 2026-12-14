@@ -1,0 +1,6 @@
+#!/bin/bash
+set -euo pipefail
+
+# Keep the caller's project configuration and OMP's Bun preload out of global installs.
+cd "$HOME"
+exec env -u BUN_OPTIONS "$HOME/.bun/bin/bun" add --global --ignore-scripts --no-cache @earendil-works/pi-coding-agent@latest

@@ -31,6 +31,7 @@ function sandbox() {
   mkdirSync(bin, { recursive: true });
   mkdirSync(join(home, ".bun/bin"), { recursive: true });
   copyFileSync(resolve(import.meta.dir, "update-tools"), join(scripts, "update-tools"));
+  copyFileSync(resolve(import.meta.dir, "pi-setup"), join(scripts, "pi-setup"));
   copyFileSync(resolve(import.meta.dir, "tool-restart-apply.command"), join(scripts, "tool-restart-apply.command"));
   for (const name of ["skill-sync", "tool-release-review", "agent-tools", "omp-apply"])
     stub(join(scripts, name), "exit 0");
@@ -244,7 +245,7 @@ test.each([
   }
 });
 
-test("bun upgrade still runs when the caller's environment sets BUN_OPTIONS", () => {
+test("Bun and Pi both update without the caller's BUN_OPTIONS", () => {
   const { home, run } = sandbox();
   // Real bun upgrade refuses to run when BUN_OPTIONS carries a --preload.
   stub(join(home, ".bun/bin/bun"), '[ -n "${BUN_OPTIONS+x}" ] && exit 3; echo "$*" >>"$HOME/bun.log"');
@@ -252,7 +253,16 @@ test("bun upgrade still runs when the caller's environment sets BUN_OPTIONS", ()
   const result = run("Darwin", "none", [], { BUN_OPTIONS: "--preload=/tmp/hook.cjs" });
 
   expect(result.exitCode).toBe(0);
-  expect(readFileSync(join(home, "bun.log"), "utf8")).toBe("upgrade\n");
+  expect(readFileSync(join(home, "bun.log"), "utf8").trim().split("\n")).toEqual([
+    "upgrade",
+    "add --global --ignore-scripts --no-cache @earendil-works/pi-coding-agent@latest",
+  ]);
+});
+
+test("a failed Pi update sets the exit status even when Bun itself upgraded", () => {
+  const { home, run } = sandbox();
+  stub(join(home, ".bun/bin/bun"), '[ "$1" = upgrade ] || exit 7');
+  expect(run("Linux", "none").exitCode).toBe(7);
 });
 
 test("Claude plugins update once each in user scope, skipping project-only and builtin ones", () => {

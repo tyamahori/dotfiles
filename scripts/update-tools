@@ -156,6 +156,7 @@ fi
 # OMP sessions export BUN_OPTIONS=--preload=…, which bun upgrade reads as a
 # package name and refuses to run.
 [ -x "$HOME/.bun/bin/bun" ] && run env -u BUN_OPTIONS "$HOME/.bun/bin/bun" upgrade
+run "$here/pi-setup"
 run "$here/python"
 has uv && run uv tool upgrade --all
 # ~/.npm-global: CLIs installed with npm -g (Linux codex among them).
@@ -240,7 +241,7 @@ fi
 
 # A copy earlier on PATH wins over the one updated above and never moves (a
 # stale ~/.local/bin/grok once shadowed the grok-build cask).
-for tool in claude codex omp herdr grok agy agent cursor-agent kiro-cli copilot qwen plannotator hunk jbcontext ollama; do
+for tool in claude codex omp pi herdr grok agy agent cursor-agent kiro-cli copilot qwen plannotator hunk jbcontext ollama; do
 	found=$(type -ap "$tool")
 	[ -n "$found" ] || continue
 	copies=$(printf '%s\n' "$found" | while IFS= read -r path; do realpath "$path"; done | sort -u | wc -l)

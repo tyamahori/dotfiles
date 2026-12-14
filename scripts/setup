@@ -16,6 +16,7 @@ fi
 "${SCRIPT_DIR}/devbox"
 eval "$(devbox global shellenv)"
 "${SCRIPT_DIR}/apps"
+"${SCRIPT_DIR}/pi-setup"
 "${SCRIPT_DIR}/python"
 "${SCRIPT_DIR}/link"
 "${SCRIPT_DIR}/agent-tools"
