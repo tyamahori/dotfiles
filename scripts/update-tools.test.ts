@@ -37,6 +37,7 @@ function sandbox() {
     stub(join(scripts, name), "exit 0");
   stub(join(scripts, "tool-restart"), '[ "$FAIL" = tool-restart ] && exit 1; exit 0');
   stub(join(scripts, "python"), '[ "$FAIL" = python ] && exit 3; exit 0');
+  stub(join(scripts, "cli-setup"), '[ "$FAIL" = cli-setup ] && exit 4; exit 0');
   stub(join(bin, "omp"), '[ "$FAIL" = omp ] && exit 3; exit 0');
   stub(join(home, ".bun/bin/bun"), '[ "$FAIL" = bun ] && exit 3; exit 0');
   stub(join(bin, "brew"), 'echo "$*" >>"$HOME/brew.log"; [ "$FAIL" = "$1" ] && exit 3; exit 0');
@@ -56,6 +57,8 @@ test.each([
   ["Darwin", "upgrade", 3, false],
   ["Darwin", "cleanup", 3, true],
   ["Darwin", "python", 3, true],
+  ["Darwin", "cli-setup", 4, true],
+  ["Linux", "cli-setup", 0, false],
   ["Darwin", "bun", 3, true],
   // tool-restart --cleanup-check reports a process still on an old keg.
   ["Darwin", "tool-restart", 0, false],

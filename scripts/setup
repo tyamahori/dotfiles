@@ -16,6 +16,10 @@ fi
 "${SCRIPT_DIR}/devbox"
 eval "$(devbox global shellenv)"
 "${SCRIPT_DIR}/apps"
+if [ "$(uname)" = Darwin ]; then
+	export PATH="$HOME/.local/bin:$HOME/.bun/bin:$PATH"
+	"${SCRIPT_DIR}/cli-setup"
+fi
 "${SCRIPT_DIR}/pi-setup"
 "${SCRIPT_DIR}/python"
 "${SCRIPT_DIR}/link"

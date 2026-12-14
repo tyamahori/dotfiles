@@ -20,7 +20,7 @@ cd ~/project/dotfiles
 1. `scripts/init` — install Homebrew (macOS), Nix, and Devbox
 2. `scripts/devbox` — link `devbox/devbox.json` and `devbox/devbox.lock` into devbox global, install the pinned packages (including `gh` and the Copilot CLI), install Bun from its official distribution, and install lockfile-pinned dependencies for local hooks
 3. `scripts/apps` — macOS: install the repository Brewfile; Linux: install Claude Code from Anthropic's signed apt repository (latest channel), Docker CE from Docker's signed apt repository (adding you to the `docker` group), and Ghostty from the Ubuntu archive when the release ships it (26.04 and later; skipped on the 24.04 VM) (asks for sudo), Codex with npm, OMP with its upstream installer, and `ax` from its upstream release binary. It stops if the Docker snap is installed: remove it first with `sudo snap remove --purge docker` (this deletes the snap's images and volumes), because its AppArmor profile can block dockerd's DNS lookups so every pull fails
-4. `scripts/pi-setup` — install Pi with Bun
+4. `scripts/cli-setup` (macOS) — install the [upstream CLIs](#package-layering); `scripts/pi-setup` (both platforms) — install Pi with Bun
 5. `scripts/python` — install the latest CPython via `uv`, register it as the global `python` / `python3`, and install or upgrade the debugpy and Strix CLI tools
 6. `scripts/link` — local placement only: create the stable `~/dotfiles` alias, symlink dotfiles, shared instructions, runtime adapters, and OMP configuration, set this repo's `core.hooksPath`, and load launchd jobs (macOS). It also writes files derived from what is installed: the herdr skill and agent-state hook scripts (from the `herdr` binary), and the Codex `skills.config` entry; on Linux it removes the Ghostty GL wrapper and desktop entry that older links generated. It never touches the network, so it is safe to rerun after any pull
 7. `scripts/agent-tools` — install what is missing from the network: Playwright tooling, Plannotator, the `global_skills` set, and the Codex ponytail plugin
@@ -1197,6 +1197,7 @@ This command does not schedule updates or upgrade installed tools.
 2. `devbox global update`.
 3. `scripts/agent-tools`: installs newly declared agent tooling and, in an
    interactive terminal, updates herdr plugins after herdr's own preview.
+   On macOS, `scripts/cli-setup` then updates the upstream CLIs before their plugins.
 4. AI plugins and skills: Claude Code marketplaces and every user-scope plugin
    (`claude plugin update`, which shows a changed install command for
    confirmation), Codex marketplaces, OMP marketplace plugins
@@ -1267,11 +1268,25 @@ duplicate silently shadows the brew copy and forks behavior.
   `update-tools` updates it with `bun upgrade`. Do not add Bun back
   to Devbox or Homebrew.
 - **Bun global** (`scripts/pi-setup`) — install and update the [Pi CLI](#pi) directly from npm on macOS and Linux.
+- **Upstream CLIs on macOS** (`scripts/cli-setup`) — Bun installs `portless`
+  and `@google/gemini-cli` globally. TypeScript Language Server has a private
+  TypeScript 6 under `~/.local/share/typescript-language-server` so Devbox
+  still supplies `tsc`. Claude Code (latest), Codex, Antigravity CLI, Kiro CLI,
+  Grok and Cursor Agent use their official distributions in `~/.local/bin`.
+  `agent` belongs to Grok; use `cursor-agent` for Cursor. The Cursor launcher
+  disables background updates because Cursor would overwrite `agent`.
+  Update it with `update-tools`, not `cursor-agent update`.
+  To migrate an existing Mac, run `./scripts/cli-setup`, open a new shell,
+  and check `type -a` and `--version` for each replacement. Once sessions
+  using the old binaries have exited, uninstall only the installed Homebrew
+  copies (`portless`, `gemini-cli`, `typescript-language-server` and casks
+  `claude-code@latest`, `codex`, `antigravity-cli`, `kiro-cli`, `grok-build`,
+  `cursor-cli`). Never use `--zap`: it can delete logins or the new binaries.
 - **`~/.Brewfile`** (`scripts/apps`) — macOS-integrated tools and casks:
   anything touching Keychain, launchd, notifications, or a GUI.
   `homebrew/brew.env` lists CLIs owned by other layers in
-  `HOMEBREW_FORBIDDEN_FORMULAE`, so brew refuses to install a duplicate; keep
-  it in sync when adding a non-Homebrew tool that also exists as a formula.
+  `HOMEBREW_FORBIDDEN_FORMULAE` and `HOMEBREW_FORBIDDEN_CASKS`, so brew
+  refuses duplicates. Keep both lists in sync when changing owners.
 - **Linux** — the Brewfile's CLI formulae (zsh plugins, ripgrep, fd, jaq,
   ast-grep, hunk, and so on) are devbox packages restricted with
   `--platform x86_64-linux,aarch64-linux`, so macOS keeps the brew copy. apt

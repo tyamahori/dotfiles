@@ -19,9 +19,7 @@ function readJson(path: string): Record<string, unknown> | undefined {
   }
 }
 
-// The CLIs are installed on every machine by the shared Brewfile, but only some machines sign in,
-// so the tools are offered only where their CLI holds credentials. Checked once at load: signing in
-// or out takes effect in the next OMP process.
+// Credentials are machine-local. Checked once at load: signing in or out takes effect in the next OMP process.
 function grokSignedIn(home: string): boolean {
   // `grok login` writes one entry per account; a missing or empty file means no account is signed in.
   return Object.keys(readJson(join(home, ".grok", "auth.json")) ?? {}).length > 0;

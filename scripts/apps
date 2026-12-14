@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # OS application layer, after scripts/devbox (Linux needs its node).
-# macOS: the Brewfile (casks and the claude-code / codex / omp CLIs; mas lines are commented out).
+# macOS: the Brewfile (including OMP); scripts/cli-setup owns upstream CLIs.
 # Linux: those CLIs have no Brewfile, so Claude Code and Docker CE come from
 # their apt repos and the rest are installed per user; Copilot CLI comes from
 # devbox on both OSes. Versions follow upstream latest.

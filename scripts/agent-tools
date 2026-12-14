@@ -43,7 +43,7 @@ fi
 #   mode for risk-triggered reviews (software-design's security gate) and
 #   its full six-phase audit only on an explicit request.
 # - portless, oauth: the upstream `npx skills add vercel-labs/portless` set for
-#   the portless CLI (installed from ~/.Brewfile).
+#   the portless CLI (scripts/cli-setup on macOS).
 # - unslop: polishes existing app screens and landing pages that look
 #   AI-made (docs/design-skills.md). Its bundled scripts are not used.
 global_skills=(

@@ -1,0 +1,155 @@
+#!/bin/bash
+# macOS only. Install missing tools and update existing ones without asking
+# Homebrew to uninstall anything: old sessions can still need those files.
+set -uo pipefail
+[[ $(uname) == Darwin ]] || exit 0
+cd "$HOME" || exit 1
+unset BUN_OPTIONS
+bin="$HOME/.local/bin"
+share="$HOME/.local/share"
+bun="$HOME/.bun/bin/bun"
+export PATH="$bin:$PATH"
+mkdir -p "$bin" "$share" || exit 1
+stage=$(mktemp -d "$HOME/.local/.cli-setup.XXXXXXXX") || exit 1
+trap 'rm -rf "$stage"' EXIT
+
+fetch() {
+	curl -q -fsSL --proto '=https' --proto-redir '=https' "$1" -o "$2"
+}
+
+bun_clis() {
+	"$bun" add --global --ignore-scripts --no-cache portless@latest @google/gemini-cli@latest
+}
+
+ts_server() {
+	# The server requires TS 6. Do not shadow Devbox's tsc.
+	local dir="$share/typescript-language-server"
+	mkdir -p "$dir"
+	cd "$dir"
+	[[ -e package.json ]] || echo '{"private":true}' >package.json
+	"$bun" add --ignore-scripts --no-cache typescript-language-server@latest typescript@6
+	local server="$dir/node_modules/.bin/typescript-language-server"
+	"$server" --version
+	if [[ -L $bin/typescript-language-server && $(readlink "$bin/typescript-language-server") == "$server" ]]; then return; fi
+	ln -s "$server" "$bin/typescript-language-server"
+}
+
+claude_code() {
+	if [[ -x $bin/claude ]]; then
+		"$bin/claude" update
+	else
+		fetch https://claude.ai/install.sh "$stage/claude.sh"
+		bash "$stage/claude.sh"
+	fi
+	"$bin/claude" --version
+}
+
+codex_cli() {
+	fetch https://chatgpt.com/codex/install.sh "$stage/codex.sh"
+	# A detected brew copy makes the installer append to .zprofile even
+	# when bin is already on PATH. Keep only the package and its launchers.
+	mkdir -p "$stage/codex"
+	local packages="${CODEX_HOME:-$HOME/.codex}"
+	HOME="$stage/codex" CODEX_HOME="$packages" CODEX_NON_INTERACTIVE=1 CODEX_INSTALL_DIR="$bin" sh "$stage/codex.sh"
+	"$bin/codex" --version
+}
+
+# Kiro cleans up shell integration even with --no-modify-path. Antigravity's
+# installer edits aliases. Stage both in a disposable home; keep only the CLI.
+standalone() {
+	local name=$1 url=$2 team=$3 home="$stage/$1"
+	shift 3
+	local exe="$home/.local/bin/$name" installed="$bin/$name"
+	local requirement="anchor apple generic and certificate leaf[subject.OU] = \"$team\""
+	mkdir -p "$home/.local/bin"
+	cd "$home"
+	unset ZDOTDIR XDG_CONFIG_HOME Q_INSTALL_GLOBAL KIRO_CLI_INSTALL_GLOBAL
+	export HOME="$home" PATH="$home/.local/bin:$PATH"
+	if [[ -x $installed && ! -L $installed ]]; then
+		# Don't let a failed update damage the working copy or restart an
+		# unchanged tool just because the inode changed.
+		cp -p "$installed" "$exe"
+		codesign --verify --strict -R="$requirement" "$exe"
+		"$exe" update
+		if cmp -s "$installed" "$exe"; then return; fi
+	else
+		fetch "$url" "$home/install.sh"
+		bash install.sh "$@"
+	fi
+	[[ -f $exe && ! -L $exe && -x $exe ]] || return 1
+	codesign --verify --strict -R="$requirement" "$exe"
+	mv -f "$exe" "$installed"
+}
+
+cursor() {
+	# Cursor's installer and background updater both replace Grok's `agent`.
+	# Read only the release identifier and publish just the Cursor launcher.
+	local arch version dir target
+	case $(uname -m) in
+	arm64) arch=arm64 ;;
+	x86_64) arch=x64 ;;
+	*) return 1 ;;
+	esac
+	fetch https://cursor.com/install "$stage/cursor.sh"
+	version=$(sed -nE 's|^DOWNLOAD_URL="https://downloads\.cursor\.com/lab/([0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9a-f]+)/.*|\1|p' "$stage/cursor.sh")
+	[[ $version =~ ^[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9a-f]+$ ]] || return 1
+	dir="$share/cursor-agent/versions"
+	target="$dir/$version"
+	if [[ -e $bin/cursor-agent || -L $bin/cursor-agent ]]; then
+		[[ $(readlink "$bin/cursor-agent") == "$dir/"*/launch ]] || return 1
+	fi
+	if [[ ! -d $target ]]; then
+		mkdir -p "$dir" "$stage/cursor"
+		fetch "https://downloads.cursor.com/lab/$version/darwin/$arch/agent-cli-package.tar.gz" "$stage/cursor.tar.gz"
+		tar -xzf "$stage/cursor.tar.gz" --strip-components=1 -C "$stage/cursor"
+		codesign --verify --strict -R='anchor apple generic and certificate leaf[subject.OU] = "DCNK4UB866"' "$stage/cursor/cursor-agent-worker-sea"
+		[[ $("$stage/cursor/cursor-agent" --disable-auto-update --version) == "$version" ]] || return 1
+		mv "$stage/cursor" "$target"
+	fi
+	[[ -x $target/cursor-agent ]] || return 1
+	printf '#!/bin/bash\nexec %q --disable-auto-update "$@"\n' "$target/cursor-agent" >"$stage/launch"
+	chmod 755 "$stage/launch"
+	mv -f "$stage/launch" "$target/launch"
+	ln -s "$target/launch" "$stage/cursor-agent"
+	mv -f "$stage/cursor-agent" "$bin/cursor-agent"
+}
+
+grok_cli() {
+	# Grok claims cursor-agent if it is free. Never run it after a failed bootstrap.
+	[[ -x $bin/cursor-agent ]] || return 1
+	if [[ -x $bin/grok ]]; then
+		"$bin/grok" update
+	else
+		for name in agent agent-host; do
+			[[ ! -e $bin/$name && ! -L $bin/$name ]] || return 1
+		done
+		fetch https://x.ai/cli/unified/install.sh "$stage/grok.sh"
+		bash "$stage/grok.sh"
+	fi
+	[[ -x $bin/grok && $bin/agent -ef $bin/grok && ! $bin/cursor-agent -ef $bin/grok ]]
+}
+
+# Keep each install fail-fast, but don't skip unrelated updates on failure.
+status=0
+for step in bun_clis ts_server claude_code codex_cli antigravity kiro cursor grok_cli; do
+	(
+		set -e
+		case $step in
+		bun_clis) bun_clis ;;
+		ts_server) ts_server ;;
+		claude_code) claude_code ;;
+		codex_cli) codex_cli ;;
+		antigravity) standalone agy https://antigravity.google/cli/install.sh EQHXZ8M8AV ;;
+		kiro) standalone kiro-cli https://cli.kiro.dev/install 94KV3E626L --no-modify-path ;;
+		cursor) cursor ;;
+		grok_cli) grok_cli ;;
+		*) exit 1 ;;
+		esac
+	) </dev/null
+	rc=$?
+	if ((rc)); then
+		echo "cli-setup: $step failed (exit $rc)" >&2
+		((status)) || status=$rc
+	fi
+done
+exit "$status"

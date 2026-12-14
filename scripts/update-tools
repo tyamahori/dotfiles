@@ -113,8 +113,9 @@ fi
 # herdr plugins on an interactive run.
 run "$here/agent-tools"
 
-# The AI CLIs themselves come from brew and devbox above; their plugins,
-# marketplaces, and skills move only through their own commands.
+$macos && run "$here/cli-setup"
+
+# Plugins, marketplaces, and skills move only through their own commands.
 if has claude; then
 	run claude plugin marketplace update
 	# User scope only: project plugins belong to their repository, builtin ones
@@ -239,9 +240,8 @@ if has nix-collect-garbage; then
 	fi
 fi
 
-# A copy earlier on PATH wins over the one updated above and never moves (a
-# stale ~/.local/bin/grok once shadowed the grok-build cask).
-for tool in claude codex omp pi herdr grok agy agent cursor-agent kiro-cli copilot qwen plannotator hunk jbcontext ollama; do
+# A copy earlier on PATH wins over the one updated above and never moves.
+for tool in claude codex omp pi herdr grok agy agent cursor-agent kiro-cli portless gemini typescript-language-server copilot qwen plannotator hunk jbcontext ollama; do
 	found=$(type -ap "$tool")
 	[ -n "$found" ] || continue
 	copies=$(printf '%s\n' "$found" | while IFS= read -r path; do realpath "$path"; done | sort -u | wc -l)
