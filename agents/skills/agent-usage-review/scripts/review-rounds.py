@@ -19,10 +19,11 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 
-REVIEW_AGENTS = {"reviewer", "security-reviewer"}
+REVIEW_AGENTS = {"reviewer", "cross-reviewer", "security-reviewer"}
 REVIEW_COMMAND = re.compile(
-    r"codex exec.*(review|security)|security[-_ ]review|SecurityReview|-review-(codex|claude|omp)"
+    r"""(?:herdr\s+pane\s+run\s.*?["'])?(?:codex\s+(?:review|exec)|claude\s+-p)\b"""
 )
+REVIEW_REQUEST = re.compile(r"""(?:bash\s+)?(?:\S*/)?send\.sh["']?\s.*?--tag(?:\s+|=)review-req(?:\s|$)""")
 # これより長い間隔はユーザー不在か外部の待機であり、作業時間に数えない。
 IDLE_SECONDS = 3600
 
@@ -31,10 +32,26 @@ def is_review(call: dict) -> bool:
     args = call.get("arguments") or {}
     if call.get("name") == "task":
         return any(t.get("agent") in REVIEW_AGENTS for t in args.get("tasks") or [] if isinstance(t, dict))
-    # write/edit の本文にもレビュー手順の文字列が出るので、起動コマンドだけを見る。
+    # peer 名は待機や結果の記録にも現れる。依頼か直接起動のある tool call だけを数える。
     if call.get("name") not in ("bash", "eval"):
         return False
-    return bool(REVIEW_COMMAND.search(json.dumps(args, ensure_ascii=False)[:4000]))
+    is_eval = call["name"] == "eval"
+    code = args.get("code" if is_eval else "command")
+    if not isinstance(code, str):
+        return False
+    code = code[:4000].replace("\\\n", " ")
+    for part in re.split(r"[\n;&|]", code):
+        command = part.lstrip()
+        if is_eval:
+            command = re.sub(r"""^(?:await\s+)?sh(?:\(["']|`)""", "", command)
+        if "--record-only" not in command and REVIEW_REQUEST.match(command):
+            return True
+        if REVIEW_COMMAND.match(command):
+            # heredoc で依頼文を先にファイルへ書き、同じ呼出で CLI に渡す場合もある。
+            prompt = code if "<<" in code or command.count('"') % 2 or command.count("'") % 2 else command
+            if re.search(r"review|security", prompt, re.IGNORECASE):
+                return True
+    return False
 
 
 def epoch(iso: str) -> float:
@@ -135,8 +152,9 @@ def main(argv: list[str] | None = None) -> None:
     print("### レビュー往復")
     print()
     print(
-        "> OMP main セッションのレビュー呼出（reviewer / security-reviewer の task、codex のレビュー起動）を数え、"
-        "2 回目の呼出より後の稼働時間を出す。稼働は生成時間と 1 時間未満の間隔の和で、ask の回答待ちは除く。"
+        "> OMP main のレビュー依頼（reviewer / cross-reviewer / security-reviewer の task、"
+        "Herdr の review-req 送信、Codex・Claude のレビュー起動）を tool call 単位で数える。待機や記録、完了の確認は含めない。"
+        "稼働は生成時間と 1 時間未満の間隔の和で、ask の回答待ちは除く。"
         "subagent 内の呼出とパス・ID は出さない。"
     )
     print()

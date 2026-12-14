@@ -91,6 +91,53 @@ class ReviewRoundsTest(unittest.TestCase):
         self.assertIn("レビューを含むセッション: 0", out)
         self.assertIn("全稼働の 0%", out)
 
+    def test_review_requests_count_once_and_peer_activity_does_not_start_the_tail(self) -> None:
+        t = time.time() - 3 * 3600
+        commands = [
+            "herdr agent wait sample-review-claude",
+            "herdr agent get sample-review-claude",
+            "cat sample-review-claude/findings",
+            "spawn.sh claude sample-review-claude",
+            "send.sh --tag review-req --record-only sample-review-claude",
+            "send.sh --tag applied sample-review-claude",
+            "send.sh --tag verified sample-review-claude",
+            "echo 'codex exec review'",
+        ]
+        activity = [
+            {"id": str(i), "name": "bash", "arguments": {"command": cmd, "i": "security review"}}
+            for i, cmd in enumerate(commands)
+        ]
+        requests = [
+            reviewer("cross", "cross-reviewer"),
+            {"id": "peer", "name": "bash", "arguments": {
+                "command": 'bash "$dir/send.sh" --tag review-req sample-review-claude && send.sh --tag=review-req peer',
+            }},
+            {"id": "direct", "name": "bash", "arguments": {"command": "herdr pane run   p 'codex exec review'"}},
+            {"id": "cli", "name": "eval", "arguments": {"code": "await sh`claude -p 'review diff'`"}},
+        ]
+        session = [
+            message("user", t),
+            message("assistant", t + 10, t, activity),
+            message("assistant", t + 20, t + 10, requests),
+            message("assistant", t + 30, t + 20),
+        ]
+        out, _ = self.run_script({"one": session})
+        self.assertIn("レビュー呼出 中央値 4・最大 4", out)
+        self.assertIn("全稼働の 33%", out)
+
+    def test_direct_review_launches_with_multiline_prompts(self) -> None:
+        t = time.time() - 3 * 3600
+        commands = [
+            "codex exec -s read-only - <<'EOF'\nreview this diff\nEOF",
+            "claude -p 'Please\nreview this diff'",
+            "cat > prompt <<'EOF'\nreview this diff\nEOF\nherdr pane run p 'claude -p < prompt'",
+            "cat > prompt <<'EOF'\nreview this diff\nEOF\nherdr agent wait sample-review-claude",
+            "codex exec 'summarize' && herdr agent wait sample-review-claude",
+        ]
+        calls = [{"id": str(i), "name": "bash", "arguments": {"command": cmd}} for i, cmd in enumerate(commands)]
+        out, _ = self.run_script({"one": [message("user", t), message("assistant", t + 10, t, calls)]})
+        self.assertIn("レビュー呼出 中央値 3・最大 3", out)
+
     def test_no_sessions_reports_none(self) -> None:
         out, _ = self.run_script({})
         self.assertIn("(該当セッションなし)", out)
