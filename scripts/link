@@ -406,8 +406,8 @@ done
 # as task-briefing and test-design).
 is_sheprd_profile_skill() {
 	case "$1" in
-	agent-usage-review | browser-verify | claude-artifacts-ops | codex-insights | \
-		efficient-python | efficient-ts-js | model-migration-review | \
+	agent-regression | agent-usage-review | browser-verify | claude-artifacts-ops | codex-insights | \
+		context7 | docs-drift | efficient-python | efficient-ts-js | isolated-autoresearch | model-migration-review | opensrc | \
 		omp-herdr-collab-panel | omp-learning-loop | omp-reflect | \
 		orbstack-dev | structural-edit)
 		return 1

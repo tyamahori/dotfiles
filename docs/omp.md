@@ -144,6 +144,24 @@ Bash と YAML は built-in 定義（root marker は `.git`）のまま、`script
 built-in の debugpy 定義は `python -m debugpy.adapter` を起動しますが、uv tool は隔離 venv なので `omp/dap.json` で `debugpy-adapter` 実行ファイルへ差し替えています。
 delve は built-in 定義のまま動きますが、`program` にディレクトリを渡すとき `/tmp` 配下は `/private/tmp` の symlink を `go build` が別パスと見なして「outside main module」で落ちます。`.go` ファイルを渡すか実パスを使ってください。
 
+## 調査と改善に使うスキル
+
+`scripts/link` でスキルを配布したら、新しい OMP セッションで呼び出します。
+macOS では `scripts/cli-setup` が `opensrc` と `ctx7` を入れます。
+
+| 目的 | 依頼例 |
+| --- | --- |
+| 公開ライブラリの実装を読む | [opensrc](../agents/skills/opensrc/SKILL.md) で依存先のバージョンを確かめて、例外が発生する条件を調べて |
+| 外部の文書を検索する | [Context7](../agents/skills/context7/SKILL.md) で React の useEffect の後始末を調べて |
+| 計測しながらコードを改善する | [isolated-autoresearch](../agents/skills/isolated-autoresearch/SKILL.md) でパーサーの処理時間を短縮する実験を準備して |
+| レビューの指摘と採否を比べる | [agent-usage-review](../agents/skills/agent-usage-review/SKILL.md) の記録から、直近7日間の採用件数と誤検知を出して |
+| 文書と設定の食い違いを探す | [docs-drift](../agents/skills/docs-drift/SKILL.md) で `docs/omp.md` のモデル設定を監査して |
+| モデルや指示を変えた影響を確かめる | [agent-regression](../agents/skills/agent-regression/SKILL.md) で OMP の変更前後を同じ課題で比べて |
+
+Context7 には公開情報だけを送ります。常駐の MCP サーバーやログインは不要です。
+AutoResearch は実験に失敗すると未コミットの変更や未追跡ファイルを消すことがあります。
+普段の作業場所では `/autoresearch` を直接実行せず、専用の Herdr worktree を使ってください。
+
 ## `omp-build` を選ぶ基準
 
 実装前にコードを調べて方針を決める作業は `omp-build` で始めます。

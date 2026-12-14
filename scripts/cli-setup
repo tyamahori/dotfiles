@@ -18,7 +18,7 @@ fetch() {
 }
 
 bun_clis() {
-	"$bun" add --global --ignore-scripts --no-cache portless@latest @google/gemini-cli@latest
+	"$bun" add --global --ignore-scripts --no-cache portless@latest @google/gemini-cli@latest opensrc@latest ctx7@latest
 }
 
 ts_server() {

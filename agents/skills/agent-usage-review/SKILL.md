@@ -45,6 +45,22 @@ snapshot に会話本文や認証情報を混ぜない。
 
 固定タスク評価の節の読み方は `docs/agent-eval.md` にある。
 
+### レビュー効果を記録する
+
+`verified-review` の報告後、判定が確定したときだけ以下を実行する。自動推測やモデル呼出は行わない。
+
+```bash
+uv run --script ~/dotfiles/agents/skills/agent-usage-review/scripts/review-effectiveness.py record <<'JSON'
+{"review_id":"review-001","target_id":"target-001","reviewer_id":"reviewer-001","completed_at":"2026-01-01T12:00:00Z","route":"omp/task","model":"provider/model","findings":[{"id":"finding-001","verdict":"confirmed","adopted":true},{"id":"finding-002","verdict":"false_positive","adopted":false},{"id":"finding-003","verdict":"unverified","adopted":null}],"elapsed_seconds":120,"tokens":null}
+JSON
+```
+
+値は例であり、実際の判定で置き換える。`route` と `model` は設定上の希望ではなく実行された経路とモデルを指定し、不明なら記録しない。`completed_at` はタイムゾーン付きの完了時刻、時間は秒、tokens は実測の合計であり、未取得は `null` とする。`findings` は候補ごとに一件、候補なしなら `[]`。`verdict` は確認済みの真の指摘 `confirmed`、誤検知 `false_positive`、未判定 `unverified` のいずれか。`adopted` は実際に採用されたかの真偽値、不明なら `null`。採用できるのは確認済みの指摘だけである。
+
+ID は本文やパスでなくランダムな識別子を使い、同じ対象の同じバグにはレビューアー間で同じ finding ID を割り当てる。`target_id` は固定 revision のレビュー対象、`reviewer_id` は比較する独立レビューアーを識別する。記録は `~/.local/state/agent-usage-review/review-effectiveness.sqlite3` に保存し、ID はハッシュ化するがローカル専用として扱う。対象ごとに同一レビューアーの記録は一つ。`review_id` と内容が同一の再実行は無視し、異なる内容や重複レビューは拒否する。後から判定が変わる場合は確定まで記録を待つ。
+
+snapshot は指定期間の完了記録を実際の経路・モデル別に集計し、指摘総数、確認済み、採用、採用判定済み、誤検知を示す。独自確認は同じ対象の別レビューアーの確認済み指摘と ID を照合し、別レビューアーがいないレビューを分母から除く。比較相手は期間外の記録も含む。時間とトークンは取得済みの合計と件数を示し、未取得を 0 としない。採用率などは十分な標本と判定済み件数を確認して解釈する。本文、ID、対象名は snapshot に出さない。
+
 合計は [ccusage](https://github.com/ryoppippi/ccusage)（Claude、Codex、Grok、Qwen 対応）、警告フラグは raw JSONL、OMP 固有指標は `~/.omp/stats.db` と session event の集計で得る。
 
 データソース:

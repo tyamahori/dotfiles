@@ -1281,8 +1281,10 @@ duplicate silently shadows the brew copy and forks behavior.
   `update-tools` updates it with `bun upgrade`. Do not add Bun back
   to Devbox or Homebrew.
 - **Bun global** (`scripts/pi-setup`) — install and update the [Pi CLI](#pi) directly from npm on macOS and Linux.
-- **Upstream CLIs on macOS** (`scripts/cli-setup`) — Bun installs `portless`
-  and `@google/gemini-cli` globally. TypeScript Language Server has a private
+- **Upstream CLIs on macOS** (`scripts/cli-setup`) — Bun installs `portless`,
+  `@google/gemini-cli`, `opensrc` and `ctx7` globally. The shared `opensrc` skill
+  retrieves public dependency source; `context7` queries documentation only
+  on request, without registering a permanent MCP server. TypeScript Language Server has a private
   TypeScript 6 under `~/.local/share/typescript-language-server` so Devbox
   still supplies `tsc`. Claude Code (latest), Codex, Antigravity CLI, Kiro CLI,
   Grok and Cursor Agent use their official distributions in `~/.local/bin`.
