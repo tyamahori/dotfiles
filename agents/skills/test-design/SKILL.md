@@ -3,13 +3,10 @@ name: test-design
 description: >
   Load before writing, changing, or deleting tests, before adding a mock or
   test helper, and when deciding which tests new or changed behaviour needs.
-  Which tests earn their place, the viewpoint walk that finds missing cases,
-  how deep to test each kind of code, the behaviour list for plans and
-  multi-behaviour or security-sensitive changes, the rules that must hold in
-  any order of operations, what to assert, the test-double ladder,
-  characterisation tests before refactoring, property-based, stateful, and
-  differential tests, model checking, the blast radius of a diff (what it can
-  break outside itself), and the mutation check.
+  Covers test depth, missing cases, security boundaries, behaviour lists,
+  invariants, assertions, test doubles, characterisation before refactoring,
+  property-based, stateful and differential tests, model checking, blast
+  radius and mutation checks.
 ---
 
 # test-design
