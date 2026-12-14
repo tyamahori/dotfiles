@@ -71,6 +71,35 @@ test.each([
 });
 
 test.each([
+  [0, "none", 0],
+  [3, "none", 0],
+  [1, "none", 1],
+  [127, "none", 127],
+  [127, "python", 3],
+])("outside Herdr, restart exit %i with earlier failure %s gives exit %i", async (restart, fail, status) => {
+  const { home, bin } = sandbox();
+  stub(
+    join(home, "scripts/tool-restart"),
+    `echo "$1" >>"$HOME/restart.log"
+[ "$1" = --apply ] && exit ${restart}
+exit 0`,
+  );
+  let output = "";
+  const child = Bun.spawn(["/bin/bash", join(home, "scripts/update-tools")], {
+    env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, OS: "Darwin", FAIL: fail },
+    terminal: {
+      data(_terminal, data) {
+        output += Buffer.from(data).toString();
+      },
+    },
+  });
+  expect(await child.exited).toBe(status);
+  expect(readFileSync(join(home, "restart.log"), "utf8")).toBe("--apply\n--cleanup-check\n");
+  if (restart !== 0 && restart !== 3) expect(output).toContain(`tool-restart --apply failed (exit ${restart})`);
+  else expect(output).not.toContain("tool-restart --apply failed");
+});
+
+test.each([
   ["a session waits for a restart", "tool-restart", true],
   ["nothing waits", "none", false],
 ])("inside Herdr, when %s, a Terminal window opens for tool-restart --apply: %p", (_, fail, opened) => {

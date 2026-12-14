@@ -1214,7 +1214,9 @@ This command does not schedule updates or upgrade installed tools.
    the copy the owning layer does not manage.
 
 A failed step does not stop the later ones; the command exits with the first
-failure's status, or 1 when only a PATH shadow was found.
+failure's status, or 1 when only a PATH shadow was found. When `update-tools`
+runs `tool-restart --apply` directly, a deferred or declined restart (exit 3)
+does not count as a failure. Other nonzero statuses do.
 
 ## Optional / Manual steps
 
