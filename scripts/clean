@@ -1,4 +1,5 @@
 #!/bin/bash
+set -eo pipefail
 
 # Disk usage report on the Desktop. The scanned root differs per OS: macOS
 # hides the real data volume behind /System/Volumes/Data, Linux just uses /
@@ -9,8 +10,15 @@ else
 	root=/
 fi
 
-# Authenticate first: a failed sudo would otherwise truncate the last reports.
-# Headless Linux has no ~/Desktop.
-sudo -v || exit 1
-mkdir -p ~/Desktop
-sudo du --si -xct 1000000000 "$root" | tee >(grep -vFe $'*\t' > ~/Desktop/DiskSpace.txt) | sort -hr > ~/Desktop/SortedDiskSpace.txt
+sudo -v
+desktop=$HOME/Desktop
+mkdir -p "$desktop"
+
+# du can print a partial scan before failing. Prepare both reports before publishing either.
+work=$(mktemp -d "$desktop/.clean.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+umask 077
+sudo du --si -xct 1000000000 "$root" | tee "$work/usage" | sort -hr >"$work/SortedDiskSpace.txt"
+awk 'index($0, "*\t") == 0' "$work/usage" >"$work/DiskSpace.txt"
+mv "$work/DiskSpace.txt" "$desktop/"
+mv "$work/SortedDiskSpace.txt" "$desktop/"

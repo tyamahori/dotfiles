@@ -1120,7 +1120,7 @@ git add -- <files you chose>
 # restart stale sessions; commit devbox/devbox.lock afterwards
 update-tools
 
-# Visualize disk usage on the desktop
+# Write disk usage reports to ~/Desktop. A failed scan leaves both previous reports intact.
 ./scripts/clean
 ```
 
