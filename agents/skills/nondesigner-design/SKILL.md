@@ -1,6 +1,6 @@
 ---
 name: nondesigner-design
-description: 人が読む成果物（Claude Artifact に上げる HTML 資料、関係者向けレポート、一枚ものページ、スライド構成）の見た目を「ノンデザイナーズデザインブック」の 4 原則（近接・整列・反復・コントラスト）で監査し、構成を組み直すときに使う。「デザインがいけていない」「配置が変」「横幅を伸ばすか折り返すか」「構成を見直して」と言われたとき、または frontend-design で書いた HTML を仕上げる前に読む。プロジェクトを問わない。改行崩れは ja-html-typography、配色と書体の初期選択は frontend-design、アプリ画面やランディングページの手直しは unslop。
+description: Claude Artifact・HTML 資料・レポート・一枚もの・スライドのデザイン、配置、横幅や折り返し、構成を見直すときと、frontend-design で書いた HTML の仕上げ前に読む。近接・整列・反復・コントラストの4原則で点検する。改行崩れは ja-html-typography、配色と書体の選定は frontend-design、アプリ画面や LP の手直しは unslop。
 ---
 
 # nondesigner-design
