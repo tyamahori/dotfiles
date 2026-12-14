@@ -98,3 +98,5 @@ for plugin in "${retired[@]}"; do
 		omp plugin uninstall "$plugin"
 	fi
 done
+
+"$(dirname "$0")/skill-catalog"

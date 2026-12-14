@@ -275,6 +275,8 @@ test("scripts/link wires the Antigravity plugin, Codex skill disables, Grok dedu
   // Run under Linux uname so macOS launchctl is never touched in the test.
   writeFileSync(join(bin, "uname"), "#!/bin/sh\necho Linux\n", { mode: 0o755 });
   writeFileSync(join(bin, "git"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  // The link fixture runs in the real checkout; never update its catalog.
+  writeFileSync(join(bin, "bun"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
 
   const r = Bun.spawnSync(["/bin/bash", join(repoRoot, "scripts/link")], {
     env: { HOME: home, PATH: `${bin}:${process.env.PATH ?? "/opt/homebrew/bin:/usr/bin:/bin"}` },

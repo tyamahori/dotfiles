@@ -3,6 +3,8 @@
 tyamahori's setup for Apple Silicon macOS (`scripts/init` refuses other Macs)
 and, through the same `scripts/setup`, Ubuntu VMs (see [OrbStack VM](#orbstack-vm-ubuntu-2404)).
 
+[スキル早見表](docs/skills.md) — 何を入れているか、どんな依頼で自動的に選ばれるか、どれを名前で呼ぶか。
+
 On a fresh Mac, run `xcode-select --install` before cloning; the clone needs
 the Command Line Tools' `git`. The Brewfile's `mas` entries are commented out;
 uncomment them after signing in to the App Store to install those apps.

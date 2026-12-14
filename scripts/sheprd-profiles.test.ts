@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -7,6 +8,7 @@ import {
   readFileSync,
   readlinkSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -36,6 +38,7 @@ function linkFixture(skills: "repo" | "fixture" = "repo") {
   // Provide only the standard commands scripts/link invokes, without herdr.
   for (const cmd of [
     "basename",
+    "bun",
     "cat",
     "chmod",
     "cmp",
@@ -81,6 +84,16 @@ function linkFixture(skills: "repo" | "fixture" = "repo") {
     symlinkSync(join(root, entry), join(clone, entry));
   }
   symlinkSync(join(root, "scripts/link"), join(clone, "scripts/link"));
+  if (skills === "fixture") {
+    for (const name of ["skill-catalog", "skill-catalog.ts", "agent-tools", "omp-plugins"]) {
+      copyFileSync(join(root, "scripts", name), join(clone, "scripts", name));
+    }
+    symlinkSync(join(root, ".omp"), join(clone, ".omp"));
+    mkdirSync(join(clone, "docs"));
+    writeFileSync(join(clone, "docs/skills.md"), "<!-- skill-catalog -->\n");
+  } else {
+    writeFileSync(join(clone, "scripts/skill-catalog"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  }
   symlinkSync(join(root, "scripts/sync-antigravity-settings"), join(clone, "scripts/sync-antigravity-settings"));
 
   const link = () => {
@@ -157,13 +170,16 @@ test("scripts/link migrates root skills, updates installer links and preserves o
     mkdirSync(source, { recursive: true });
     mkdirSync(old, { recursive: true });
     writeFileSync(join(source, ".openskills.json"), JSON.stringify(marker));
-    writeFileSync(join(source, "SKILL.md"), "vendored");
+    writeFileSync(join(source, "SKILL.md"), `---\nname: ${name}\ndescription: Example ${name}\n---\n`);
     writeFileSync(join(old, "SKILL.md"), name);
     symlinkSync(old, join(home, ".claude/skills", name));
   }
   writeFileSync(lock, JSON.stringify({ skills: { implicit: installed, explicit: installed } }));
 
   const warnings = link();
+  expect(readFileSync(join(clone, "docs/skills.md"), "utf8")).toContain(
+    "| [explicit](../agents/skills/explicit/SKILL.md) | 自動候補 | Example explicit |",
+  );
   expect(readFileSync(localFile, "utf8")).toBe("my file");
   expect(readdirSync(localDir)).toEqual(["SKILL.md"]);
   expect(readFileSync(join(localDir, "SKILL.md"), "utf8")).toBe("my skill");
@@ -179,6 +195,30 @@ test("scripts/link migrates root skills, updates installer links and preserves o
     expect(warnings).toContain(join(agents, backup, name));
     expect(readFileSync(join(agents, backup, name, "SKILL.md"), "utf8")).toBe(name);
   }
+});
+
+test("scripts/link reconciles removed and renamed skills without deleting unrelated broken links", () => {
+  const { home, clone, link } = linkFixture("fixture");
+  const sources = join(clone, "agents/skills");
+  const installed = join(home, ".agents/skills");
+  for (const name of ["gone", "before"]) {
+    mkdirSync(join(sources, name), { recursive: true });
+    writeFileSync(join(sources, name, "SKILL.md"), `---\ndescription: Example ${name}\n---\n`);
+  }
+  link();
+  const catalog = join(clone, "docs/skills.md");
+  expect(readFileSync(catalog, "utf8")).toContain("[gone]");
+  rmSync(join(sources, "gone"), { recursive: true });
+  renameSync(join(sources, "before"), join(sources, "after"));
+  symlinkSync(join(home, "missing"), join(installed, "user-skill"));
+  link();
+  const doc = readFileSync(catalog, "utf8");
+  expect(doc).toContain("[after](../agents/skills/after/SKILL.md)");
+  expect(doc).not.toMatch(/\[(gone|before)\]/);
+  expect(readdirSync(installed)).not.toContain("gone");
+  expect(readdirSync(installed)).not.toContain("before");
+  expect(readlinkSync(join(installed, "after"))).toBe(join(sources, "after"));
+  expect(readlinkSync(join(installed, "user-skill"))).toBe(join(home, "missing"));
 });
 
 test("scripts/link keeps Sheprd profiles within 32, retires excluded generated profiles, and preserves local ones", () => {

@@ -33,7 +33,7 @@ function sandbox() {
   copyFileSync(resolve(import.meta.dir, "update-tools"), join(scripts, "update-tools"));
   copyFileSync(resolve(import.meta.dir, "pi-setup"), join(scripts, "pi-setup"));
   copyFileSync(resolve(import.meta.dir, "tool-restart-apply.command"), join(scripts, "tool-restart-apply.command"));
-  for (const name of ["skill-sync", "tool-release-review", "agent-tools", "omp-apply"])
+  for (const name of ["skill-sync", "skill-catalog", "tool-release-review", "agent-tools", "omp-apply"])
     stub(join(scripts, name), "exit 0");
   stub(join(scripts, "tool-restart"), '[ "$FAIL" = tool-restart ] && exit 1; exit 0');
   stub(join(scripts, "python"), '[ "$FAIL" = python ] && exit 3; exit 0');

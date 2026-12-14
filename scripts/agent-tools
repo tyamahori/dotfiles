@@ -115,3 +115,5 @@ if command -v herdr >/dev/null 2>&1; then
 		echo "agent-tools: herdr plugin update skipped (needs an interactive terminal)" >&2
 	fi
 fi
+
+"$REPO_ROOT/scripts/skill-catalog"

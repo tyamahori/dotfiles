@@ -147,6 +147,7 @@ delve は built-in 定義のまま動きますが、`program` にディレクト
 ## 調査と改善に使うスキル
 
 `scripts/link` でスキルを配布したら、新しい OMP セッションで呼び出します。
+用途別の一覧と、自動で選ばれる条件や手動での呼び出し方は[スキル早見表](skills.md)にまとめています。
 macOS では `scripts/cli-setup` が `opensrc` と `ctx7` を入れます。
 
 | 目的 | 依頼例 |
@@ -635,7 +636,7 @@ jq -s 'group_by(.outcome) | map({
 
 authored skill 以外のサードパーティ skill は原則として dotfiles 管理外です。
 例外は、機械共通のワークフローとして global に維持する skill です。宣言の正本は `scripts/agent-tools` の `global_skills` 配列で、新しいマシンでは `scripts/agent-tools` が未導入のものを入れます。
-現在の対象は **archify**、**claude-api**・**frontend-design**・**mcp-builder**（anthropics/skills）、**unslop**（heydamir/unslop）、**prototype**（emilkowalski/skills）、**sureforge**（Da7-Tech/SureForge）、**typesafe-ai**（typesafe-ai/skills）、**find-skills**（vercel-labs/skills）、**imozuru**（MaryCache/imozuru）、**security-audit**（cloudflare/security-audit-skill）、**portless** と **oauth**（vercel-labs/portless。macOS では `scripts/cli-setup` が CLI 本体を Bun で入れます）と、Strix のセキュリティ検査 skill 9 本（usestrix/strix）です。マーケティング skill 一式（coreyhaines31/marketingskills）は個別に宣言せず、`scripts/agent-tools` がまとめて入れます。**plannotator の core skills** は Plannotator のインストーラーが入れます。
+個別の導入対象は[スキル早見表](skills.md)を参照してください。マーケティング用は一括で導入し、Plannotator 付属のスキルは専用インストーラーが入れます。macOS では `scripts/cli-setup` が Portless の CLI 本体を Bun で入れます。
 **diagnosing-bugs**（mattpocock/skills）は pstack 由来の Hillclimb と「前提を疑う」節を足したため、`agents/skills/` に vendoring し、差分を `local.patch` に置いています（README「Vendored third-party skills」）。
 更新はまとめて `npx -y skills@latest update -g` で行います。`@latest` を外すと、PATH 上の同名の別コマンドが実行されることがあります。
 sureforge は「Use SureForge for this task」（高リスクなら「in full mode」）と指示したときだけ使います。
