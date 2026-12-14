@@ -76,25 +76,43 @@ link_into_dirs() {
 	shift 2
 	for skills_dir; do
 		mkdir -p "$skills_dir"
+		# ln -snf would nest a link inside a real directory or replace a file.
+		if [[ -e $skills_dir/$name && ! -L $skills_dir/$name ]]; then
+			echo "link: $skills_dir/$name exists; move it aside to use $source" >&2
+			continue
+		fi
 		ln -snfv "$source" "$skills_dir/$name"
 	done
 }
 
-# A third-party skill moved from `npx skills add -g` to agents/skills/ (vendored
-# for local edits) leaves the installer's real directory in ~/.agents/skills:
-# ln -snf would nest the link inside it, and `skills update -g` would keep
-# refreshing the stale copy from its lock entry. Drop both so the repository
-# copy wins. Only real directories named like a repository skill are touched.
+# Migrate npx installs only when the vendored upstream and skill path match.
+# Even a matching lock can be stale, so keep the original outside discovery.
 skill_lock="$HOME/.agents/.skill-lock.json"
-for skill in "${AGENTS_DIR}/skills"/*/; do
-	skill_name="$(basename "$skill")"
+for marker in "${AGENTS_DIR}/skills"/*/.openskills.json; do
+	[[ -f $skill_lock && ! -L $skill_lock && -f $marker ]] || continue
+	skill_name="$(basename "$(dirname "$marker")")"
 	global_copy="$HOME/.agents/skills/$skill_name"
-	[[ -d $global_copy && ! -L $global_copy ]] || continue
-	rm -rf "$global_copy"
-	if [[ -f $skill_lock ]] && command -v jq >/dev/null 2>&1; then
-		jq --arg n "$skill_name" 'del(.skills[$n])' "$skill_lock" >"$skill_lock.tmp" && mv "$skill_lock.tmp" "$skill_lock"
+	[[ -d $global_copy && ! -L $global_copy && -f $global_copy/SKILL.md ]] || continue
+	command -v jq >/dev/null 2>&1 || continue
+
+	backup="$(mktemp -d "$HOME/.agents/skill-backup.XXXXXXXX")"
+	if ! (umask 077 && jq -se --arg n "$skill_name" --slurpfile marker "$marker" '
+		select(length == 1 and ($marker | length) == 1) | .[0]
+		| $marker[0] as $m | .skills[$n] as $s
+		| ($m.subpath // ".") as $path
+		| select(($s.sourceUrl | type) == "string" and ($m.repoUrl | length) > 0 and ($path | length) > 0)
+		| select(($s.sourceUrl | rtrimstr(".git")) == ($m.repoUrl | rtrimstr(".git")))
+		| select($s.skillPath == (if $path == "." then "SKILL.md" else $path + "/SKILL.md" end))
+		| del(.skills[$n])
+	' "$skill_lock" >"$backup/lock.json"); then
+		rm -f "$backup/lock.json"
+		rmdir "$backup"
+		continue
 	fi
-	echo "link: replaced global install of $skill_name with agents/skills/$skill_name" >&2
+	# Retire the updater entry before exposing a link into the checkout.
+	mv "$backup/lock.json" "$skill_lock"
+	mv "$global_copy" "$backup/"
+	echo "link: moved global install of $skill_name to $backup/$skill_name" >&2
 done
 
 # personal skills, shared across LLM CLIs

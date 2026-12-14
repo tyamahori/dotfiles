@@ -495,7 +495,8 @@ carries deliberate local edits, or it isn't in the `npx skills add`
 registry at all (`blader/humanizer` returns "not found in registry").
 Each vendored skill has `.openskills.json` (`repoUrl`, `subpath`, synced
 `commit`) and, if edited, a `local.patch` holding the diff against
-upstream. A GitHub gist is a git repository too: `japanese-tech-writing`
+upstream. Omit `subpath` or set it to `"."` for a root-level `SKILL.md`.
+A GitHub gist is a git repository too: `japanese-tech-writing`
 tracks `https://gist.github.com/<id>.git` with `subpath: "."`. `humanizer`
 also uses `subpath: "."` (its `SKILL.md` sits at the repo root next to
 `README.md`/`LICENSE`/CI scaffolding), so its `local.patch` drops
@@ -503,9 +504,12 @@ everything but `SKILL.md` on every sync; its only content edit is one
 description line pointing Japanese prose to `natural-japanese`.
 
 When a globally installed skill moves into `agents/skills/`, drop it from
-`global_skills`; `scripts/link` then deletes the installer's leftover
-directory in `~/.agents/skills` and its `.skill-lock.json` entry on each
-machine, so no manual `skills remove` is needed.
+`global_skills`. If the repository URL and skill path in `.skill-lock.json`
+match the vendored skill, `scripts/link` removes that entry and moves the
+old directory to `~/.agents/skill-backup.XXXXXXXX/<name>` before linking.
+It prints the backup path so you can recover local edits. Otherwise it
+leaves existing directories and files in place and prints a warning.
+Move a conflicting skill aside and rerun `scripts/link` to use the repo copy.
 
 The global set includes all nine skills from `usestrix/strix` for security
 testing, remediation, and CI scanning. `scripts/python` installs the Strix CLI
