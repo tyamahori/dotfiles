@@ -39,6 +39,55 @@ show_pins() {
 			}
 		}
 	' "$REPO_ROOT/omp/config.yml"
+	# The models a role or model falls back to at run time are pins too. One
+	# line per chain, so a reordered chain shows up as a change.
+	awk '
+		function flush() {
+			if (key != "") {
+				printf "omp\tretry.fallbackChains.%s\t%s\n", key, value
+			}
+			key = ""
+		}
+		/^retry:[[:space:]]*$/ {
+			in_retry = 1
+			next
+		}
+		/^[[:space:]]*(#|$)/ {
+			next
+		}
+		!/^[[:space:]]/ {
+			in_retry = 0
+			in_chains = 0
+		}
+		in_retry && /^[[:space:]]+fallbackChains:[[:space:]]*$/ {
+			in_chains = 1
+			chains_indent = match($0, /[^[:space:]]/)
+			next
+		}
+		in_chains && match($0, /[^[:space:]]/) <= chains_indent {
+			in_chains = 0
+		}
+		!in_chains {
+			flush()
+			next
+		}
+		{
+			line = $0
+			sub(/^[[:space:]]*/, "", line)
+			if (line ~ /^-[[:space:]]/) {
+				sub(/^-[[:space:]]*/, "", line)
+				value = value (value == "" ? "" : ",") line
+			} else if (line ~ /:[[:space:]]*$/) {
+				flush()
+				key = line
+				sub(/:[[:space:]]*$/, "", key)
+				value = ""
+			}
+		}
+		END {
+			flush()
+		}
+	' "$REPO_ROOT/omp/config.yml"
 }
 
 check_pins() {

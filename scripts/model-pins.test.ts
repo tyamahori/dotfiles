@@ -57,3 +57,45 @@ test("check reports a changed advisor model after ack", () => {
   expect(changed.exitCode).toBe(1);
   expect(changed.stdout.toString()).toBe("claude.advisorModel: fable -> sonnet\n");
 });
+
+const chains = (sonnetFallback: string) =>
+  [
+    "modelRoles:",
+    "  slow: openai/y",
+    "retry:",
+    "  fallbackChains:",
+    "    # quota runs out first",
+    "    openai/y:",
+    "      - openai/z",
+    "      - anthropic/sonnet",
+    "",
+    "    anthropic/*:",
+    `      - ${sonnetFallback}`,
+    "  modelFallback: true",
+    "other:",
+    "  fallbackChains:",
+    "    ignored: 1",
+    "",
+  ].join("\n");
+
+test("show lists each retry fallback chain and nothing else under retry", () => {
+  writeFileSync(join(repo, "claude/settings.json"), '{"model": "opus"}');
+  writeFileSync(join(repo, "codex/config.toml"), 'model = "gpt-c"\n');
+  writeFileSync(join(repo, "omp/config.yml"), chains("openai/y"));
+  expect(run("show").stdout.toString()).toBe(
+    "claude\tmodel\topus\ncodex\tmodel\tgpt-c\nomp\tmodelRoles.slow\topenai/y\n" +
+      "omp\tretry.fallbackChains.openai/y\topenai/z,anthropic/sonnet\n" +
+      "omp\tretry.fallbackChains.anthropic/*\topenai/y\n",
+  );
+});
+
+test("check reports a changed fallback chain after ack", () => {
+  writeFileSync(join(repo, "claude/settings.json"), '{"model": "opus"}');
+  writeFileSync(join(repo, "omp/config.yml"), chains("openai/y"));
+  expect(run("ack").exitCode).toBe(0);
+  expect(run("check").exitCode).toBe(0);
+  writeFileSync(join(repo, "omp/config.yml"), chains("openai/z"));
+  const changed = run("check");
+  expect(changed.exitCode).toBe(1);
+  expect(changed.stdout.toString()).toBe("omp.retry.fallbackChains.anthropic/*: openai/y -> openai/z\n");
+});
