@@ -579,6 +579,12 @@ typesafe-ai は Claude Code plugin ではなくこの global skill として一�
 それ以外のサードパーティ skill は、対象プロジェクトのルートで `npx -y skills@latest add <owner/repo>` を実行し、project scope に必要な skill だけ導入します。
 図表まわりの使い分けと更新手順は `docs/diagram-workflow.md`、画面と資料のデザイン系 skill の使い分けは `docs/design-skills.md` を参照してください。
 
+dotfiles のルートで OMP を起動したときだけ、[`.omp/config.yml`](../.omp/config.yml) も読み込みます。
+`skills.manualSkills` に指定したスキルはモデルの一覧に載りません。使うときは `/skill:seo-audit` のように名前を指定してください。
+`ab-testing` は引き続き一覧に載ります。
+`memories.summaryInjectionTokenLimit` は、起動時に読み込む要約と学習記録の合計を約2,000トークンに制限します。
+省略された学習記録は `memory://root/learned.md` から読めます。
+
 永続的な共通設定は、このリポジトリの正本を編集します。
 `~/.omp/agent/` は配置先です。
 既存の symlink が正常なら、正本の変更が即座に見えます。
