@@ -1,11 +1,17 @@
 #!/bin/bash
-# Network installs for agent tooling: Playwright, Plannotator, global
-# third-party skills, the Codex ponytail plugin, and herdr plugin updates.
-# Each step skips what is already installed. Symlinks and local generated
-# files stay in scripts/link, which never touches the network.
+# Bootstrap agent tooling and refresh CLI-managed skills and plugins.
+# Network installs stay out of scripts/link.
 set -euo pipefail
 
 REPO_ROOT="$(cd -P "$(dirname "$0")/.." && pwd)"
+
+# Homebrew updates the CLI and completions, but not the bundled agent skill.
+if [[ $(uname) == Darwin ]] && command -v brew >/dev/null 2>&1; then
+	sentry="$(brew --prefix)/opt/sentry/bin/sentry"
+	if [[ -x $sentry ]]; then
+		(cd "$HOME" && "$sentry" cli setup --no-modify-path --no-completions)
+	fi
+fi
 
 "${REPO_ROOT}/scripts/playwright-setup"
 

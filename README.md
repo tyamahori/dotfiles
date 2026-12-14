@@ -23,7 +23,7 @@ cd ~/project/dotfiles
 4. `scripts/cli-setup` (macOS) — install the [upstream CLIs](#package-layering); `scripts/pi-setup` (both platforms) — install Pi with Bun
 5. `scripts/python` — install the latest CPython via `uv`, register it as the global `python` / `python3`, and install or upgrade the debugpy and Strix CLI tools
 6. `scripts/link` — local placement only: create the stable `~/dotfiles` alias, symlink dotfiles, shared instructions, runtime adapters, and OMP configuration, set this repo's `core.hooksPath`, and load launchd jobs (macOS). It also writes files derived from what is installed: the herdr skill and agent-state hook scripts (from the `herdr` binary), and the Codex `skills.config` entry; on Linux it removes the Ghostty GL wrapper and desktop entry that older links generated. It never touches the network, so it is safe to rerun after any pull
-7. `scripts/agent-tools` — install what is missing from the network: Playwright tooling, Plannotator, the `global_skills` set, and the Codex ponytail plugin
+7. `scripts/agent-tools` — refresh the bundled [Sentry CLI skill](#sentry-cli-macos) on macOS and install missing Playwright tooling, Plannotator, the `global_skills` set, and the Codex ponytail plugin
 8. `scripts/omp-plugins` — install the declared OMP plugin set (`omp plugin install`)
 
 Spotlight indexing is no longer disabled by setup; run `scripts/disable-spotlight`
@@ -499,6 +499,17 @@ cannot create an infinite rewrite loop.
 This is an agent-runtime check, not a git hook. The Codex hooks feature is
 enabled in `codex/config.toml`. After `codex/hooks.json` changes, open `/hooks`
 in Codex and trust the updated definition before relying on it.
+
+### Sentry CLI (macOS)
+
+The Brewfile installs the stable `getsentry/tools/sentry` formula. If Homebrew
+refuses the untrusted tap, run `brew trust --formula getsentry/tools/sentry`
+to trust just this formula, then retry the install.
+
+`update-tools` upgrades the CLI through Homebrew. `scripts/agent-tools`
+refreshes the [bundled skill](https://cli.sentry.dev/agentic-usage/) from that
+same binary during setup and updates. Open a new agent session to discover
+`sentry-cli`. Run `sentry auth login` in your terminal to connect your account.
 
 ### Vendored third-party skills
 
