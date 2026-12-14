@@ -108,17 +108,23 @@ Claude Code、Codex、OMPは、rootに`sonar-project.properties`があるリポ�
 ### このdotfilesでは、先にBunのカバレッジを生成する
 
 リポジトリのrootで次を実行する。
-コマンドフックとOMP拡張のテストをまとめて計測し、成功した場合だけGateへ進む。
+BunでコマンドフックとOMP拡張の全テストを計測する。
+続いてcoverage.pyで週次レビューのテストと、そのテストが子プロセスで実行する集計処理を計測する。
+両方の計測に成功した場合だけGateへ進む。
 
 ```bash
 bun test --coverage --coverage-reporter=text --coverage-reporter=lcov \
   --coverage-dir=.agent-msgs/scratch/coverage \
   ./scripts/*.test.ts ./omp/tests/*.test.ts &&
+  uvx coverage@7.14.0 erase &&
+  uvx coverage@7.14.0 run agents/skills/agent-usage-review/tests/test_review_rounds.py &&
+  uvx coverage@7.14.0 xml &&
   sonar-quality-gate
 ```
 
-古い計測結果は使わない。
-`sonar-project.properties`は、この実行で生成した`lcov.info`を読み込むため、Gateの前には一部だけでなく全テストを計測し直す。
+Gateの前に毎回計測し直す。SonarQubeは`.agent-msgs/scratch/coverage/`の`lcov.info`と`python.xml`を読み込む。
+`coverage erase`で前回のPython計測データを消してからテストを実行する。
+[coverage.py 7.14以降](https://coverage.readthedocs.io/en/latest/commands/cmd_combine.html)では、`xml`の実行時に親子の計測結果をまとめる。
 テストコードは`sonar.tests`へ登録し、production codeの解析・カバレッジ対象とは分ける。
 
 ### OrbStack VMから実行する

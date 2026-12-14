@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -42,7 +43,7 @@ class ReviewRoundsTest(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(raw + "".join(json.dumps(r) + "\n" for r in records))
             done = subprocess.run(
-                ["uv", "run", "--script", str(SCRIPT), "--days", "2", "--root", root],
+                [sys.executable, str(SCRIPT), "--days", "2", "--root", root],
                 capture_output=True, text=True, check=True,
             )
             return done.stdout, root

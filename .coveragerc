@@ -1,0 +1,8 @@
+[run]
+patch = subprocess
+relative_files = True
+data_file = .agent-msgs/scratch/coverage/.coverage
+include = agents/skills/**
+
+[xml]
+output = .agent-msgs/scratch/coverage/python.xml
