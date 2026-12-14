@@ -363,20 +363,20 @@ function runCheck(root: string, check: CommandCheck, timeoutSeconds: number): vo
 function commandVerify(root: string, options: Options): { text: string; ok: boolean } {
   const contract = requireContract(root);
   const timeout = timeoutSeconds(options);
-  const report: string[] = [];
+  const report = [`done-contract ${contract.id}`];
+  let tree: Worktree | undefined;
   for (const check of contract.checks) {
     if (check.kind !== "cmd") continue;
     runCheck(root, check, timeout);
+    // A later formatter or snapshot update can invalidate an earlier pass.
+    tree = worktree(root, contract.base);
+    check.state = tree.state;
     report.push(`${check.id} ${check.status}: ${check.run}`);
     if (check.status === "fail") report.push(check.tail ?? "");
   }
-  // Checks may write files (snapshots, formatters), so the state is read after
-  // the last one: every pass is recorded against what is on disk now.
-  const tree = worktree(root, contract.base);
-  for (const check of contract.checks) if (check.kind === "cmd") check.state = tree.state;
   delete contract.blocks;
   save(root, contract);
-  const open = unmet(root, contract, tree);
+  const open = unmet(root, contract, tree ?? worktree(root, contract.base));
   report.push(open.length === 0 ? "contract met" : `contract unmet:\n- ${open.join("\n- ")}`);
   return { text: report.join("\n"), ok: open.length === 0 };
 }

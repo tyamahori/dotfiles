@@ -44,8 +44,8 @@ function project(name: string) {
     writeFileSync(transcript, readFileSync(transcript, "utf8") + out);
     return { status: r.exitCode, out };
   };
-  const stopAs = (transcriptPath: string) => {
-    const r = Bun.spawnSync([cli, "stop", "claude"], {
+  const stopAs = (transcriptPath: string, client = "claude") => {
+    const r = Bun.spawnSync([cli, "stop", client], {
       cwd: dir,
       env: gitEnv,
       stdin: Buffer.from(JSON.stringify({ cwd: root, transcript_path: transcriptPath, hook_event_name: "Stop" })),
@@ -97,6 +97,53 @@ test("a pass goes stale when files change afterwards, but not when the verified 
   expect(p.stop()?.reason).toContain("c1 passed before the latest edits");
   expect(p.run("verify").status).toBe(0);
   expect(p.stop()).toBeUndefined();
+});
+
+test("a later check editing a file invalidates only earlier passes until verification sees stable content", () => {
+  const p = project("check-edits");
+  const opened = p.run(
+    "new",
+    "--goal",
+    "format",
+    "--check",
+    "test -s src/app.txt",
+    "--check",
+    "echo v2 > src/app.txt",
+    "--guard",
+  );
+  expect(opened.status).toBe(0);
+  // The baseline ran the formatter too. Give verify new input to format.
+  p.write("src/app.txt", "unformatted\n");
+
+  const changed = p.run("verify");
+  expect(changed.status).toBe(1);
+  expect(changed.out).toContain("c1 passed before the latest edits");
+  expect(changed.out).not.toContain("c2 passed before the latest edits");
+  expect(p.stop()?.reason).toContain("c1 passed before the latest edits");
+
+  expect(p.run("verify").status).toBe(0);
+  expect(p.stop()).toBeUndefined();
+});
+
+test.each(["claude", "codex"])("%s gates a second session from verify output alone", (client: string) => {
+  const p = project(`verify-${client}`);
+  p.run("new", "--goal", "ship v2", "--check", "grep -qx v2 src/app.txt");
+  const other = join(dir, `verifier-${client}.jsonl`);
+  writeFileSync(other, "unrelated session\n");
+  expect(p.stopAs(other, client)).toBeUndefined();
+
+  const failed = p.run("verify");
+  expect(failed.status).toBe(1);
+  writeFileSync(other, failed.out);
+  expect(p.stopAs(other, client)).toMatchObject({ decision: "block", reason: expect.stringContaining("c1 failed") });
+
+  p.write("src/app.txt", "v2\n");
+  const passed = p.run("verify");
+  expect(passed.status).toBe(0);
+  writeFileSync(other, passed.out);
+  expect(p.stopAs(other, client)).toBeUndefined();
+  p.write("src/app.txt", "v3\n");
+  expect(p.stopAs(other, client)?.reason).toContain("c1 passed before the latest edits");
 });
 
 test("another session in the same checkout is not held by a contract it did not open", () => {
@@ -157,8 +204,10 @@ test("evidence is a file the task must produce after the contract opened", () =>
   const p = project("evidence");
   p.run("new", "--goal", "g", "--evidence", ".agent-msgs/screenshots/after.png");
   expect(p.stop()?.reason).toContain("evidence missing");
+  expect(p.run("verify").status).toBe(1);
   mkdirSync(join(p.root, ".agent-msgs/screenshots"), { recursive: true });
   p.write(".agent-msgs/screenshots/after.png", "png");
+  expect(p.run("verify").status).toBe(0);
   expect(p.stop()).toBeUndefined();
 });
 
