@@ -71,14 +71,6 @@ cited source settles them. A change gets one independent review; the
 follow-up pass only reruns each adopted finding's check, and new findings
 below high become follow-ups, not another round (measured).
 
-Change/build/fix work beyond a single-file edit, and any unattended or
-handed-over work, opens a done contract before the first edit:
-`done-contract new --goal … --check '<command>' [--scope '<glob>']`
-(`done-contract help`). A check exits 0 only when a requested behaviour
-holds, and at least one must fail before the work (`--guard` for refactors).
-The harness holds the turn until `done-contract verify` passes on the final
-worktree with every change in scope. Report every amendment.
-
 ## Per-project personal rules
 
 `AGENTS.local.md` at a repository root holds my personal rules for that
@@ -128,12 +120,8 @@ the criteria.
 
 ## Quality gates
 
-`semgrep-quality-gate` already runs from the global pre-commit hook; don't run
-it separately. Run `sonar-quality-gate` once before reporting a non-trivial
-implementation complete, only when `sonar-project.properties` is at the repo
-root; a failed gate blocks completion. Never loosen a gate's thresholds,
-exclusions, or suppressions to make it pass; fix the cause, or ask with the
-reason.
+Never loosen a gate's thresholds, exclusions, or suppressions to make it pass;
+fix the cause, or ask with the reason.
 
 ## Diagnosis and failures
 

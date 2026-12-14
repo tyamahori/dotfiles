@@ -88,7 +88,7 @@ done-contract が防ぐのは、検証の忘れ、検証後の編集、スコー
 
 - check が的を外している場合。着手前に失敗し、完了後に通る check であっても、頼まれた振る舞いを確かめているとは限りません。宣言はターンの冒頭で人の目に触れるので、そこで気づけるようにしています。check の質は `test-design` の振る舞いリストが受け持ちます。
 - 契約ファイルの直接編集。エージェントは書き換えられます。これは lint hook と同じ種類の歯止めで、セキュリティ境界ではありません。
-- 契約を開かなかった作業。開くかどうかは共有指示の一行に従うエージェントの判断で、開かなければゲートは働きません。
+- 契約を開かなかった作業。開くかどうかはエージェントの判断で、開かなければゲートは働きません。開くよう求めているのは `show-me-your-work` と `task-briefing` の skill（任された作業と無人の作業）で、常時注入の指示からは 2026-12 に外しました。
 - subagent。subagent 自身の終了には掛かりません。成果を受け取った主セッションの契約で確かめます。
 
 check のコマンドは `scripts/command-policy.ts` の共有ルールを通します。素の `python3` や `curl` による取得のように、ほかの場面で拒否されるコマンドは check にも書けません。Codex では、`done-contract` を `codex/rules/default.rules` の allow に入れていません。allow にするとサンドボックスの外で動き、check に書いたコマンドが審査を通らずに実行されるからです。
@@ -113,4 +113,4 @@ jq -s 'map({goal, blockedStops: (.blockedStops // 0), amendments: (.amendments |
 | OMP | `omp/extensions/done-gate.ts`。extension は起動時に読み込まれるので、追加や変更のあとは稼働中のセッションを再起動する |
 | CLI | `scripts/link` が `~/.local/bin/done-contract` を張る |
 
-外すときは、三つの `Stop` hook の項目と `omp/extensions/done-gate.ts` を消し、`agents/global-instructions.md` の「done contract」の段落を削ります。
+外すときは、三つの `Stop` hook の項目と `omp/extensions/done-gate.ts` を消し、`show-me-your-work` と `task-briefing` の該当行を削ります。
