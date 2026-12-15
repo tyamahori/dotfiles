@@ -64,7 +64,7 @@ The post-merge hook
 runs `scripts/link` when a pull changes a managed placement (the path list is
 in `git/hooks/post-merge`), reruns
 `scripts/agent-tools` when it changes, and says when running OMP sessions need
-a restart.
+a restart or Codex needs the changed `codex/hooks.json` trusted in `/hooks`.
 
 `.gitconfig` also standardizes `main` as the initial branch, readable non-ASCII
 paths, histogram/moved-line diffs, stale remote pruning, fast-forward-only
@@ -227,8 +227,8 @@ Current checks:
 - **pre-commit json** (`checks/pre-commit-json`) — validates staged JSON files
   with `jq empty` and requires `jq --sort-keys` canonical formatting for files
   that `.gitattributes` marks `filter=jq-sort-keys`; where that clean filter is
-  configured, staging already produces it. JSONC dialects (`*.jsonc`,
-  `tsconfig`/`jsconfig`, `.vscode`, devcontainer) are skipped.
+  configured, staging already produces it. JSONC dialects are skipped (the
+  `case` list in the check names them).
 - **pre-push base freshness** (`checks/pre-push-base-freshness`) — blocks a
   branch whose intended base has advanced since it forked, preventing stale
   unrelated commits from entering a PR. The base is the open PR's base, else
@@ -247,7 +247,7 @@ commits, while a new, copied, moved, or rewritten finding blocks. Every step
 that cannot complete (temporary directory, extraction, diff, tool run,
 unrecognized tool output) blocks with the tool's output; `docker compose
 config` gets a placeholder for each missing `${VAR:?}` variable so validation
-reaches the rest of the file. Without `jq`, zizmor, hadolint, oxlint, and sqruff fall
+reaches the rest of the file. Without `jq`, semgrep, zizmor, hadolint, oxlint, and sqruff fall
 back to blocking on every finding.
 
 Residual cases that still need `--no-verify`: a finding on a line the commit
@@ -662,23 +662,11 @@ at `~/.gemini/config/plugins/dotfiles`); OMP uses extensions in
   workspace's `.claude/settings*.json`, `~/.claude/settings.local.json`, or
   `.codex/rules/*.rules`, and delegating other non-denied calls via `allow` to
   Antigravity's native `permissions` engine and `auto` mode), and OMP loads
-  `omp/extensions/deny-commands.ts`. The guard redirects bare Python to uv,
-  simple curl web fetches to ax, and `brew upgrade` to `scripts/update-tools`
-  only when the replacement executable is available. Shell reads
-  (`cat`/`head`/`tail`/`sed -n`) redirect to the read tool in
-  Claude/OMP/Antigravity, not Codex. Shell search (`grep`/`rg`/`find`) redirects
-  only in OMP: Claude Code's native build has no Grep/Glob tool and searches
-  through Bash, where the sandbox's `.env` read deny above is the guard. `sleep`
-  of 10 s or more is rejected as polling; agents wait on the event instead
-  (`gh pr checks --watch` in a background command). Ad hoc global installs
-  (`brew install`, `npm i -g`, `pip install`, `go install`, `cargo install`,
-  `uv tool install`) point to the owning file (`~/.Brewfile`,
-  `devbox/devbox.json`, `scripts/python`, `scripts/apps`). Sweeping stages
-  (`git add -A/./-u`, `git commit -a`) and agent-launched `hunk diff --watch`
-  are rejected, as are `sed -i` / `perl -pi` in
-  favor of the edit tools. Inside a Herdr pane (`HERDR_ENV=1`, rule field `requireEnv`),
-  OMP rejects raw `git worktree add` in favor of `herdr worktree create` /
-  `open`. Slack MCP posting tools (send/schedule/update, not drafts) are
+  `omp/extensions/deny-commands.ts`. What each rule denies, for which client, and what it offers
+  instead is the rule table itself:
+  `jq -r '.rules[] | [.id, (.clients | join(",")), (.reason // (.reasons | to_entries[0].value))] | @tsv' agents/command-rules.json`.
+  A rule whose replacement is a command applies only when that executable is
+  available. Slack MCP posting tools (send/schedule/update, not drafts) are
   rejected unless the body ends with the required automated-post notice
   (`scripts/slack-notice.ts`; Claude and Codex match `mcp__.*[Ss]lack.*`,
   Antigravity matches `.*[sS][lL][aA][cC][kK].*`, and Copilot checks `preToolUse`).
@@ -1232,7 +1220,7 @@ This command does not schedule updates or upgrade installed tools.
 6. `bun upgrade`, `scripts/pi-setup` (Pi CLI), `scripts/python`, `uv tool upgrade --all`, `npm update -g`,
    then `omp-apply`.
 7. Hook state older than a week in `~/.cache` (`agent-japanese-prose`,
-   `agent-fail-fast`), the herdr skill, `skill-sync --check`, and
+   `agent-fail-fast`), the herdr skill, `skill-catalog`, `skill-sync --check`, and
    `tool-release-review`.
 8. On macOS, in an interactive terminal outside Herdr and Sheprd,
    `tool-restart --apply`; then `brew cleanup --prune=all` (old kegs and the

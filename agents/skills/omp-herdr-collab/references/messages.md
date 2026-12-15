@@ -59,9 +59,9 @@ instances-1: <同じ類型の他の箇所 <path>:<line> のカンマ区切り、
 対象外で、報告として残る。APPLIED で resolved にする finding は `instances-N` の
 箇所も直す。
 
-severity は頻度（1〜10）× 深刻度（1〜10）で決める。深刻度 8 以上は high、
-それ以外で積が 15 以上は mid、15 未満は low。low は既定で直さず follow-up に
-回す（execution.md「レビューの実行」3）。
+severity と `evidence-N` 先頭の `頻度F×深刻度S=積` が食い違う FINDINGS は
+`review-flow.py validate-message` が拒否し、判定の式をエラーに出す。low は既定で
+直さず follow-up に回す（execution.md「レビューの実行」3）。
 
 ```
 [APPLIED] <FINDINGS への対応>

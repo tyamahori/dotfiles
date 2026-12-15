@@ -451,6 +451,61 @@ test("in-place shell edits are denied for clients with an edit tool", () => {
   }
 });
 
+test("playwright-cli close-all/kill-all are denied even after a session option; close stays allowed", () => {
+  for (const client of ["claude", "codex", "omp", "agy"] as const) {
+    for (const command of [
+      "playwright-cli close-all",
+      "playwright-cli kill-all",
+      "playwright-cli -s=checkout close-all",
+      "playwright-cli -s checkout kill-all",
+      "PLAYWRIGHT_MCP_OUTPUT_DIR=/tmp/x playwright-cli --session=checkout close-all",
+      "playwright-cli -s=a close && playwright-cli close-all",
+    ]) {
+      expect(denyCommand(command, client)).toContain("-s=<name> close");
+    }
+  }
+  for (const command of [
+    "playwright-cli close",
+    "playwright-cli -s=checkout close",
+    "playwright-cli list",
+    "playwright-cli -s=checkout open http://localhost:3000",
+    "echo 'playwright-cli close-all'",
+  ]) {
+    expect(denyCommand(command, "claude")).toBeUndefined();
+  }
+});
+
+test("Biome is denied a directory or `.`, and allowed explicit files", () => {
+  for (const command of [
+    "biome format --write .",
+    "biome check ./",
+    "biome lint scripts/",
+    "biome format --write ..",
+    "git diff --name-only && biome check --write src/",
+  ]) {
+    expect(denyCommand(command, "claude")).toContain("Pass the files explicitly");
+    expect(denyCommand(command, "omp")).toBeDefined();
+  }
+  for (const command of [
+    "biome format --write scripts/a.ts scripts/b.ts",
+    "biome format --no-errors-on-unmatched -- a.ts",
+    "biome check ./scripts/a.ts",
+    "biome --version",
+    "echo 'biome format .'",
+  ]) {
+    expect(denyCommand(command, "codex")).toBeUndefined();
+  }
+});
+
+test("system package installs are denied like other ad hoc global installs", () => {
+  for (const command of ["apt-get install -y rsync", "apt-get -y -q install shellcheck", "apt install jq"]) {
+    expect(denyCommand(command, "claude")).toContain("report the missing tool");
+  }
+  for (const command of ["apt-get update", "apt list --installed", "apt-cache policy rsync"]) {
+    expect(denyCommand(command, "claude")).toBeUndefined();
+  }
+});
+
 test("agents may not launch hunk's watch session", () => {
   expect(denyCommand("hunk diff --watch", "omp")).toBeDefined();
   expect(denyCommand("hunk session list", "omp")).toBeUndefined();

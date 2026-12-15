@@ -105,7 +105,7 @@ workspace を作る。coordinator の作業ツリーと干渉せず、Herdr の�
 1. briefing（acceptance criteria・非目標・検証手段・ブランチ名）を書く。
 2. `HC_WORKTREE_BRANCH=<branch> HC_WORKTREE_BASE=<ref> spawn.sh <kind> <name>` で
    起動する。毎回新しい checkout を作る（既存ブランチも可。別の checkout で
-   使用中なら失敗する）。`git worktree add` は Herdr 内で拒否されるので使わない。
+   使用中なら失敗する）。
 3. `[HANDOFF]` を `return-mode: artifact-import`、`期待する成果物: <branch> 上の
    コミット` で送る（`--tag handoff`。validator の対象外）。return-directory は
    spawn.sh が返した worker の cwd 配下 `<cwd>/.agent-msgs/<flow>/artifacts/` の
@@ -125,10 +125,8 @@ workspace を作る。coordinator の作業ツリーと干渉せず、Herdr の�
 
 - 置き場所: `<git toplevel>/.agent-msgs/<フロー名>/NN-<tag>.md`（NN は
   send.sh が採番）。`.agent-msgs/` は dotfiles の global gitignore で ignore
-  済み。リポ外で使う場合は `--root` で起点を明示する。フロー名
-  `handoff` / `scratch` / `screenshots` は予約済み — それぞれセッション
-  引き継ぎメモ・作業ファイル・ブラウザ検証スクリーンショットの置き場
-  （global-instructions の Agent output directory 節）と衝突するため使わない。
+  済み。リポ外で使う場合は `--root` で起点を明示する。ほかの成果物の置き場と
+  重なるフロー名は send.sh が拒否する。
 - ファイル先頭の `from:` / `to:` / `date:` header は send.sh が書く。review tag
   は送信・取り込みの前に `review-flow.py validate-message` が内容と状態遷移を
   検証し、不正なら配送・記録しない。

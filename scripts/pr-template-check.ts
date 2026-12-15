@@ -251,7 +251,12 @@ export function missingTemplateHeadings(command: string, cwd: string): string[] 
 }
 
 export function templateReason(missing: string[]): string {
-  return `PR body missing or incomplete: ${missing.join(", ")}. Follow github-pr-create, preserve the repository template and supply verified content via --body or --body-file (regular file, up to 1 MiB).`;
+  // The reason has to be enough on its own: a session without the skill stopped
+  // here when the message only named it.
+  if (missing.includes(UNREADABLE)) {
+    return "PR body could not be read. Write it to a file and pass --body-file with a literal path to that existing regular file (up to 1 MiB), or pass --body; the check cannot read shell variables, stdin, --web or --editor.";
+  }
+  return `PR body is missing these sections, or they hold only a placeholder: ${missing.join(", ")}. Give each a "## <name>" heading with verified content and keep the repository template's headings. The global template is ~/dotfiles/agents/skills/github-pr-create/references/template.md; check without posting: bun ~/dotfiles/scripts/pr-template-check.ts <body.md>.`;
 }
 
 if (import.meta.main) {

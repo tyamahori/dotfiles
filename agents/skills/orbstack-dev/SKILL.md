@@ -110,8 +110,6 @@ Ask before deleting user data or removing orphans.
 - Use `include` (2.20+) only for independently maintained subprojects whose
   paths should resolve relative to their own files. Do not modularize a
   small Compose file merely because the feature exists.
-- Follow this repo's long/mapping syntax for ports, mounts, dependencies,
-  environment and build. Do not add obsolete top-level `version`.
 
 ## Docker builds and storage
 

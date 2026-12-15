@@ -57,8 +57,7 @@ shims). Do not fall back to bare python.
 - Never import a third-party package in a heredoc without `--with`: the
   global interpreter has nothing installed, so it's a guaranteed
   `ModuleNotFoundError` → rewrite → rerun cycle.
-- Don't `pip install` into the global interpreter, and don't hard-code
-  `/usr/bin/python3`, Homebrew, pyenv, or nix interpreters.
+- Don't hard-code `/usr/bin/python3`, Homebrew, pyenv, or nix interpreters.
 
 ## Tool choice: cheapest tool that finishes in one step
 

@@ -168,6 +168,8 @@ test("rejects unverifiable input, duplicate bodies, non-regular files and substi
     const missing = missingTemplateHeadings(`gh pr create --draft ${args}`, repo);
     expect(missing).toEqual(["inspectable PR body"]);
     expect(templateReason(missing)).toContain("--body-file");
+    expect(templateReason(missing)).toContain("existing regular file");
+    expect(templateReason(["概要", "検証詳細"])).toContain('概要, 検証詳細. Give each a "## <name>" heading');
   }
 });
 

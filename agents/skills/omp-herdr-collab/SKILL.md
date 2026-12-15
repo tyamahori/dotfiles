@@ -73,7 +73,7 @@ Herdr 外なら環境変数を補わず、Herdr 内の OMP から依頼するよ
   `artifact-import` で return message を残して turn を終え、coordinator が
   settle 後に台帳を読む。
 - **指摘はトリアージする — 盲目的に適用しない。** 正しい high/mid は直し、
-  low（頻度×深刻度の積が 15 未満かつ深刻度 8 未満）は既定で直さず follow-up に
+  low は既定で直さず follow-up に
   回す。誤検知は理由を添えて棄却し、すべてユーザーへ報告する。最終判断は
   呼び出し側が持つ。
 

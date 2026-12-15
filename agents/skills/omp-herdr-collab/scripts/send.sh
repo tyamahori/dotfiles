@@ -142,6 +142,13 @@ else
   esac
   [ -n "$BODY" ] || [ ! -t 0 ] || die "本文がない: --body FILE / --body - / stdin のいずれかで渡す"
 
+  # These .agent-msgs/ directories belong to other by-products (global-instructions
+  # "Agent output", task-briefing); a flow there would mix its numbered messages in.
+  case "$FLOW" in
+    handoff|scratch|screenshots|plans|decisions|batch|batch-briefs)
+      die "--flow $FLOW is reserved for other .agent-msgs/ by-products; choose another flow name" ;;
+    ""|*/*|.*) die "--flow must be a single directory name" ;;
+  esac
   DIR="$ROOT/.agent-msgs/$FLOW"
   mkdir -p "$DIR"
   LOCK_DIR="$DIR/.send-lock"
