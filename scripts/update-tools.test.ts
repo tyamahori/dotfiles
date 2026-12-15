@@ -268,6 +268,59 @@ test("a failed Pi update sets the exit status even when Bun itself upgraded", ()
   expect(run("Linux", "none").exitCode).toBe(7);
 });
 
+test("refreshes the bundled gwscli skill but refuses to overwrite a linked skill", () => {
+  const { home, bin, run } = sandbox();
+  copyFileSync(join(import.meta.dir, "agent-tools"), join(home, "scripts/agent-tools"));
+  stub(join(home, "scripts/playwright-setup"), "exit 0");
+  stub(join(bin, "brew"), '[ "$1" != --prefix ] || echo "$HOME/.local"');
+  stub(join(bin, "npx"), "exit 0");
+  // A ~/.local/bin/plannotator install triggers a separate GitHub release check.
+  const tools = join(home, "tools");
+  mkdirSync(tools);
+  stub(join(tools, "plannotator"), "exit 0");
+  stub(join(tools, "claude"), `if [[ $2 == list ]]; then echo '[]'; fi`);
+  const ide = join(home, "Library/Caches/JetBrains/Example2026.3");
+  mkdirSync(ide, { recursive: true });
+  mkdirSync(join(home, "Library/Application Support/JetBrains/Example2026.3/plugins/ml-llm"), { recursive: true });
+  const skills = join(home, ".agents/skills");
+  mkdirSync(join(skills, "plannotator-review"), { recursive: true });
+  writeFileSync(join(skills, "plannotator-review/SKILL.md"), "keep");
+  stub(
+    join(bin, "gwscli"),
+    `[[ $1 == skills && $2 == install && $3 == --dir ]] || exit 2
+mkdir -p "$4/gwscli"
+[[ ! -e $4/gwscli/SKILL.md || $5 == --overwrite ]] || exit 3
+printf bundled >"$4/gwscli/SKILL.md"`,
+  );
+
+  const file = join(skills, "gwscli/SKILL.md");
+  mkdirSync(join(skills, "gwscli"));
+  symlinkSync(join(skills, "plannotator-review/SKILL.md"), file);
+  const refused = run("Darwin", "none", [tools]);
+  expect(refused.exitCode).toBe(1);
+  expect(refused.stderr.toString()).toContain("refusing to overwrite a linked gwscli skill");
+  expect(readFileSync(file, "utf8")).toBe("keep");
+
+  rmSync(file);
+  writeFileSync(file, "outdated");
+  const updated = run("Darwin", "none", [tools]);
+  expect(updated.exitCode, updated.stderr.toString()).toBe(0);
+  expect(readFileSync(file, "utf8")).toBe("bundled");
+  const claude = join(home, ".claude/skills/gwscli");
+  const assistant = join(ide, "aia/agents/.agents/skills/gwscli");
+  for (const dir of [claude, assistant]) expect(realpathSync(join(dir, "SKILL.md"))).toBe(realpathSync(file));
+  expect(existsSync(join(home, ".copilot"))).toBe(false);
+
+  stub(join(tools, "copilot"), "exit 0");
+  const local = join(home, ".copilot/skills/gwscli");
+  mkdirSync(local, { recursive: true });
+  writeFileSync(join(local, "SKILL.md"), "personal");
+  writeFileSync(file, "old");
+  expect(run("Darwin", "none", [tools]).exitCode).toBe(0);
+  expect(readFileSync(join(claude, "SKILL.md"), "utf8")).toBe("bundled");
+  expect(readFileSync(join(local, "SKILL.md"), "utf8")).toBe("personal");
+});
+
 test("Claude plugins update once each in user scope, skipping project-only and builtin ones", () => {
   const { home, bin, run } = sandbox();
   const plugins = [

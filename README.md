@@ -25,7 +25,7 @@ cd ~/project/dotfiles
 4. `scripts/cli-setup` (macOS) — install the [upstream CLIs](#package-layering); `scripts/pi-setup` (both platforms) — install Pi with Bun
 5. `scripts/python` — install the latest CPython via `uv`, register it as the global `python` / `python3`, and install or upgrade the debugpy and Strix CLI tools
 6. `scripts/link` — local placement only: create the stable `~/dotfiles` alias, symlink dotfiles, shared instructions, runtime adapters, and OMP configuration, set this repo's `core.hooksPath`, and load launchd jobs (macOS). It also writes files derived from what is installed: the herdr skill and agent-state hook scripts (from the `herdr` binary), and the Codex `skills.config` entry; on Linux it removes the Ghostty GL wrapper and desktop entry that older links generated. It never touches the network, so it is safe to rerun after any pull
-7. `scripts/agent-tools` — refresh the bundled [Sentry CLI skill](#sentry-cli-macos) on macOS and install missing Playwright tooling, Plannotator, the `global_skills` set, and the Codex ponytail plugin
+7. `scripts/agent-tools` — refresh the bundled [Sentry CLI](#sentry-cli-macos) and Google Workspace CLI skills on macOS and install missing Playwright tooling, Plannotator, the `global_skills` set, and the Codex ponytail plugin
 8. `scripts/omp-plugins` — install the declared OMP plugin set (`omp plugin install`)
 
 Spotlight indexing is no longer disabled by setup; run `scripts/disable-spotlight`
@@ -1209,7 +1209,11 @@ This command does not schedule updates or upgrade installed tools.
 2. `devbox global update`.
 3. `scripts/agent-tools`: installs newly declared agent tooling and, in an
    interactive terminal, updates herdr plugins after herdr's own preview.
-   On macOS, `scripts/cli-setup` then updates the upstream CLIs before their plugins.
+   On macOS it refreshes the [Google Workspace CLI skill](https://developers.google.com/workspace/guides/workspace-cli#update)
+   in `~/.agents/skills/gwscli` from the Homebrew binary, replacing local edits.
+   Claude Code, VS Code's Copilot harness, and JetBrains AI Assistant use links
+   to that same directory when installed. Existing local skills take precedence.
+   `scripts/cli-setup` then updates the upstream CLIs on macOS before their plugins.
 4. AI plugins and skills: Claude Code marketplaces and every user-scope plugin
    (`claude plugin update`, which shows a changed install command for
    confirmation), Codex marketplaces, OMP marketplace plugins

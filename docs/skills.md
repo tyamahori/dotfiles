@@ -109,6 +109,7 @@ dotfiles で導入するスキルを、このリポジトリで OMP を起動し
 | `herdr` | 依頼 | 「Herdr で別のペインを開いて」。Herdr を指定したときに端末を操作する |
 | `find-skills` | 自動 | 「これに使えるスキルはある？」と聞くと、導入候補を探す |
 | `sentry-cli` | 自動 | [macOS で導入](../README.md#sentry-cli-macos)すると Sentry のエラーやイベントを調べられる。[公式の依頼例](https://cli.sentry.dev/agentic-usage/#how-it-works) |
+| `gwscli` | 自動 | [Google Workspace CLI](https://developers.google.com/workspace/guides/workspace-cli?hl=ja) の認証手順や、コマンドを実行する前の確認事項を調べる |
 
 ## 手動専用
 
@@ -231,7 +232,7 @@ dotfiles で導入するスキルを、このリポジトリで OMP を起動し
 
 ## 導入元と確認方法
 
-- **何を入れるか**：[scripts/link](../scripts/link) がリポジトリ内のスキルと Herdr・Hunk の付属スキルを配布します。[scripts/agent-tools](../scripts/agent-tools) が外部スキル、マーケティング一式、Playwright、Plannotator、Sentry CLI の付属スキルを扱います。ponytail の導入方法は [CLI 別の手順](ponytail.md)を参照してください。
+- **何を入れるか**：[scripts/link](../scripts/link) がリポジトリ内のスキルと Herdr・Hunk の付属スキルを配布します。[scripts/agent-tools](../scripts/agent-tools) が外部スキル、マーケティング一式、Playwright、Plannotator を扱います。macOS では Sentry CLI と Google Workspace CLI の付属スキルも更新します。ponytail の導入方法は [CLI 別の手順](ponytail.md)を参照してください。
 - **何が自動で選ばれるか**：[共有指示](../agents/global-instructions.md)と各 `SKILL.md` の `description` に条件があります。OMP の [skill-trigger-hint](../omp/extensions/skill-trigger-hint.ts) は操作に応じて未読のスキルを案内するだけです。
 - **見つからないとき**：新しいセッションで `/skill:` の候補を確認してください。導入先の `~/.agents/skills/<名前>/SKILL.md` と CLI の除外設定も確認します。外部パックの内訳は更新で変わります。OMP が学習で作ったスキルは対象外です。
 

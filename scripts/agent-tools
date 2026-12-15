@@ -5,11 +5,47 @@ set -euo pipefail
 
 REPO_ROOT="$(cd -P "$(dirname "$0")/.." && pwd)"
 
-# Homebrew updates the CLI and completions, but not the bundled agent skill.
+# Most agents read ~/.agents/skills directly. Keep one copy for the others too.
+link_gwscli() {
+	local dir=$1 source="$HOME/.agents/skills/gwscli"
+	[[ $dir/gwscli -ef $source ]] && return 0
+	if [[ -e $dir/gwscli || -L $dir/gwscli ]]; then
+		echo "agent-tools: keeping existing $dir/gwscli; not linked to $source" >&2
+		return 0
+	fi
+	mkdir -p "$dir"
+	ln -s "$source" "$dir/gwscli"
+}
+
+# Homebrew updates the CLIs, but not their bundled agent skills.
 if [[ $(uname) == Darwin ]] && command -v brew >/dev/null 2>&1; then
-	sentry="$(brew --prefix)/opt/sentry/bin/sentry"
+	brew_prefix="$(brew --prefix)"
+	sentry="$brew_prefix/opt/sentry/bin/sentry"
 	if [[ -x $sentry ]]; then
 		(cd "$HOME" && "$sentry" cli setup --no-modify-path --no-completions)
+	fi
+	if [[ -x $brew_prefix/bin/gwscli ]]; then
+		skills="$HOME/.agents/skills"
+		if [[ -L $skills/gwscli || -L $skills/gwscli/SKILL.md ]]; then
+			echo "agent-tools: refusing to overwrite a linked gwscli skill" >&2
+			exit 1
+		fi
+		"$brew_prefix/bin/gwscli" skills install --dir "$skills" --overwrite
+		if command -v claude >/dev/null 2>&1; then
+			link_gwscli "$HOME/.claude/skills"
+		fi
+		# VS Code's Copilot harness uses the personal Copilot directory.
+		if command -v copilot >/dev/null 2>&1; then
+			link_gwscli "$HOME/.copilot/skills"
+		fi
+		# AI Assistant stores IDE-wide skills per product and version.
+		for ide in "$HOME/Library/Application Support/JetBrains/"*/plugins/ml-llm; do
+			[[ -d $ide ]] || continue
+			product=${ide%/plugins/ml-llm}
+			cache="$HOME/Library/Caches/JetBrains/${product##*/}"
+			[[ -d $cache ]] || continue
+			link_gwscli "$cache/aia/agents/.agents/skills"
+		done
 	fi
 fi
 
