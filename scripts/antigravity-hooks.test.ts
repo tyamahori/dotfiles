@@ -286,6 +286,7 @@ test("scripts/link wires the Antigravity plugin, Codex skill disables, Grok dedu
   expect(readlinkSync(join(home, ".gemini/config/plugins/dotfiles"))).toBe(
     join(repoRoot, "antigravity/plugins/dotfiles"),
   );
+  expect(readlinkSync(join(home, ".gemini/config/skills.json"))).toBe(join(repoRoot, "antigravity/skills.json"));
   expect(existsSync(join(home, ".grok/AGENTS.md"))).toBe(false);
 
   const settingsPath = join(home, ".gemini/antigravity-cli/settings.json");
@@ -296,10 +297,18 @@ test("scripts/link wires the Antigravity plugin, Codex skill disables, Grok dedu
   const settings = JSON.parse(settingsRaw) as {
     $schema: string;
     agentMode: string;
+    enableTerminalSandbox: boolean;
+    notifications: boolean;
     permissions: { allow: string[]; ask: string[]; deny: string[] };
+    toolPermission: string;
+    usageIndicators: string[];
   };
   expect(settings.$schema).toBe("https://antigravity.google/schemas/v1/settings.json");
   expect(settings.agentMode).toBe("auto");
+  expect(settings.enableTerminalSandbox).toBe(true);
+  expect(settings.notifications).toBe(true);
+  expect(settings.toolPermission).toBe("proceed-in-sandbox");
+  expect(settings.usageIndicators).toEqual(["context", "quota", "reset"]);
   const rulePattern = /^(command|read_file|write_file|read_url|execute_url|mcp|unsandboxed)\(.*\)$/;
   for (const rule of [...settings.permissions.allow, ...settings.permissions.ask, ...settings.permissions.deny]) {
     expect(rule).toMatch(rulePattern);
@@ -339,7 +348,7 @@ test("scripts/link wires the Antigravity plugin, Codex skill disables, Grok dedu
   expect(profiles).toContain("custom-user");
   expect(profiles).not.toContain("omp-reflect");
   expect(profiles.length).toBeLessThanOrEqual(32);
-});
+}, 15_000);
 
 test("sync-antigravity-settings preserves user settings, converges removed or moved rules, and leaves malformed JSON untouched", () => {
   const { root } = sandboxHome();
@@ -576,4 +585,141 @@ test("sync-antigravity-settings imports clean ~/.claude/settings.local.json rule
   expect(after.permissions.allow).toEqual(["command(git status)"]);
   expect(after.permissions.ask).toEqual(["command(git push)"]);
   expect(after.permissions.deny).toEqual(["command(sudo)"]);
+});
+
+test("Antigravity hook path bootstrap finds user toolchains from bare GUI PATH without overriding prepended or hermetic PATHs", () => {
+  const { root, home, cache } = sandboxHome();
+  const work = join(root, "gui-work");
+  const devboxBin = join(home, ".local/share/devbox/global/default/.devbox/nix/profile/default/bin");
+  const prefixGuard = join(root, "usr/binx");
+  mkdirSync(work, { recursive: true });
+  mkdirSync(devboxBin, { recursive: true });
+  mkdirSync(prefixGuard, { recursive: true });
+
+  writeFileSync(
+    join(devboxBin, "shellcheck"),
+    '#!/bin/sh\nprintf "%s:1:1: warning: synthetic finding [SC9999]\\n" "$4"\nexit 1\n',
+    { mode: 0o755 },
+  );
+  const scriptFile = join(work, "check.sh");
+  writeFileSync(scriptFile, "#!/bin/sh\necho ok\n");
+
+  const r = Bun.spawnSync(["/bin/bash", join(hooksDir, "lint-edit.sh")], {
+    env: { HOME: home, PATH: `${prefixGuard}:/usr/bin:/bin`, XDG_CACHE_HOME: cache },
+    stdin: Buffer.from(
+      JSON.stringify({
+        hookEventName: "PostToolUse",
+        cwd: work,
+        toolCall: { name: "write_file", args: { Path: scriptFile } },
+      }),
+    ),
+  });
+  expect(r.exitCode).toBe(0);
+  const parsed = JSON.parse(r.stdout.toString()) as { overwriteResult?: string };
+  expect(String(parsed.overwriteResult)).toContain("SC9999");
+
+  const checkPath = (initialPath: string) =>
+    Bun.spawnSync(["/bin/bash", "-c", `. "${join(hooksDir, "path.sh")}"; printf '%s' "$PATH"`], {
+      env: { HOME: home, PATH: initialPath },
+    }).stdout.toString();
+
+  const augmented = checkPath(`${prefixGuard}:/usr/bin:/bin`).split(":");
+  expect(augmented[0]).toBe(prefixGuard);
+  expect(augmented.indexOf(devboxBin)).toBeGreaterThan(0);
+  expect(augmented.indexOf("/usr/bin")).toBeGreaterThan(augmented.indexOf(devboxBin));
+  expect(checkPath(prefixGuard)).toBe(prefixGuard);
+});
+
+test("Antigravity PreToolUse command guard resolves replacement binaries from user toolchains under bare GUI PATH", () => {
+  const { root, home } = sandboxHome();
+  const work = join(root, "deny-gui-work");
+  const devboxBin = join(home, ".local/share/devbox/global/default/.devbox/nix/profile/default/bin");
+  const hermeticBin = join(root, "hermetic-bin");
+  for (const d of [work, devboxBin, hermeticBin]) mkdirSync(d, { recursive: true });
+  for (const tool of ["uv", "gh"]) {
+    writeFileSync(join(devboxBin, tool), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  }
+
+  const runDenyHook = (CommandLine: string, pathEnv: string) => {
+    const res = Bun.spawnSync([process.execPath, join(repoRoot, "scripts/deny-command-hook.ts"), "agy"], {
+      env: { HOME: home, PATH: pathEnv },
+      stdin: Buffer.from(
+        JSON.stringify({
+          cwd: work,
+          workspacePaths: [work],
+          toolCall: { id: "t-gui", name: "run_command", args: { CommandLine } },
+        }),
+      ),
+    });
+    expect(res.exitCode).toBe(0);
+    return JSON.parse(res.stdout.toString()) as { decision: string; reason?: string };
+  };
+
+  expect(runDenyHook("python3 script.py", "/usr/bin:/bin").decision).toBe("deny");
+  expect(runDenyHook("gh pr create --title t --body b", "/usr/bin:/bin").decision).toBe("deny");
+  expect(runDenyHook("python3 script.py", hermeticBin).decision).toBe("allow");
+});
+
+test("scripts/link retires duplicate Antigravity skill links while keeping user-only skills and local skills.json", () => {
+  const { root } = sandboxHome();
+  const home = join(root, "dedup-home");
+  const bin = join(root, "dedup-bin");
+  const sharedVendor = join(home, ".agents/skills/claude-api");
+  const sharedBrowser = join(root, "terminal-browser-skill");
+  const customTarget = join(root, "custom-agy-skill");
+  const agyConfigSkills = join(home, ".gemini/config/skills");
+  const agyCliSkills = join(home, ".gemini/skills");
+  for (const d of [bin, sharedVendor, sharedBrowser, customTarget, agyConfigSkills, agyCliSkills]) {
+    mkdirSync(d, { recursive: true });
+  }
+  writeFileSync(join(sharedVendor, "SKILL.md"), "---\ndescription: vendor\n---\n");
+  writeFileSync(join(sharedBrowser, "SKILL.md"), "---\ndescription: browser\n---\n");
+  writeFileSync(join(customTarget, "SKILL.md"), "---\ndescription: custom\n---\n");
+  symlinkSync(sharedBrowser, join(home, ".agents/skills/terminal-browser"));
+  symlinkSync("../../../.agents/skills/claude-api", join(agyConfigSkills, "claude-api"));
+  symlinkSync(sharedBrowser, join(agyCliSkills, "terminal-browser"));
+  symlinkSync(customTarget, join(agyConfigSkills, "custom-link"));
+  mkdirSync(join(agyConfigSkills, "local-dir"), { recursive: true });
+  writeFileSync(join(agyConfigSkills, "local-dir/SKILL.md"), "---\ndescription: local\n---\n");
+  writeFileSync(join(home, ".gemini/config/skills.json"), '{"exclude":["hand-written"]}\n');
+
+  writeFileSync(join(bin, "uname"), "#!/bin/sh\necho Linux\n", { mode: 0o755 });
+  writeFileSync(join(bin, "git"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  writeFileSync(join(bin, "bun"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+
+  const r = Bun.spawnSync(["/bin/bash", join(repoRoot, "scripts/link")], {
+    env: { HOME: home, PATH: `${bin}:${process.env.PATH ?? "/opt/homebrew/bin:/usr/bin:/bin"}` },
+  });
+  expect(r.exitCode).toBe(0);
+  expect(existsSync(join(agyConfigSkills, "claude-api"))).toBe(false);
+  expect(existsSync(join(agyCliSkills, "terminal-browser"))).toBe(false);
+  expect(readlinkSync(join(agyConfigSkills, "custom-link"))).toBe(customTarget);
+  expect(existsSync(join(agyConfigSkills, "local-dir/SKILL.md"))).toBe(true);
+  expect(readFileSync(join(home, ".gemini/config/skills.json"), "utf8")).toBe('{"exclude":["hand-written"]}\n');
+}, 15_000);
+
+test("sync-antigravity-settings rejects invalid sandbox, toolPermission, notifications, and usageIndicators values", () => {
+  const { root } = sandboxHome();
+  const home = join(root, "invalid-settings-home");
+  const settingsDir = join(home, ".gemini/antigravity-cli");
+  const settingsPath = join(settingsDir, "settings.json");
+  const templatePath = join(root, "bad-permissions.json");
+  mkdirSync(settingsDir, { recursive: true });
+  writeFileSync(settingsPath, '{"colorScheme":"tokyo night"}\n');
+
+  const invalidTemplates = [
+    { enableTerminalSandbox: "yes", permissions: { allow: [], ask: [], deny: [] } },
+    { toolPermission: "yolo", permissions: { allow: [], ask: [], deny: [] } },
+    { notifications: 1, permissions: { allow: [], ask: [], deny: [] } },
+    { usageIndicators: ["context", "unknown"], permissions: { allow: [], ask: [], deny: [] } },
+  ];
+  for (const tpl of invalidTemplates) {
+    writeFileSync(templatePath, JSON.stringify(tpl));
+    const res = Bun.spawnSync(
+      ["/bin/bash", join(repoRoot, "scripts/sync-antigravity-settings"), templatePath, settingsPath],
+      { env: { HOME: home, PATH: process.env.PATH ?? "/opt/homebrew/bin:/usr/bin:/bin" } },
+    );
+    expect(res.exitCode).toBe(1);
+    expect(readFileSync(settingsPath, "utf8")).toBe('{"colorScheme":"tokyo night"}\n');
+  }
 });

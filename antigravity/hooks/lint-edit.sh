@@ -2,6 +2,8 @@
 # Translate Antigravity edit/write PostToolUse payloads into the shared
 # lint-on-edit hook, feeding findings back on the edit step immediately.
 set -euo pipefail
+# shellcheck disable=SC1091 # path.sh is linted on its own
+. "${BASH_SOURCE[0]%/*}/path.sh"
 
 payload=$(cat)
 if jq -e '(.toolCall.args.Path // .toolCall.args.TargetFile // "") | (contains("\n") or contains("\r") or contains("\u0000"))' <<<"$payload" >/dev/null 2>&1; then

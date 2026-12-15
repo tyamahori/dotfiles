@@ -2,6 +2,8 @@
 # Antigravity SessionStart adapter: surface uncommitted repo-managed config
 # rewrites and load the repository's gitignored AGENTS.local.md personal rules.
 set -euo pipefail
+# shellcheck disable=SC1091 # path.sh is linted on its own
+. "${BASH_SOURCE[0]%/*}/path.sh"
 
 payload=$(cat)
 cwd=$(jq -r '.cwd // .workspacePaths[0] // "."' <<<"$payload" 2>/dev/null || printf '.')

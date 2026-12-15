@@ -245,6 +245,31 @@ if [[ -e $agy_plugin_target && ! -L $agy_plugin_target ]]; then
 else
 	ln -snfv "${REPO_ROOT}/antigravity/plugins/dotfiles" "$agy_plugin_target"
 fi
+agy_skills_manifest="$HOME/.gemini/config/skills.json"
+if [[ -e $agy_skills_manifest && ! -L $agy_skills_manifest ]] && ! cmp -s "${REPO_ROOT}/antigravity/skills.json" "$agy_skills_manifest"; then
+	echo "link: $agy_skills_manifest is a local manifest; move it aside to use ${REPO_ROOT}/antigravity/skills.json" >&2
+else
+	ln -snfv "${REPO_ROOT}/antigravity/skills.json" "$agy_skills_manifest"
+fi
+# Antigravity already scans ~/.agents/skills globally, and in agy CLI
+# ~/.gemini/skills overrides skills.json exclude rules. Retire duplicate
+# symlinks in ~/.gemini/config/skills and ~/.gemini/skills that resolve to the
+# same target as ~/.agents/skills/<name>, preserving user-only skills.
+for agy_dup_dir in "$HOME/.gemini/config/skills" "$HOME/.gemini/skills"; do
+	[[ -d $agy_dup_dir ]] || continue
+	for agy_link in "$agy_dup_dir"/*; do
+		[[ -L $agy_link ]] || continue
+		agy_skill_name="${agy_link##*/}"
+		agy_shared="$HOME/.agents/skills/$agy_skill_name"
+		[[ -e $agy_shared || -L $agy_shared ]] || continue
+		agy_link_real="$(readlink -f "$agy_link" 2>/dev/null || true)"
+		agy_shared_real="$(readlink -f "$agy_shared" 2>/dev/null || true)"
+		if [[ -n $agy_link_real && $agy_link_real == "$agy_shared_real" ]]; then
+			rm "$agy_link"
+			echo "Retired duplicate Antigravity skill link: $agy_link" >&2
+		fi
+	done
+done
 if [[ -x "${REPO_ROOT}/scripts/sync-antigravity-settings" ]] && command -v jq >/dev/null 2>&1; then
 	"${REPO_ROOT}/scripts/sync-antigravity-settings"
 fi

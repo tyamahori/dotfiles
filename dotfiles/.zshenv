@@ -4,3 +4,32 @@
 # "zsh (kiro-cli-term)", and `herdr agent start` then rejects the pane with
 # agent_pane_busy. Must run before the Kiro pre block in .zprofile.
 [[ $TERM_PROGRAM == herdr ]] && export Q_TERM_DISABLED=1
+
+# Non-login `zsh -c` launched by GUI apps (Antigravity.app, IDEs) inherits
+# launchd's bare PATH (/usr/bin:/bin:/usr/sbin:/sbin) and skips .zprofile.
+# Insert existing user toolchain directories ahead of /usr/bin without
+# spawning subprocesses, overriding caller-prepended entries, or touching
+# hermetic test PATHs that omit /usr/bin.
+if [[ ! -o login ]] && (( ${path[(I)/usr/bin]} )); then
+  typeset -U path PATH
+  () {
+    local idx=${path[(i)/usr/bin]}
+    local -a prefix=()
+    (( idx > 1 )) && prefix=("${(@)path[1,idx-1]}")
+    path=(
+      "${prefix[@]}"
+      $HOME/.npm-global/bin(N-/)
+      $HOME/go/bin(N-/)
+      $HOME/.local/bin(N-/)
+      $HOME/.orbstack/bin/orb(N-*:h)
+      $HOME/.local/share/devbox/global/default/.devbox/nix/profile/default/bin(N-/)
+      $HOME/.local/share/devbox/global/default/.devbox/virtenv/runx/bin(N-/)
+      $HOME/.bun/bin(N-/)
+      $HOME/.dotnet/tools(N-/)
+      /opt/homebrew/bin(N-/)
+      /usr/local/bin(N-/)
+      "${(@)path[idx,-1]}"
+      $HOME/.kiri/bin(N-/)
+    )
+  }
+fi

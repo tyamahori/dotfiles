@@ -3,6 +3,8 @@
 # turn completions (NO_TOOL_CALL with fullyIdle != false) and translates a block
 # into decision="continue".
 set -euo pipefail
+# shellcheck disable=SC1091 # path.sh is linted on its own
+. "${BASH_SOURCE[0]%/*}/path.sh"
 
 payload=$(cat)
 reason_code=$(jq -r '.terminationReason // "NO_TOOL_CALL"' <<<"$payload")

@@ -106,6 +106,8 @@ run_prose_hook() {
 		*.md | *.markdown | *.txt) ;;
 		*) return 0 ;;
 	esac
+	# shellcheck disable=SC1091 # path.sh is linted on its own
+	. "${BASH_SOURCE[0]%/*}/path.sh"
 	local hook_input
 	hook_input=$(jq -n \
 		--arg event "$event" \
