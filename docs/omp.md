@@ -473,8 +473,8 @@ Anthropic 側はモデル別枠（`anthropic:7d:fable` など）も本体が判�
 同 extension は各 pool の使用率を editor 下の widget に常時表示します。Claude の personal・team（F=モデル別 7d、A=7d、S=5h）、Codex（週次枠）、Grok（週次クレジット。Sheprd の Weekly と同じ枠）、agy（G=Gemini 枠、C=Claude・GPT 枠、W=週次、5=5時間）を1行ずつ並べ、その端末でログインしていない組織の行は出しません。ラベルは Symbols Nerd Font の cod-claude（U+EC82）・cod-openai（U+EC81）・fa-google（U+F1A0、agy）アイコンで、Claude の組織は cod-claude の後ろの fa-user（U+F007、personal）・fa-users（U+F0C0、team）で区別します。Nerd Font に xAI のグリフが無いため Grok は `𝕏` です。ターミナルのプロンプトも同じアイコンです。
 OMP 本体には agy（`antigravity-cli`）の usage provider が無いため、同 extension が登録して補います。Google の非公開 API（`daily-cloudcode-pa.googleapis.com` の `retrieveUserQuotaSummary`）を使うので、API の仕様が変わると表示が消えることがあります。`omp usage --provider antigravity-cli` でも同じ値を確認できます。
 表示は Claude Code / Codex の GUI にある Usage 表示と同じ窓で、session_start と5分毎のチェックのたびに更新されます。
-両方の pool が実質枯渇（98% 以上）した場合は、ローカル ollama を probe して応答があるときだけ qwen へ退避します。
-ollama が起動していなければ何もせず、枠のリセットを待ちます（ollama は動いている前提にしない）。
+Claude の全モデル共通の週次枠と Codex の週次枠がともに 98% 以上になると、ローカルの ollama で qwen が使える場合だけ退避します。Fable などのモデル別の枠だけを使い切っても、ローカルには退避しません。
+通知と退避は、ウィジェットに表示する整数に丸める前の使用率で判定します。利用履歴を読み取れない間はウィジェットを非表示にします。読み取りが復旧したときに同じ警告や退避を繰り返さないよう、直前の判定は維持します。
 現在の認証状態と quota はシェルで確認できます。
 
 ```bash

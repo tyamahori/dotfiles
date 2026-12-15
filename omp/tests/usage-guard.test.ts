@@ -265,28 +265,140 @@ test("warns about the Codex weekly pool once each time it crosses the reserve li
   expect(guard.notifications.map((m) => m.match(/\d+%/)?.[0])).toEqual(["85%", "85%"]);
 });
 
-test("uses the local rescue only when both pools are depleted and ollama serves qwen", async () => {
+const local = { provider: "ollama", id: "qwen3.6:35b-mlx" };
+
+function opusGuard() {
+  return usageHarness(
+    () => ({ provider: "anthropic", id: "claude-opus-5-5" }),
+    (spec) => (spec === "ollama/qwen3.6:35b-mlx" ? local : undefined),
+  );
+}
+
+function seedWeekly(codex: number, shared: number, fable: number) {
+  const account = "oauth|account:a|org:org-p";
+  seedUsage([
+    { provider: "openai-codex", limitId: "openai-codex:primary", pct: codex },
+    { provider: "anthropic", account, limitId: "anthropic:7d", pct: shared },
+    { provider: "anthropic", account, limitId: "anthropic:7d:fable", pct: fable },
+  ]);
+}
+
+function* triples<T>(values: T[]) {
+  for (const a of values) {
+    for (const b of values) {
+      for (const c of values) yield [a, b, c] as const;
+    }
+  }
+}
+
+test("only depleted shared Claude and Codex weeks trigger rescue, regardless of Fable usage", async () => {
+  const fetch = blockNetwork();
+  fetch.mockImplementation(async () => Response.json({ models: [{ name: local.id }] }));
+  for (const [codex, shared, fable] of triples([30, 97, 98, 99])) {
+    fetch.mockClear();
+    const guard = opusGuard();
+    seedWeekly(codex, shared, fable);
+    await guard.sessionStart();
+    const rescue = codex >= 98 && shared >= 98;
+    const label = `Codex ${codex}, shared ${shared}, Fable ${fable}`;
+    expect(fetch, label).toHaveBeenCalledTimes(rescue ? 1 : 0);
+    expect(guard.selected, label).toEqual(rescue ? [local] : []);
+  }
+});
+
+test("a depleted Fable week alone is not evidence of shared Claude exhaustion", async () => {
+  const fetch = blockNetwork();
+  const guard = opusGuard();
   seedUsage([
     { provider: "anthropic", account: "oauth|account:a|org:org-p", limitId: "anthropic:7d:fable", pct: 99 },
     { provider: "openai-codex", limitId: "openai-codex:primary", pct: 99 },
   ]);
-  const local = { provider: "ollama", id: "qwen3.6:35b-mlx" };
-  const guard = usageHarness(
-    () => ({ provider: "anthropic", id: "claude-sonnet-5" }),
-    (spec) => (spec === "ollama/qwen3.6:35b-mlx" ? local : undefined),
-  );
-  const fetch = blockNetwork();
-  fetch.mockResolvedValue(new Response(JSON.stringify({ models: [{ name: "qwen3.6:35b-mlx" }] })));
-
   await guard.sessionStart();
+  expect(fetch).not.toHaveBeenCalled();
+});
 
-  expect(fetch).toHaveBeenCalledTimes(1);
-  expect(guard.selected).toEqual([local]);
+test.each([80, 98])(
+  "checks the raw Codex percentage around %i before rounding for display",
+  async (threshold: number) => {
+    const fetch = blockNetwork();
+    fetch.mockImplementation(async () => Response.json({ models: [{ name: local.id }] }));
+    for (let tenth = -10; tenth <= 10; tenth++) {
+      const pct = threshold + tenth / 10;
+      const guard = opusGuard();
+      seedWeekly(pct, 99, 0);
+      await guard.sessionStart();
+      expect(guard.notifications, `${pct}%`).toHaveLength(Number(pct >= 80) + Number(pct >= 98));
+      expect(guard.selected, `${pct}%`).toEqual(pct >= 98 ? [local] : []);
+      const codexLine = stripVTControlCharacters(guard.widgets[0][1]);
+      expect(codexLine).toContain(`${Math.round(pct)}%`);
+    }
+  },
+);
+
+test("Claude usage rounding up to 98% does not trigger local rescue", async () => {
+  const fetch = blockNetwork();
+  seedWeekly(99, 97.9, 99);
+  await opusGuard().sessionStart();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+async function withUnreadableHistory(check: () => Promise<void>) {
+  const fixture = new Database(fixtureDb);
+  try {
+    fixture.run("ALTER TABLE usage_history RENAME TO unavailable");
+    try {
+      await check();
+    } finally {
+      fixture.run("ALTER TABLE unavailable RENAME TO usage_history");
+    }
+  } finally {
+    fixture.close();
+  }
+}
+
+test.each([85, 99])(
+  "read failures preserve warning and rescue suppression at %i%% until recovery",
+  async (high: number) => {
+    const fetch = blockNetwork();
+    fetch.mockImplementation(async () => Response.json({ models: [{ name: local.id }] }));
+    for (const events of triples(["low", "high", "error"])) {
+      const guard = opusGuard();
+      let crossings = 0;
+      let last = "low";
+      for (const event of events) {
+        if (last === "low" && event === "high") crossings++;
+        if (event === "error") {
+          await withUnreadableHistory(guard.sessionStart);
+          expect(guard.widgets.at(-1)).toEqual([]);
+        } else {
+          last = event;
+          seedWeekly(event === "high" ? high : 50, 99, 0);
+          await guard.sessionStart();
+        }
+        const rescues = high === 99 ? crossings : 0;
+        expect(guard.notifications, events.join(",")).toHaveLength(crossings + rescues);
+        expect(guard.selected, events.join(",")).toHaveLength(rescues);
+      }
+    }
+  },
+);
+
+test("an empty history after a successful read clears the widget and allows a new warning", async () => {
+  blockNetwork();
+  const guard = opusGuard();
+  seedWeekly(85, 30, 0);
+  await guard.sessionStart();
+  seedUsage([]);
+  await guard.sessionStart();
+  expect(guard.widgets.at(-1)).toEqual([]);
+  seedWeekly(85, 30, 0);
+  await guard.sessionStart();
+  expect(guard.notifications).toHaveLength(2);
 });
 
 test("leaves the model unchanged when the local rescue is unavailable", async () => {
   seedUsage([
-    { provider: "anthropic", account: "oauth|account:a|org:org-p", limitId: "anthropic:7d:fable", pct: 99 },
+    { provider: "anthropic", account: "oauth|account:a|org:org-p", limitId: "anthropic:7d", pct: 99 },
     { provider: "openai-codex", limitId: "openai-codex:primary", pct: 99 },
   ]);
   const guard = usageHarness(

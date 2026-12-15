@@ -18,7 +18,7 @@
 //    チェック周期（5分毎）に揃う。
 // 2b. omp 本体に agy の usage provider が無いので、antigravity-cli に登録して補う。
 //    取得結果は本体の usage cache / history に入り、widget と `omp usage` に出る。
-// 3. 両 pool が 98% 以上（実質枯渇）のときだけ、ローカル ollama を probe して
+// 3. Claude 共通週次枠と Codex 週次枠がともに 98% 以上のときだけ、ローカル ollama を probe して
 //    応答があればメインを qwen へ退避する。ollama 不在なら何もしない。
 //
 // 一度通知/退避した後は、その枠が閾値を下回るまで再発火しない。
@@ -184,7 +184,7 @@ type UsageRow = {
 /** account・limit 毎の最新行一覧（期限切れ除外）。
  *  Anthropic は使用量 0 の枠を utilization 0 / resets_at null で返すので、
  *  NULL を期限切れ扱いにすると枠リセット直後に Claude 表示が丸ごと消える。 */
-function latestUsageRows(): UsageRow[] {
+function latestUsageRows(): UsageRow[] | undefined {
   try {
     const db = new Database(USAGE_DB, { readonly: true });
     try {
@@ -203,7 +203,7 @@ function latestUsageRows(): UsageRow[] {
 					                = substr(u.account_key, instr(u.account_key, '|org:') + 5)
 					          LIMIT 1), 'gone') END AS kind,
 					        u.limit_id AS limitId,
-					        CAST(u.used_fraction * 100 + 0.5 AS INTEGER) AS pct,
+					        u.used_fraction * 100 AS pct,
 					        u.resets_at AS resetsAt
 					 FROM usage_history u
 					 -- 枠ごとの最新時刻は1回の走査で求める。行ごとの相関サブクエリは lower() で
@@ -221,21 +221,15 @@ function latestUsageRows(): UsageRow[] {
       db.close();
     }
   } catch {
-    return [];
+    // 読み取り失敗を空の履歴と区別し、通知・退避の抑止を解除しない。
+    return undefined;
   }
 }
 
-/** `anthropic:7d%` のように末尾が % なら前方一致、それ以外は完全一致（大文字小文字は無視）。 */
-function limitMatches(limitId: string, filter: string): boolean {
-  const id = limitId.toLowerCase();
-  const wanted = filter.toLowerCase();
-  return wanted.endsWith("%") ? id.startsWith(wanted.slice(0, -1)) : id === wanted;
-}
-
-/** filter に合う枠の使用率（整数%）。アカウント毎に最大を取り、
+/** 指定した枠の使用率（丸め前の%）。アカウント毎に最大を取り、
  *  アカウント間では最小（omp 本体が選べる最も余裕のあるアカウント）を返す。
  *  合う枠が無ければ（記録が無い・期限切れ）、使っていない枠として 0。 */
-function latestUsedPct(rows: UsageRow[], provider: string, limitFilter: string): number {
+function latestUsedPct(rows: UsageRow[], provider: string, limitId: string): number {
   const perAccount = new Map<string, number>();
   for (const row of rows) {
     if (
@@ -244,7 +238,7 @@ function latestUsedPct(rows: UsageRow[], provider: string, limitFilter: string):
       row.provider !== provider ||
       // NULL reset = unused pool (see latestUsageRows), still a valid account.
       (row.resetsAt !== null && row.resetsAt <= Date.now()) ||
-      !limitMatches(row.limitId, limitFilter)
+      row.limitId.toLowerCase() !== limitId
     ) {
       continue;
     }
@@ -271,7 +265,7 @@ function coloredPct(pct: number): string {
 /** 同じ枠に複数組織があれば最も逼迫している値を `12%(3h)` の形で出す。 */
 function tightest(hits: UsageRow[]): string {
   const row = hits.reduce((a, b) => (b.pct > a.pct ? b : a), hits[0]);
-  return `${coloredPct(row.pct)}\x1b[2m(${formatReset(row.resetsAt)})\x1b[22m`;
+  return `${coloredPct(Math.round(row.pct))}\x1b[2m(${formatReset(row.resetsAt)})\x1b[22m`;
 }
 
 // プロンプトと同じ略号: F=モデル別7d(fable) A=全モデル7d S=5h。
@@ -383,10 +377,10 @@ export default function (pi: ExtensionHandlerApi): void {
   const codexReserve = new ThresholdLatch(100 - USAGE_RESERVE_PCT);
   const bothDepleted = new ThresholdLatch(DEPLETED_PCT);
 
-  function checkCodex(ctx: Ctx, rows: UsageRow[]): void {
-    const pct = latestUsedPct(rows, "openai-codex", "openai-codex:primary");
-    if (!codexReserve.armed(pct)) return;
+  function checkCodex(ctx: Ctx, codexPct: number): void {
+    if (!codexReserve.armed(codexPct)) return;
     codexReserve.fire();
+    const pct = Math.round(codexPct);
     safeNotify(
       ctx,
       `usage-guard: Codex 週次枠 ${pct}% 使用（残り${100 - pct}% ≤ ${USAGE_RESERVE_PCT}%）。退避は retry.fallbackChains が処理`,
@@ -394,9 +388,7 @@ export default function (pi: ExtensionHandlerApi): void {
   }
 
   /** 両pool枯渇時のみ、ローカルollamaが応答しモデルが存在すれば切り替える。 */
-  async function checkLocalRescue(ctx: Ctx, rows: UsageRow[]): Promise<void> {
-    const anthropicPct = latestUsedPct(rows, "anthropic", "anthropic:7d%");
-    const codexPct = latestUsedPct(rows, "openai-codex", "openai-codex:primary");
+  async function checkLocalRescue(ctx: Ctx, anthropicPct: number, codexPct: number): Promise<void> {
     if (!bothDepleted.armed(Math.min(anthropicPct, codexPct))) return;
     if (ctx.models?.current()?.provider === "ollama") return;
     if (!(await ollamaHasModel(LOCAL_RESCUE_MODEL))) return;
@@ -406,7 +398,7 @@ export default function (pi: ExtensionHandlerApi): void {
       bothDepleted.fire();
       safeNotify(
         ctx,
-        `usage-guard: 両pool枯渇（Anthropic ${anthropicPct}% / Codex ${codexPct}%）→ ローカル ${LOCAL_RESCUE_MODEL} へ退避。戻すには /model`,
+        `usage-guard: 両pool枯渇（Anthropic ${Math.round(anthropicPct)}% / Codex ${Math.round(codexPct)}%）→ ローカル ${LOCAL_RESCUE_MODEL} へ退避。戻すには /model`,
       );
     }
   }
@@ -414,12 +406,13 @@ export default function (pi: ExtensionHandlerApi): void {
   async function check(ctx: Ctx | undefined): Promise<void> {
     if (!ctx || (!ctx.hasUI && !ctx.models)) return;
     const rows = latestUsageRows();
-    updateWidget(ctx, rows);
-    if (inflight || !ctx.models) return;
+    updateWidget(ctx, rows ?? []);
+    if (!rows || inflight || !ctx.models) return;
     inflight = true;
     try {
-      checkCodex(ctx, rows);
-      await checkLocalRescue(ctx, rows);
+      const codexPct = latestUsedPct(rows, "openai-codex", "openai-codex:primary");
+      checkCodex(ctx, codexPct);
+      await checkLocalRescue(ctx, latestUsedPct(rows, "anthropic", "anthropic:7d"), codexPct);
     } finally {
       inflight = false;
     }
