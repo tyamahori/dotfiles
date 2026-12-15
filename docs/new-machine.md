@@ -97,7 +97,7 @@ Brave mode（Run shell commands or run configurations without confirmation）は
 
 残っている環境では、自動更新がリポジトリ管理ファイルを書き換えないように `jbcontext config get skip-agents-on-upgrade` が `true` を返すことを確認する（`~/.jbcontext/config.json`、dotfiles管理外）。
 `jbcontext setup-agent` は実行しない。実行すると `agents/global-instructions.md`・`claude/settings.json`・`codex/hooks.json` が書き換わり、MCP登録とフックも戻る。
-書き換えは `scripts/jbcontext-clobber-check`（Claude / Codexの SessionStart フック）と `omp/extensions/jbcontext-clobber-guard.ts` がセッション開始時に警告する。警告が出たら `git -C ~/dotfiles diff` で差分を確かめて戻し、`~/.jbcontext/logs/jbcontext.log` のAutoUpdater行と突き合わせる。
+書き換えは `scripts/jbcontext-clobber-check`（Claude / Codex / Antigravityの SessionStart フック）と `omp/extensions/jbcontext-clobber-guard.ts` がセッション開始時に警告する。警告が出たら `git -C ~/dotfiles diff` で差分を確かめて戻し、`~/.jbcontext/logs/jbcontext.log` のAutoUpdater行と突き合わせる。
 
 ## 6. launchdジョブの有効と無効を選ぶ
 

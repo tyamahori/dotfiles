@@ -632,6 +632,8 @@ jq -s 'group_by(.outcome) | map({
 | `omp/APPEND_SYSTEM.md` | `~/.omp/agent/APPEND_SYSTEM.md` | OMP 固有の常設指示 |
 | `omp/extensions/` | `~/.omp/agent/extensions` | quota guard、通知、表示などの extension |
 | `omp/mcp.json` | `~/.omp/agent/mcp.json` | MCP server 設定 |
+| `omp/lsp.json`、`omp/dap.json` | `~/.omp/agent/lsp.json`、`~/.omp/agent/dap.json` | language server と debugger の設定 |
+| `omp/agents/` | `~/.omp/agent/agents` | subagent の定義 |
 | `agents/skills/` | 各 CLI の Skill directory | Claude、Codex、Copilot、OMP で共有する authored skill |
 
 authored skill 以外のサードパーティ skill は原則として dotfiles 管理外です。

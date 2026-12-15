@@ -14,7 +14,7 @@ function paragraphs(body: string): string[] {
  * Repository paths a paragraph names: `dir/...` whose first segment is a top-level
  * entry of `root`, or a bare root dotfile such as `.semgrep.yaml`.
  */
-function namedPaths(paragraph: string, root: string): string[] {
+export function namedPaths(paragraph: string, root: string): string[] {
   // Keying on the top-level entry keeps hook names (`PostToolUse/PostToolUseFailure`)
   // and issue refs (`openai/codex#1`) out; the cost is that a typo in the
   // first segment is not reported as a missing path.
