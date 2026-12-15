@@ -1,5 +1,7 @@
 {
   "agentMode": "auto",
+  "enableTerminalSandbox": true,
+  "notifications": true,
   "permissions": {
     "allow": [
       "command(@HOME@/.bun/bin/bun)",
@@ -204,5 +206,11 @@
       "read_file(@HOME@/.gnupg)",
       "read_file(@HOME@/.ssh)"
     ]
-  }
+  },
+  "toolPermission": "proceed-in-sandbox",
+  "usageIndicators": [
+    "context",
+    "quota",
+    "reset"
+  ]
 }

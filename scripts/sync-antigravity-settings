@@ -33,6 +33,22 @@ if ! jq -s -e '
 		(.[0] | has("agentMode") | not)
 		or ((.[0].agentMode | type == "string") and (.[0].agentMode | IN("", "accept-edits", "auto", "plan")))
 	)
+	and (
+		(.[0] | has("enableTerminalSandbox") | not)
+		or (.[0].enableTerminalSandbox | type == "boolean")
+	)
+	and (
+		(.[0] | has("toolPermission") | not)
+		or ((.[0].toolPermission | type == "string") and (.[0].toolPermission | IN("request-review", "proceed-in-sandbox", "always-proceed", "strict")))
+	)
+	and (
+		(.[0] | has("notifications") | not)
+		or (.[0].notifications | type == "boolean")
+	)
+	and (
+		(.[0] | has("usageIndicators") | not)
+		or ((.[0].usageIndicators | type == "array") and (.[0].usageIndicators | all((type == "string") and IN("context", "quota", "reset"))))
+	)
 ' "$template_file" >/dev/null 2>&1; then
 	echo "sync-antigravity-settings: invalid template $template_file" >&2
 	exit 1

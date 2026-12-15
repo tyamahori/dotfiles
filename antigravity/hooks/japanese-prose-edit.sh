@@ -4,6 +4,8 @@
 # workspace roots, paths with control characters, or .env files: it returns
 # "ask" so Antigravity's own confirmation remains in charge.
 set -euo pipefail
+# shellcheck disable=SC1091 # path.sh is linted on its own
+. "${BASH_SOURCE[0]%/*}/path.sh"
 
 payload=$(cat)
 event=$(jq -r '.hookEventName // empty' <<<"$payload")

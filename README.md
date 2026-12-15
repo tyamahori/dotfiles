@@ -621,7 +621,9 @@ classifier. Anything they run (for example `make exec ARGS='-- cat .env'` or
 `docker compose exec api env`) is not covered.
 `Bash(op *)` is denied so agents never drive the 1Password CLI. Sandboxed
 commands also lose direct network access; see the Codex section for the
-matching `.env` deny there. Antigravity CLI shares the same `auto` execution mode (`agentMode: "auto"`,
+matching `.env` deny there. Antigravity CLI shares the same `auto` execution mode (`agentMode: "auto"`
+with `enableTerminalSandbox: true`, `toolPermission: "proceed-in-sandbox"`,
+`notifications: true`, and `usageIndicators` for context/quota/reset,
 approving workspace file edits automatically while keeping outside-workspace
 and `.env` writes on confirmation), command, sandbox
 read-mount (`/nix`, devbox, Bun, shared skills, `dotfiles`), and credential
@@ -632,6 +634,13 @@ rules from `~/.claude/settings.local.json`), which
 `scripts/sync-antigravity-settings` (run from `scripts/link`) merges into
 `~/.gemini/antigravity-cli/settings.json` without touching machine-local keys
 (`trustedWorkspaces`, `model`, `gcp`) or user-added `/permissions` entries.
+`scripts/link` also links `antigravity/skills.json` to `~/.gemini/config/skills.json`
+to exclude disabled and bulk manual-only skills (matching Claude's `skillOverrides`
+and OMP's `ignoredSkills`/`manualSkills`) so Antigravity's 20,000-token shared
+skill and MCP budget does not evict active skills, retires duplicate skill links
+in `~/.gemini/config/skills` and `~/.gemini/skills`, and propagates user
+toolchain `PATH` entries to GUI apps and non-login shells via `dotfiles/.zshenv`,
+`antigravity/hooks/path.sh`, and `launchd/com.tyamahori.gui-path.plist`.
 
 ### Runtime guard hooks
 

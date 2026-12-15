@@ -1,6 +1,14 @@
 import { expect, test } from "bun:test";
 import { resolve } from "node:path";
-import { guardGaps, hookLedger, instructionLedger, mechanizationQueue, report, skillLedger } from "./agent-reform.ts";
+import {
+  globalSkillSummary,
+  guardGaps,
+  hookLedger,
+  instructionLedger,
+  mechanizationQueue,
+  report,
+  skillLedger,
+} from "./agent-reform.ts";
 
 const root = resolve(import.meta.dir, "..");
 
@@ -45,4 +53,5 @@ test("the report has every section", () => {
   for (const heading of ["Loaded by every session", "Skill listing", "Processes started", "Judgments still carried"]) {
     expect(text).toContain(`## ${heading}`);
   }
+  expect(globalSkillSummary(root).join("\n")).toMatch(/antigravity exclude \(\d+\)/);
 });

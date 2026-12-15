@@ -541,7 +541,7 @@ function replacementAvailable(rule: Pick<Rule, "replacement">): boolean {
   const replacement = rule.replacement.value.startsWith("scripts/")
     ? resolve(repoRoot, rule.replacement.value)
     : rule.replacement.value;
-  return Bun.which(replacement) !== null;
+  return Bun.which(replacement, { PATH: process.env.PATH }) !== null;
 }
 
 // Piping into `sh`, `tar`, or `jq` installs, unpacks, or parses data; only a

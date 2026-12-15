@@ -71,9 +71,13 @@ export function globalSkillSummary(root: string): string[] {
     skills?: { ignoredSkills?: unknown[] };
   };
   const ompIgnored = ompConfig.skills?.ignoredSkills?.length ?? 0;
+  const agySkills = existsSync(join(root, "antigravity/skills.json"))
+    ? (JSON.parse(read(root, "antigravity/skills.json")) as { exclude?: unknown[] })
+    : {};
+  const agyExcluded = Array.isArray(agySkills.exclude) ? agySkills.exclude.length : 0;
   return [
     `- scripts/agent-tools declares ${declared} individual global skills plus ${bulkPacks} bulk '--skill *' pack(s)`,
-    `- host suppressions: claude skillOverrides (${nameOnly} name-only, ${off} off), omp ignoredSkills (${ompIgnored})`,
+    `- host suppressions: claude skillOverrides (${nameOnly} name-only, ${off} off), omp ignoredSkills (${ompIgnored}), antigravity exclude (${agyExcluded})`,
   ];
 }
 

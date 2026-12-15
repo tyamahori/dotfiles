@@ -90,3 +90,42 @@ test.skipIf(!zsh || !sqlite3)("the prompt shows each pool's newest usage sample,
     "\uec82  \uf007  A:10%(-)\n\uec81  3%(-)\n𝕏  32%(-)\n\uf1a0  G5:51%(-) CW:0%(-)\n",
   );
 });
+
+test("non-login .zshenv inserts existing user toolchains before /usr/bin while preserving prepended and hermetic PATHs", () => {
+  if (!zsh) return;
+  const zshenv = resolve(import.meta.dir, "../dotfiles/.zshenv");
+  const home = join(dir, "zshenv-home");
+  const localBin = join(home, ".local/bin");
+  const devboxBin = join(home, ".local/share/devbox/global/default/.devbox/nix/profile/default/bin");
+  const bunBin = join(home, ".bun/bin");
+  const danglingOrbDir = join(home, ".orbstack/bin");
+  const callerFront = join(dir, "caller-front");
+  const hermeticBin = join(dir, "hermetic-only");
+  for (const p of [localBin, devboxBin, bunBin, danglingOrbDir, callerFront, hermeticBin]) {
+    mkdirSync(p, { recursive: true });
+  }
+  symlinkSync(join(dir, "missing-orb-binary"), join(danglingOrbDir, "orb"));
+  writeFileSync(join(home, ".zshenv"), readFileSync(zshenv));
+
+  const runNonLogin = (initialPath: string) => {
+    const r = Bun.spawnSync([zsh, "--no-globalrcs", "-c", 'print -r -- "$PATH"'], {
+      env: { HOME: home, PATH: initialPath },
+    });
+    expect(r.exitCode).toBe(0);
+    return r.stdout.toString().trim().split(":");
+  };
+
+  const withCaller = runNonLogin(`${callerFront}:/usr/bin:/bin`);
+  expect(withCaller[0]).toBe(callerFront);
+  expect(withCaller.indexOf(localBin)).toBeGreaterThan(0);
+  expect(withCaller.indexOf(devboxBin)).toBeGreaterThan(withCaller.indexOf(localBin));
+  expect(withCaller.indexOf(bunBin)).toBeGreaterThan(withCaller.indexOf(devboxBin));
+  expect(withCaller.indexOf("/usr/bin")).toBeGreaterThan(withCaller.indexOf(bunBin));
+  expect(withCaller).not.toContain(danglingOrbDir);
+
+  const bareGui = runNonLogin("/usr/bin:/bin:/usr/sbin:/sbin");
+  expect(bareGui[0]).toBe(localBin);
+  expect(bareGui.indexOf("/usr/bin")).toBeGreaterThan(bareGui.indexOf(bunBin));
+
+  expect(runNonLogin(hermeticBin)).toEqual([hermeticBin]);
+});

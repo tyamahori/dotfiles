@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.tyamahori.gui-path</string>
+	<!-- Propagate user toolchain PATH into the gui/<uid> launchd domain while
+	     preserving pre-existing launchctl PATH entries so GUI apps
+	     (Antigravity.app, Sheprd.app, IDEs) resolve MCP servers and CLIs. -->
+	<key>ProgramArguments</key>
+	<array>
+		<string>@REPO_ROOT@/antigravity/hooks/gui-path-launchd.sh</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+</dict>
+</plist>

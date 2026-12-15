@@ -102,6 +102,34 @@ function userHome(): string {
   return process.env.HOME || homedir();
 }
 
+export function augmentAgyGuiPath(currentPath: string, home = userHome()): string {
+  const entries = currentPath.split(":").filter(Boolean);
+  const usrIdx = entries.indexOf("/usr/bin");
+  if (usrIdx === -1) return currentPath;
+  const candidates = [
+    join(home, ".npm-global/bin"),
+    join(home, "go/bin"),
+    join(home, ".local/bin"),
+    join(home, ".local/share/devbox/global/default/.devbox/nix/profile/default/bin"),
+    join(home, ".local/share/devbox/global/default/.devbox/virtenv/runx/bin"),
+    join(home, ".bun/bin"),
+    join(home, ".dotnet/tools"),
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+  ];
+  const seen = new Set(entries);
+  const added = candidates.filter((dir) => {
+    if (seen.has(dir)) return false;
+    try {
+      return statSync(dir).isDirectory();
+    } catch {
+      return false;
+    }
+  });
+  if (added.length === 0) return currentPath;
+  return [...entries.slice(0, usrIdx), ...added, ...entries.slice(usrIdx)].join(":");
+}
+
 function isRestrictedHomePath(candidate: string): boolean {
   const rawHome = userHome();
   const realHome = canonicalPath(rawHome) ?? rawHome;
@@ -546,6 +574,7 @@ if (import.meta.main) {
   }
   if (client === "agy") {
     try {
+      process.env.PATH = augmentAgyGuiPath(process.env.PATH ?? "");
       console.log(JSON.stringify(denyCommandHook("agy", await Bun.stdin.text())));
     } catch {
       console.log(JSON.stringify({ decision: "ask" }));
