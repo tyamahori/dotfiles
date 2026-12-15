@@ -151,11 +151,12 @@
         { "executables": ["npm", "pnpm", "bun"], "nextArgPattern": "^(?:install|i|add)$", "anyArgPattern": "^(?:-g|--global)$" },
         { "executables": ["yarn"], "subcommand": "global" },
         { "executables": ["pip", "pip3", "pipx", "gem", "cargo", "go"], "subcommand": "install" },
-        { "executables": ["uv"], "subcommand": "tool", "anyArgPattern": "^install$" }
+        { "executables": ["uv"], "subcommand": "tool", "anyArgPattern": "^install$" },
+        { "executables": ["apt-get", "apt"], "anyArgPattern": "^install$" }
       ],
       "clients": ["claude", "codex", "omp", "agy"],
       "replacement": { "type": "native-tool" },
-      "reason": "Ad hoc global installs are blocked: every tool has an owning file. Ask the user first, then declare it there and run the owner — macOS tools: `~/.Brewfile` + `brew bundle --file ~/.Brewfile`; cross-platform toolchains: `~/dotfiles/devbox/devbox.json` + `~/dotfiles/scripts/devbox`; uv tools: `~/dotfiles/scripts/python`; npm CLIs: `~/dotfiles/scripts/apps`. Project-local installs (`npm install`, `uv add`, `go get`) stay allowed."
+      "reason": "Ad hoc global installs are blocked: every tool has an owning file. Ask the user first, then declare it there and run the owner — macOS tools: `~/.Brewfile` + `brew bundle --file ~/.Brewfile`; cross-platform toolchains: `~/dotfiles/devbox/devbox.json` + `~/dotfiles/scripts/devbox`; uv tools: `~/dotfiles/scripts/python`; npm CLIs: `~/dotfiles/scripts/apps`. System packages (`apt-get install`) change the machine for every session: report the missing tool and what you could not verify instead. Project-local installs (`npm install`, `uv add`, `go get`) stay allowed."
     },
     {
       "id": "git-add-all",
@@ -208,6 +209,22 @@
       "clients": ["claude", "codex", "omp", "agy"],
       "replacement": { "type": "native-tool" },
       "reason": "`hunk diff --watch` is the human's review surface; agents never launch it. Ask the user to open it (Herdr: cmd+r beside the current pane, cmd+shift+r in a new tab), then use the `hunk-review` skill against the live session."
+    },
+    {
+      "id": "playwright-close-all",
+      "matcher": "command",
+      "commands": [{ "executables": ["playwright-cli"], "anyArgPattern": "^(?:close-all|kill-all)$" }],
+      "clients": ["claude", "codex", "omp", "agy"],
+      "replacement": { "type": "native-tool" },
+      "reason": "`playwright-cli close-all` and `kill-all` are blocked: they close every browser session on the machine, including other agents' and the user's. Close only the session you opened: `playwright-cli -s=<name> close` (`playwright-cli list` shows the names). If your own session is stuck, report it to the user instead of killing all daemons."
+    },
+    {
+      "id": "biome-directory",
+      "matcher": "command",
+      "commands": [{ "executables": ["biome"], "anyArgPattern": "^(?:\\.{1,2}|.*/)$" }],
+      "clients": ["claude", "codex", "omp", "agy"],
+      "replacement": { "type": "native-tool" },
+      "reason": "Biome on `.` or a directory is blocked: it follows symlinks out of the repository and rewrites what it finds there. Pass the files explicitly: `biome format --write a.ts b.ts` (list them with `git diff --name-only` or `git ls-files '*.ts'`)."
     }
   ]
 }

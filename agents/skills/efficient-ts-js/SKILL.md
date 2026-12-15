@@ -88,10 +88,8 @@ changing module modes to silence an error. Use `import type` for type-only impor
    any repository): by hand it also reports a file's old findings inside a
    repository, and applies only oxlint's defaults outside one. Lint is not
    type checking; state when only lint and runtime were checked.
-3. Format with the repository's formatter, passing explicit file paths only
-   (`biome format --write a.ts b.ts`), never a directory or `.`: Biome follows
-   symlinks out of the repository and rewrites files under `$HOME`. The
-   dotfiles pre-commit rejects unformatted staged TS/JS.
+3. Format with the repository's formatter on explicit file paths
+   (`biome format --write a.ts b.ts`).
 4. Exercise the real entry point on a small fixture. Assert the useful result
    and one plausible failure (malformed input, nonzero child exit, or an async
    boundary). Keep a regression test only for behavior worth maintaining;
