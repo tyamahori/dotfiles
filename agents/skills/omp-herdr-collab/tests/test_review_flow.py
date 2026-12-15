@@ -15,6 +15,13 @@ from pathlib import Path
 
 
 SKILL_DIR = Path(__file__).resolve().parents[1]
+SCORES = {"high": "頻度2×深刻度8=16", "mid": "頻度5×深刻度3=15", "low": "頻度2×深刻度3=6"}
+
+
+def scored(severity: str, evidence: str) -> str:
+    """Prefix fixture evidence with a score that yields its severity."""
+    return evidence if evidence.startswith("頻度") else f"{SCORES[severity]} {evidence}"
+
 REVIEW_FLOW = SKILL_DIR / "scripts" / "review-flow.py"
 SEND = SKILL_DIR / "scripts" / "send.sh"
 DESPAWN = SKILL_DIR / "scripts" / "despawn.sh"
@@ -102,7 +109,7 @@ def findings(directory: Path, entries: list[tuple[str, str, str, str]], revision
         fields.extend(
             [
                 (f"finding-{identifier}", f"{severity} {location} {summary}"),
-                (f"evidence-{identifier}", evidence),
+                (f"evidence-{identifier}", scored(severity, evidence)),
                 (f"confidence-{identifier}", "high"),
                 (f"instances-{identifier}", "none"),
             ]
@@ -235,7 +242,7 @@ def panel_findings(
         fields.extend(
             [
                 (f"finding-{source_id}", f"{severity} {location} {summary}"),
-                (f"evidence-{source_id}", evidence),
+                (f"evidence-{source_id}", scored(severity, evidence)),
                 (f"confidence-{source_id}", "high"),
                 (f"instances-{source_id}", "none"),
             ]
@@ -864,6 +871,35 @@ class ReviewFlowTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("confidence-1", result.stderr)
 
+    def test_finding_severity_must_follow_from_the_scored_evidence(self) -> None:
+        cases = [
+            ("mid", "頻度5×深刻度3=15 The field is absent", True),
+            ("mid", "頻度 5 x 深刻度 3 = 15 The field is absent", True),
+            ("high", "頻度1×深刻度8=8 Data loss on the rare path", True),
+            ("low", "頻度7×深刻度2=14 Cosmetic", True),
+            ("mid", "頻度7×深刻度2=14 One short of mid", False),
+            ("low", "頻度1×深刻度8=8 Deep harm is high whatever the product", False),
+            ("high", "頻度10×深刻度7=70 A large product alone is not high", False),
+            ("mid", "頻度5×深刻度3=16 Wrong product", False),
+            ("mid", "頻度0×深刻度15=0 Out of range", False),
+            ("mid", "The field is absent, 頻度5×深刻度3=15", False),
+        ]
+        for severity, evidence, accepted in cases:
+            with self.subTest(evidence=evidence), tempfile.TemporaryDirectory() as temporary:
+                directory = Path(temporary)
+                review_request(directory)
+                candidate = findings(
+                    directory,
+                    [(severity, "scripts/review-flow.py:100", "Missing validation", "placeholder")],
+                )
+                content = candidate.read_text(encoding="utf-8").replace(scored(severity, "placeholder"), evidence)
+                candidate.write_text(content, encoding="utf-8")
+
+                result = self.invoke("validate-message", str(candidate))
+                self.assertEqual(result.returncode == 0, accepted, result.stderr)
+                if not accepted:
+                    self.assertIn("evidence-1", result.stderr)
+
     def test_instances_accept_locations_and_reject_prose(self) -> None:
         cases = [
             ("scripts/send.sh:12, docs/omp.md:3", True),
@@ -1032,6 +1068,34 @@ class ReviewFlowTest(unittest.TestCase):
             self.assertEqual(existing_message.returncode, 2)
             self.assertTrue(existing.exists())
 
+
+    def test_send_rejects_flow_names_owned_by_other_agent_output(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            environment = self.fake_herdr_environment(root)
+
+            for flow_name in ("handoff", "scratch", "screenshots", "plans", "decisions", "batch", "../outside"):
+                with self.subTest(flow_name=flow_name):
+                    refused = self.invoke_send(
+                        "--root",
+                        str(root),
+                        "--flow",
+                        flow_name,
+                        "--to",
+                        "reviewer",
+                        "--from",
+                        "implementer",
+                        "--tag",
+                        "handoff",
+                        "--body",
+                        "-",
+                        env=environment,
+                        input_text="hello\n",
+                    )
+
+                    self.assertNotEqual(refused.returncode, 0)
+                    self.assertIn("--flow", refused.stderr)
+                    self.assertFalse((root / ".agent-msgs").exists())
 
     def test_send_rejects_empty_or_whitespace_stdin_before_ledger_or_delivery(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

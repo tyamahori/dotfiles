@@ -37,6 +37,7 @@ TITLE_RE = re.compile(
 KEY_VALUE_RE = re.compile(r"^(?P<key>[a-z][a-z0-9-]*):\s*(?P<value>\S(?:.*\S)?)$")
 REVISION_RE = re.compile(r"^commit:[0-9A-Fa-f]{7,64}$")
 FINDING_RE = re.compile(r"^(?P<severity>high|mid|low)\s+(?P<path>\S+):(?P<line>[1-9][0-9]*)\s+\S.*$")
+SEVERITY_SCORE_RE = re.compile(r"^頻度\s*(\d+)\s*[×xX*]\s*深刻度\s*(\d+)\s*=\s*(\d+)(?!\d)")
 LOCATION_RE = re.compile(r"^[^\s,]+:[1-9]\d*$")
 ID_LIST_RE = re.compile(r"^[1-9][0-9]*(?:\s*,\s*[1-9][0-9]*)*$")
 NAMESPACED_ID_RE = re.compile(r"^[ab]-[1-9][0-9]*$")
@@ -366,6 +367,23 @@ def validate_review_request(message: Message) -> None:
         fail(f"{message.path.name}: independence-exception is only allowed for a non-fresh or same-family review")
 
 
+def require_scored_evidence(message: Message, key: str, severity: str) -> None:
+    """Evidence opens with 頻度F×深刻度S=積, and the finding's severity follows from that score."""
+    evidence = message.value(key).strip()
+    if not evidence:
+        fail(f"{message.path.name}: {key} must not be empty")
+    score = SEVERITY_SCORE_RE.match(evidence)
+    rule = "頻度 and 深刻度 are 1-10; 深刻度 >= 8 is high, otherwise 積 >= 15 is mid, below 15 is low"
+    if not score:
+        fail(f"{message.path.name}: {key} must start with 頻度F×深刻度S=積 ({rule})")
+    frequency, depth, product = (int(group, 10) for group in score.groups())
+    if not (1 <= frequency <= 10 and 1 <= depth <= 10) or product != frequency * depth:
+        fail(f"{message.path.name}: {key} score 頻度{frequency}×深刻度{depth}={product} is not a valid product ({rule})")
+    expected = "high" if depth >= 8 else "mid" if product >= 15 else "low"
+    if severity != expected:
+        fail(f"{message.path.name}: {key} scores {expected} but the finding says {severity} ({rule})")
+
+
 def validate_findings(message: Message) -> dict[int, str]:
     fixed = {"reviewed-revision", "scope", "verification", "count"}
     for key in fixed:
@@ -391,8 +409,7 @@ def validate_findings(message: Message) -> dict[int, str]:
                 f"{message.path.name}: finding-{identifier} must be "
                 "<high|mid|low> <path>:<line> <summary>"
             )
-        if not message.value(f"evidence-{identifier}").strip():
-            fail(f"{message.path.name}: evidence-{identifier} must not be empty")
+        require_scored_evidence(message, f"evidence-{identifier}", finding_match.group("severity"))
         confidence = message.value(f"confidence-{identifier}")
         if confidence not in {"high", "mid", "low"}:
             fail(f"{message.path.name}: confidence-{identifier} must be high, mid, or low")
@@ -582,8 +599,7 @@ def validate_panel_findings(
                 f"{message.path.name}: finding-{source_id} must be "
                 "<high|mid|low> <path>:<line> <summary>"
             )
-        if not message.value(f"evidence-{source_id}").strip():
-            fail(f"{message.path.name}: evidence-{source_id} must not be empty")
+        require_scored_evidence(message, f"evidence-{source_id}", finding_match.group("severity"))
         if message.value(f"confidence-{source_id}") not in {"high", "mid", "low"}:
             fail(f"{message.path.name}: confidence-{source_id} must be high, mid, or low")
         require_instances(message, f"instances-{source_id}")
