@@ -256,7 +256,7 @@ fi
 # symlinks in ~/.gemini/config/skills and ~/.gemini/skills that resolve to the
 # same target as ~/.agents/skills/<name>, preserving user-only skills.
 for agy_dup_dir in "$HOME/.gemini/config/skills" "$HOME/.gemini/skills"; do
-	[[ -d $agy_dup_dir ]] || continue
+	[[ -d $agy_dup_dir && ! -L $agy_dup_dir && ! $agy_dup_dir -ef "$HOME/.agents/skills" ]] || continue
 	for agy_link in "$agy_dup_dir"/*; do
 		[[ -L $agy_link ]] || continue
 		agy_skill_name="${agy_link##*/}"

@@ -628,6 +628,71 @@ test("Antigravity hook path bootstrap finds user toolchains from bare GUI PATH w
   expect(augmented.indexOf(devboxBin)).toBeGreaterThan(0);
   expect(augmented.indexOf("/usr/bin")).toBeGreaterThan(augmented.indexOf(devboxBin));
   expect(checkPath(prefixGuard)).toBe(prefixGuard);
+
+  // japanese-prose-edit.sh must bootstrap PATH before its initial jq calls (F6).
+  const realJq = Bun.which("jq") ?? "/usr/bin/jq";
+  const jqMarker = join(root, "devbox-jq-used");
+  writeFileSync(join(devboxBin, "jq"), `#!/bin/sh\n: > "${jqMarker}"\nexec "${realJq}" "$@"\n`, { mode: 0o755 });
+  const tsTarget = join(work, "index.ts");
+  const editRes = Bun.spawnSync(["/bin/bash", join(hooksDir, "japanese-prose-edit.sh")], {
+    env: { HOME: home, PATH: "/usr/bin:/bin", XDG_CACHE_HOME: cache },
+    stdin: Buffer.from(
+      JSON.stringify({
+        hookEventName: "PreToolUse",
+        conversationId: "conv-jq-path",
+        cwd: work,
+        workspacePaths: [work],
+        toolCall: { name: "write_file", args: { Path: tsTarget } },
+      }),
+    ),
+  });
+  expect(editRes.exitCode).toBe(0);
+  expect(JSON.parse(editRes.stdout.toString())).toEqual({ decision: "allow" });
+  expect(existsSync(jqMarker)).toBe(true);
+
+  // gui-path-launchd.sh preserves pre-existing launchctl PATH segments and stays idempotent (F3).
+  const fakeBin = join(root, "launchctl-bin");
+  const launchdState = join(root, "launchd-path.txt");
+  mkdirSync(fakeBin, { recursive: true });
+  writeFileSync(
+    join(fakeBin, "launchctl"),
+    `#!/bin/sh
+if [ "$1" = "getenv" ] && [ "$2" = "PATH" ]; then
+  [ -f "${launchdState}" ] && cat "${launchdState}"
+  exit 0
+fi
+if [ "$1" = "setenv" ] && [ "$2" = "PATH" ]; then
+  printf '%s' "$3" > "${launchdState}"
+  exit 0
+fi
+exit 1
+`,
+    { mode: 0o755 },
+  );
+  const runGuiPath = () =>
+    Bun.spawnSync(["/bin/bash", join(hooksDir, "gui-path-launchd.sh")], {
+      env: { HOME: home, PATH: `${fakeBin}:/usr/bin:/bin` },
+    });
+
+  expect(runGuiPath().exitCode).toBe(0);
+  const seeded = readFileSync(launchdState, "utf8").split(":");
+  expect(seeded.indexOf(devboxBin)).toBeGreaterThanOrEqual(0);
+  expect(seeded.indexOf("/usr/bin")).toBeGreaterThan(seeded.indexOf(devboxBin));
+
+  const customFront = join(root, "custom-front");
+  const customBack = join(root, "custom-back");
+  writeFileSync(launchdState, `${customFront}:/usr/bin:/bin:/usr/sbin:/sbin:${customBack}`);
+  expect(runGuiPath().exitCode).toBe(0);
+  const preserved = readFileSync(launchdState, "utf8");
+  const preservedParts = preserved.split(":");
+  expect(preservedParts[0]).toBe(customFront);
+  expect(preservedParts.indexOf(devboxBin)).toBeGreaterThan(0);
+  expect(preservedParts.indexOf("/usr/bin")).toBeGreaterThan(preservedParts.indexOf(devboxBin));
+  expect(preservedParts.at(-1)).toBe(customBack);
+
+  // Rerunning with the already-augmented PATH is a no-op with no duplicates.
+  expect(runGuiPath().exitCode).toBe(0);
+  expect(readFileSync(launchdState, "utf8")).toBe(preserved);
 });
 
 test("Antigravity PreToolUse command guard resolves replacement binaries from user toolchains under bare GUI PATH", () => {
@@ -696,6 +761,16 @@ test("scripts/link retires duplicate Antigravity skill links while keeping user-
   expect(readlinkSync(join(agyConfigSkills, "custom-link"))).toBe(customTarget);
   expect(existsSync(join(agyConfigSkills, "local-dir/SKILL.md"))).toBe(true);
   expect(readFileSync(join(home, ".gemini/config/skills.json"), "utf8")).toBe('{"exclude":["hand-written"]}\n');
+
+  // If ~/.gemini/skills is itself a directory symlink to ~/.agents/skills, rerunning scripts/link
+  // must not traverse it and delete the shared symlink inside ~/.agents/skills (F1).
+  rmSync(agyCliSkills, { recursive: true, force: true });
+  symlinkSync(join(home, ".agents/skills"), agyCliSkills);
+  const r2 = Bun.spawnSync(["/bin/bash", join(repoRoot, "scripts/link")], {
+    env: { HOME: home, PATH: `${bin}:${process.env.PATH ?? "/opt/homebrew/bin:/usr/bin:/bin"}` },
+  });
+  expect(r2.exitCode).toBe(0);
+  expect(readlinkSync(join(home, ".agents/skills/terminal-browser"))).toBe(sharedBrowser);
 }, 15_000);
 
 test("sync-antigravity-settings rejects invalid sandbox, toolPermission, notifications, and usageIndicators values", () => {
