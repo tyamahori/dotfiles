@@ -16,12 +16,12 @@ requested scope, verification, and failure evidence when shortening a path.
 - Write prose: paragraphs that each develop one idea; lists and tables only for
   genuinely parallel or compared items. No stock phrases ("Bottom line",
   "it's worth noting", "X, not Y" framing).
-- When a chat reply, PR description, or design doc explains a change or how
-  a system works, and the content has structure (flow, sequence, state,
-  dependencies, boundaries), compared numbers, or a before/after, put a visual
-  next to the prose: Mermaid for structure, a Markdown table for numbers, a
-  screenshot for UI changes. One visual per idea, drawn only from what you
-  verified, not repeated in prose. Content with none of these needs no visual.
+- In chat, PRs, and design docs, show structure (flow, sequence, state,
+  dependencies, boundaries) with Mermaid and compare numbers in Markdown
+  tables. For frontend UI changes, put a short GIF or video of the real
+  interaction in the PR body. Compare like-for-like unless the UI is new.
+  If blocked, explain why and give alternate evidence. One verified visual
+  per idea; don't repeat it in prose. Otherwise use text.
   Claude Code, Codex, and Grok chat shows Mermaid raw, so draw structure there
   as plain-text ASCII; OMP and Antigravity render Mermaid.
 - One opening line, then a self-contained result. Interim updates only for
