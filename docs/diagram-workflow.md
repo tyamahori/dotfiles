@@ -114,6 +114,7 @@ node ~/.agents/skills/archify/bin/archify.mjs deliver architecture docs/diagrams
 
 - Claude Code / OMP: `/plannotator-annotate /tmp/runtime-overview.html`
 - Codex: `!plannotator annotate /tmp/runtime-overview.html`
+- Antigravity (`agy`): `plannotator annotate /tmp/runtime-overview.html`（承認ゲート付きなら `--gate --json`）
 
 注釈を見て **JSON IR を修正** し、HTML には直接手を入れません。
 直したらもう一度 `deliver` します。
@@ -167,6 +168,7 @@ Plannotator で「この語が硬い」「この境界名が抽象的すぎる�
 | OMP | `~/.agents/skills/archify` を global discovery | `@plannotator/pi-extension` | `scripts/omp-plugins` が pi-extension を再現 |
 | Claude Code | `~/.claude/skills/archify` への symlink | marketplace plugin + `plannotator-*` skills | `claude/settings.json` の宣言が正本 |
 | Codex | `~/.agents/skills/archify` を global discovery | `codex/hooks.json` の Stop hook + `plannotator-*` skills | `/hooks` で trust が必要 |
+| Antigravity (`agy`) | `~/.agents/skills/archify` を global discovery | `plannotator-*` skills + `plannotator-inbox` MCP + CLI 権限許可 | plan 終了時の自動フックは未対応のため CLI または MCP から明示起動 |
 
 入口が違っても、成果物の正本を repo に置く点は同じです。
 

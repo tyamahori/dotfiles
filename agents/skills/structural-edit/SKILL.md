@@ -67,7 +67,7 @@ Do not edit affected files between proposal and resolution. For multiple
 operations, put independent patterns in one proposal; run dependency-ordered
 patterns in separate proposals so each pattern sees the prior AST.
 
-## Claude Code and Codex: `ast-grep`
+## Claude Code, Codex, Antigravity, and Pi: `ast-grep`
 
 Use the canonical `ast-grep` binary, not an ad-hoc sed/perl replacement.
 Always separate discovery, rewrite preview, and application.

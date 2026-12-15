@@ -209,12 +209,16 @@ dotfiles で導入するスキルを、このリポジトリで OMP を起動し
 
 ## CLI ごとの違い
 
+5 ホスト（OMP / Pi / Codex / Claude Code / Antigravity）は `~/.agents/skills` を共通のプールとして使います。無効化・手動パック・特定ホスト専用スキルの分類は [agents/skill-policy.json](../agents/skill-policy.json) を正本にし、`scripts/skill-policy.test.ts` で各ホスト設定との同期を検証します。
+
 | 設定 | 何が変わるか |
 | --- | --- |
 | [dotfiles の OMP](../.omp/config.yml) | `manualSkills` はモデルの候補から外れます。他のリポジトリにはこの指定を引き継ぎません |
 | [OMP 共通](../omp/config.yml) | `ignoredSkills` は読み込み対象外です。`claude/plannotator` のように配布元を指定した行は、そのコピーだけを除外します |
 | [Claude Code](../claude/settings.json) | `name-only` は名前だけをモデルに見せます。マーケティング全体、Strix、下記の API・MCP 用が対象です。`off` とは異なります |
 | [Codex](../scripts/link) | `/skills` で一覧を開き、`$名前` で指定します。`scripts/link` は一部の配布パスを無効にします |
+| [Antigravity (agy)](../antigravity/skills.json) | `exclude` で無効・手動パック・OMP/Codex 専用スキルを候補から外します（`name-only` 相当はなく完全非表示）。組み込みの `/grill-me` と同名になる `grill-me` は「設計の穴を突いて」「grillして」などの自然言語依頼で共通スキルを呼びます |
+| Pi | `~/.agents/skills` を直接読み込み、`SKILL.md` の `disable-model-invocation: true` のみ非表示にします。`pi-review` は `--no-skills` でスキルなしで起動します |
 
 次のスキルは OMP 共通設定で除外するか、Claude Code のプラグインとして導入します。表の「自動」は Claude Code での選択候補です。
 

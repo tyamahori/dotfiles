@@ -48,7 +48,7 @@ ts	phase	decision	why	evidence	result
 
 ## 終了前の監査
 
-返す前に、自分の transcript とログを突き合わせる。読むのは自分のセッションだけにする（OMP は `history://<id>`、Claude Code は `~/.claude/projects/<project>/<session>.jsonl`、Codex は `~/.codex/sessions/` の該当ファイル）。ほかのセッションを横断して読まない。
+返す前に、自分の transcript とログを突き合わせる。読むのは自分のセッションだけにする（OMP は `history://<id>`、Claude Code は `~/.claude/projects/<project>/<session>.jsonl`、Codex は `~/.codex/sessions/` の該当ファイル、Antigravity CLI は `~/.gemini/antigravity-cli/brain/<conversation-id>/.system_generated/logs/transcript.jsonl`）。ほかのセッションを横断して読まない。
 
 - 各行が実際の判断か行動に対応しているか。
 - 各行の根拠が開けて、書いたとおりのことを示しているか。

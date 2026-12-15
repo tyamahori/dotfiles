@@ -3,6 +3,13 @@
     "1password": {
       "command": "1password-mcp"
     },
+    "plannotator-inbox": {
+      "args": [
+        "inbox",
+        "mcp"
+      ],
+      "command": "plannotator"
+    },
     "playwright": {
       "args": [
         "--browser",

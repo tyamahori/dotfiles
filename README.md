@@ -635,12 +635,16 @@ rules from `~/.claude/settings.local.json`), which
 `~/.gemini/antigravity-cli/settings.json` without touching machine-local keys
 (`trustedWorkspaces`, `model`, `gcp`) or user-added `/permissions` entries.
 `scripts/link` also links `antigravity/skills.json` to `~/.gemini/config/skills.json`
-to exclude disabled and bulk manual-only skills (matching Claude's `skillOverrides`
-and OMP's `ignoredSkills`/`manualSkills`) so Antigravity's 20,000-token shared
+to exclude disabled, bulk manual-only, and OMP/Codex-only skills (kept in sync with
+`agents/skill-policy.json` by `scripts/skill-policy.test.ts` across Claude's
+`skillOverrides`, OMP's `ignoredSkills`/`manualSkills`, Codex's `[[skills.config]]`,
+and Antigravity's `skills.json`) so Antigravity's 20,000-token shared
 skill and MCP budget does not evict active skills, retires duplicate skill links
-in `~/.gemini/config/skills` and `~/.gemini/skills`, and propagates user
+in `~/.gemini/config/skills` and `~/.gemini/skills`, exposes `plannotator-inbox`
+through `antigravity/plugins/dotfiles/mcp_config.json`, and propagates user
 toolchain `PATH` entries to GUI apps and non-login shells via `dotfiles/.zshenv`,
 `antigravity/hooks/path.sh`, and `launchd/com.tyamahori.gui-path.plist`.
+`scripts/agent-tools` also installs the `ponytail` plugin for `agy` when missing.
 
 ### Runtime guard hooks
 

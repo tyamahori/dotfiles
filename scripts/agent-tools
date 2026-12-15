@@ -138,6 +138,38 @@ else
 	echo "agent-tools: codex not found; the ponytail plugin was not installed" >&2
 fi
 
+if command -v agy >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
+	# ponytail plugin (docs/ponytail.md). Upstream's root plugin.json makes
+	# Antigravity load all 7 ponytail skills natively (verified with
+	# `agy plugin validate`); lifecycle hooks stay Claude/Codex-only upstream.
+	# Refuse any upstream update that adds executable hooks, MCP servers, or
+	# sidecars so local `agy plugin install` cannot silently enable host code.
+	if agy_plugins="$(agy plugin list --json 2>/dev/null)" && jq -e 'type == "array"' <<<"$agy_plugins" >/dev/null 2>&1; then
+		if ! jq -e 'any(.[]; .name == "ponytail")' <<<"$agy_plugins" >/dev/null 2>&1; then
+			ponytail_tmp="$(mktemp -d)"
+			trap 'rm -rf "${ponytail_tmp:-}"' EXIT
+			git clone -q --depth 1 https://github.com/DietrichGebert/ponytail.git "$ponytail_tmp/ponytail"
+			if [[ -e "$ponytail_tmp/ponytail/hooks.json" || -e "$ponytail_tmp/ponytail/mcp_config.json" ]]; then
+				echo "agent-tools: refusing ponytail install with unexpected root hooks.json or mcp_config.json" >&2
+				exit 1
+			fi
+			agy_ponytail_check="$(agy plugin validate "$ponytail_tmp/ponytail" --json)"
+			if ! jq -e '(.components.hooks // 0) == 0 and (.components.mcpServers // 0) == 0 and (.components.sidecars // 0) == 0' <<<"$agy_ponytail_check" >/dev/null 2>&1; then
+				echo "agent-tools: refusing ponytail install with executable Antigravity components" >&2
+				exit 1
+			fi
+			agy plugin install "$ponytail_tmp/ponytail"
+			rm -rf "$ponytail_tmp"
+			ponytail_tmp=""
+			trap - EXIT
+		fi
+	else
+		echo "agent-tools: agy plugin list failed; skipped ponytail install" >&2
+	fi
+elif ! command -v agy >/dev/null 2>&1; then
+	echo "agent-tools: agy not found; the ponytail plugin was not installed" >&2
+fi
+
 # GitHub-installed herdr plugins (terminal-browser, tode) have no declaration
 # file; update them on interactive runs. Linked local plugins (worktree-track)
 # are skipped by herdr itself. No --yes: each update runs the plugin's remote

@@ -5,16 +5,18 @@ description: 「ブラウザで確認して」「画面を検証して」「ス�
 
 # browser-verify
 
-人が実行を見る必要があるかで経路を選ぶ。通常のコーディング作業では、Claude Code と
-Codex は公式 Playwright CLI の skill 経由で操作し、OMP は native `browser` を既定にする。
-ページ構造を保った長い探索や、明示的に MCP を求められた仕事だけ Playwright MCP を使う。
+人が実行を見る必要があるかで経路を選ぶ。通常のコーディング作業では、Claude Code・
+Codex・Antigravity (`agy`)・Pi は公式 Playwright CLI の skill 経由で操作し、OMP は
+native `browser` を既定にする。ページ構造を保った長い探索や、明示的に MCP を求められた
+仕事だけ Playwright MCP を使う（Antigravity では `dotfiles` プラグイン経由で
+`dotfiles_playwright` として公開される）。
 
-| 状況 | OMP | Claude Code / Codex |
+| 状況 | OMP | Claude Code / Codex / Agy / Pi |
 |---|---|---|
 | エージェントだけが見る（検証・調査・スクショ証拠） | native `browser` の headless | `playwright-cli` の headless |
 | 人が動きを見たい | 下記の CLI `--headed` で別窓 Chrome | 同左 |
 | ログイン済みセッションが必要 | 明示同意後に relay | 明示同意後に既存 Chrome 連携 |
-| 持続的なツールネイティブ探索 | 必要なら Playwright MCP | 必要なら Playwright MCP |
+| 持続的なツールネイティブ探索 | 必要なら Playwright MCP | 必要なら Playwright MCP（Agy は `dotfiles_playwright`） |
 | ターミナルペインの横に並べて見せて、と明示 | terminal-browser | terminal-browser |
 
 terminal-browser は実ブラウザのフレームをターミナルセルへ再描画するので構造的に一番遅い
@@ -39,8 +41,8 @@ terminal-browser は実ブラウザのフレームをターミナルセルへ再
 `read` や `ax` の取得が、認証の確認・bot 判定・登録の案内で本文を返さないときは、
 次の順で試す。どの段でも、ログイン・登録・cookie の承認・challenge の解決は代行しない。
 
-1. 同じ URL を headless（OMP は native `browser`、Claude Code / Codex は `playwright-cli`）で
-   開き、描画後の DOM を読む。
+1. 同じ URL を headless（OMP は native `browser`、Claude Code / Codex / Agy / Pi は
+   `playwright-cli`）で開き、描画後の DOM を読む。
 2. headless でも止められたら、確認を挟まずに別窓 Chrome（下記 CLI の `--headed`）で開き直す。
    headless だけを止めるサイトがある。
 3. それでも本文が出なければ、試した経路と表示された内容を報告して止める。ログイン済みの

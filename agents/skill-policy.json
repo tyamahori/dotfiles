@@ -1,0 +1,93 @@
+{
+  "disabled": [
+    "claude-api",
+    "freee-api-skill",
+    "mcp-builder"
+  ],
+  "hostOnly": {
+    "claude": [
+      "php-code-review",
+      "php-project-guide",
+      "upgrade-php"
+    ],
+    "codex": [
+      "codex-insights"
+    ],
+    "omp": [
+      "agent-regression",
+      "claude-artifacts-ops",
+      "isolated-autoresearch",
+      "omp-herdr-collab",
+      "omp-herdr-collab-panel",
+      "omp-learning-loop",
+      "omp-reflect"
+    ]
+  },
+  "manualPacks": {
+    "marketing": [
+      "ad-creative",
+      "ads",
+      "ai-seo",
+      "analytics",
+      "aso",
+      "attribution",
+      "churn-prevention",
+      "co-marketing",
+      "cold-email",
+      "community-marketing",
+      "competitor-profiling",
+      "competitors",
+      "content-strategy",
+      "copy-editing",
+      "copywriting",
+      "cro",
+      "customer-research",
+      "directory-submissions",
+      "emails",
+      "events",
+      "free-tools",
+      "image",
+      "influencer-marketing",
+      "launch",
+      "lead-magnets",
+      "marketing-council",
+      "marketing-ideas",
+      "marketing-loops",
+      "marketing-plan",
+      "marketing-psychology",
+      "offers",
+      "onboarding",
+      "paywalls",
+      "popups",
+      "pricing",
+      "product-marketing",
+      "programmatic-seo",
+      "prospecting",
+      "public-relations",
+      "referrals",
+      "revops",
+      "sales-enablement",
+      "schema",
+      "seo-audit",
+      "signup",
+      "site-architecture",
+      "sms",
+      "social",
+      "video"
+    ],
+    "strix": [
+      "api-security-testing",
+      "application-security-testing",
+      "ci-security-scanning-with-strix",
+      "find-security-vulnerabilities-in-code",
+      "fix-security-vulnerabilities-with-strix",
+      "managed-pentesting-with-strix",
+      "owasp-top-10-testing",
+      "penetration-testing-with-strix",
+      "web-app-penetration-testing"
+    ]
+  },
+  "retired": [
+    "evidence-code-review"
+  ]
+}

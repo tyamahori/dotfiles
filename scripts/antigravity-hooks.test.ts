@@ -798,3 +798,100 @@ test("sync-antigravity-settings rejects invalid sandbox, toolPermission, notific
     expect(readFileSync(settingsPath, "utf8")).toBe('{"colorScheme":"tokyo night"}\n');
   }
 });
+
+test("scripts/agent-tools installs ponytail for agy once, refuses executable plugin files, and skips malformed agy output", () => {
+  const { root } = sandboxHome();
+  const home = join(root, "tools-home");
+  const repo = join(root, "tools-repo");
+  const bin = join(root, "tools-bin");
+  const log = join(root, "calls.log");
+  const agyState = join(root, "agy-plugins.json");
+  const gitMode = join(root, "git-mode.txt");
+  for (const d of [
+    join(home, ".agents/skills/plannotator-review"),
+    join(home, ".agents/skills/product-marketing"),
+    join(repo, "scripts"),
+    bin,
+  ]) {
+    mkdirSync(d, { recursive: true });
+  }
+  writeFileSync(join(home, ".agents/skills/plannotator-review/SKILL.md"), "ok\n");
+  writeFileSync(join(home, ".agents/skills/product-marketing/SKILL.md"), "ok\n");
+  writeFileSync(join(repo, "scripts/agent-tools"), readFileSync(join(repoRoot, "scripts/agent-tools"), "utf8"), {
+    mode: 0o755,
+  });
+  writeFileSync(join(repo, "scripts/playwright-setup"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  writeFileSync(join(repo, "scripts/skill-catalog"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  writeFileSync(join(bin, "uname"), "#!/bin/sh\necho Linux\n", { mode: 0o755 });
+  writeFileSync(join(bin, "plannotator"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  writeFileSync(join(bin, "npx"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  writeFileSync(join(bin, "codex"), "#!/bin/sh\necho 'ponytail@ponytail installed'\n", { mode: 0o755 });
+  writeFileSync(join(bin, "herdr"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  writeFileSync(
+    join(bin, "git"),
+    `#!/bin/sh
+printf 'git %s\\n' "$*" >>"${log}"
+mkdir -p "$6"
+printf '{"name":"ponytail"}\\n' >"$6/plugin.json"
+if [ "$(cat "${gitMode}" 2>/dev/null)" = "with-hooks" ]; then
+  printf '{}' >"$6/hooks.json"
+fi
+`,
+    { mode: 0o755 },
+  );
+  writeFileSync(
+    join(bin, "agy"),
+    `#!/bin/sh
+if [ "$1" = plugin ] && [ "$2" = list ]; then
+  [ -f "${agyState}" ] || exit 1
+  cat "${agyState}"
+  exit 0
+fi
+if [ "$1" = plugin ] && [ "$2" = validate ]; then
+  printf '{"components":{"hooks":0,"mcpServers":0,"sidecars":0,"skills":7}}\\n'
+  exit 0
+fi
+printf 'agy %s\\n' "$*" >>"${log}"
+[ -f "$3/plugin.json" ]
+`,
+    { mode: 0o755 },
+  );
+  const env = { HOME: home, PATH: `${bin}:/usr/bin:/bin:${process.env.PATH ?? ""}` };
+
+  // Missing ponytail -> validates skills-only plugin, installs, and removes temp dir.
+  writeFileSync(agyState, '[{"name":"dotfiles"}]\n');
+  const first = Bun.spawnSync(["/bin/bash", join(repo, "scripts/agent-tools")], { env });
+  expect(first.exitCode, first.stderr.toString()).toBe(0);
+  const firstLog = readFileSync(log, "utf8");
+  expect(firstLog).toContain("https://github.com/DietrichGebert/ponytail.git");
+  const installTarget = /^agy plugin install (.+)$/m.exec(firstLog)?.[1];
+  expect(installTarget).toBeTruthy();
+  expect(existsSync(installTarget ?? "")).toBe(false);
+
+  // Upstream adding unexpected hooks.json -> refuses install and cleans temp dir.
+  writeFileSync(log, "");
+  writeFileSync(gitMode, "with-hooks");
+  const refused = Bun.spawnSync(["/bin/bash", join(repo, "scripts/agent-tools")], { env });
+  expect(refused.exitCode).toBe(1);
+  expect(refused.stderr.toString()).toContain("refusing ponytail install with unexpected root hooks.json");
+  expect(readFileSync(log, "utf8")).not.toContain("agy plugin install");
+  rmSync(gitMode);
+
+  // Already installed -> idempotent no-op.
+  writeFileSync(log, "");
+  writeFileSync(agyState, '[{"name":"dotfiles"},{"name":"ponytail"}]\n');
+  const second = Bun.spawnSync(["/bin/bash", join(repo, "scripts/agent-tools")], { env });
+  expect(second.exitCode, second.stderr.toString()).toBe(0);
+  expect(readFileSync(log, "utf8")).toBe("");
+
+  // Malformed JSON or failed agy plugin list -> warns and skips install.
+  for (const state of ["{not-json\n", null]) {
+    writeFileSync(log, "");
+    if (state === null) rmSync(agyState);
+    else writeFileSync(agyState, state);
+    const failedList = Bun.spawnSync(["/bin/bash", join(repo, "scripts/agent-tools")], { env });
+    expect(failedList.exitCode, failedList.stderr.toString()).toBe(0);
+    expect(failedList.stderr.toString()).toContain("agy plugin list failed; skipped ponytail install");
+    expect(readFileSync(log, "utf8")).toBe("");
+  }
+}, 15_000);

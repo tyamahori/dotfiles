@@ -1,7 +1,7 @@
 # ponytail 利用ガイド
 
 [ponytail](https://github.com/DietrichGebert/ponytail) は、エージェントに「最小の実装で済ませる」判断規範を毎ターン注入するプラグインです。
-このマシンでは OMP、Claude Code、Codex の3ホストすべてに plugin-tier（常時注入 + モード切替 + 6スキル）で導入済みで、デフォルトは full モードです。
+このマシンでは OMP、Claude Code、Codex に plugin-tier（常時注入 + モード切替 + 7 スキル）で、Antigravity CLI（`agy`）にも同じプラグインを skill-tier（7 スキル）で導入します。デフォルトは full モードです。
 
 普段の操作は「日常操作」の節だけ覚えれば足ります。「各ホストでの動き方」以降は、挙動を確かめたいときや新しいマシンで入れ直すときに引く参照部です。
 
@@ -51,16 +51,18 @@
 | Claude Code | `/ponytail lite`, `/ponytail-review`, `/ponytail:ponytail-audit` | `/ponytail` と `/ponytail-review` は UserPromptSubmit フック（`hooks/ponytail-mode-tracker.js`）が素の形と `/ponytail:` 名前空間つきの両方を受ける。audit / debt / gain / help はスキルなので `/ponytail:ponytail-audit` のように名前空間つきで呼ぶ |
 | Codex | `$ponytail-review` | Codex CLI のスキル呼び出しは `$`（`@` は ChatGPT 側の記法で、CLI ではファイル参照）。`/skills` で一覧が出る |
 | OMP | `/skill:ponytail-review` | OMP の plugin 登録（`~/.omp/plugins`）から読むので、`enabledProviders` の指定は要らない（18.1.5〜18.1.8 の回帰 upstream [#10743](https://github.com/can1357/oh-my-pi/issues/10743) は修正済み） |
+| Antigravity (`agy`) | `/ponytail-review`, `/ponytail-audit` など | 上流の `plugin.json` が 7 スキルをそのまま公開する。上流の `hooks/hooks.json` とルート `AGENTS.md` は Antigravity のネイティブプラグイン規約外のため、毎ターン自動注入は走らない（`agy plugin validate` で確認済み） |
 
 ## 各ホストでの動き方
 
-3ホストとも同じ marketplace（`DietrichGebert/ponytail`）から導入した同じプラグインですが、cache と読み込み経路はホストごとに別です。
+4 ホストとも同じリポジトリ（`DietrichGebert/ponytail`）から導入した同じプラグインですが、cache と読み込み経路はホストごとに別です。
 
 | ホスト | 注入経路 | 状態の置き場 |
 | --- | --- | --- |
 | OMP | `package.json` の `pi.extensions`（pi-extension が毎ターン注入） | `~/.omp/plugins/`（機械ローカル） |
 | Claude Code | SessionStart / UserPromptSubmit フック | `~/.claude/plugins/`。有効化の正本は `claude/settings.json` の `extraKnownMarketplaces` + `enabledPlugins` |
 | Codex | 同上のライフサイクルフック（要 trust） | `~/.codex/plugins/`（機械ローカル） |
+| Antigravity (`agy`) | 7 スキルのみ（自動注入フックは未ロード） | `~/.gemini/config/plugins/ponytail/`（機械ローカル、`scripts/agent-tools` が `agy plugin install` で導入） |
 
 動作確認はどのホストでも「ponytail のルールは注入されているか」と聞けば、full 稼働時は先頭行 `PONYTAIL MODE ACTIVE — level: full` を引用して答えます。
 
@@ -72,6 +74,7 @@
 
 - **OMP**: `scripts/omp-plugins`（`./scripts/setup` と `omp-apply` が呼ぶ）が marketplace 登録とインストールを再現します。
 - **Codex**: `scripts/agent-tools`（`./scripts/setup` が呼ぶ）が未インストールのときだけ marketplace 登録とインストールを実行します。
+- **Antigravity (`agy`)**: `scripts/agent-tools` が未インストールのときだけ浅いクローンから `agy plugin install` を実行します。
 - **Claude Code**: `claude/settings.json` の宣言で、初回起動時の marketplace trust プロンプトに同意すれば自動で入ります。
 
 手動操作が残るのは2点だけです。
@@ -91,6 +94,7 @@
 node ~/.omp/plugins/cache/plugins/ponytail___ponytail___*/scripts/uninstall.js
 omp plugin uninstall ponytail@ponytail
 codex plugin remove ponytail
+agy plugin uninstall ponytail
 claude plugin uninstall ponytail@ponytail   # claude/settings.json のエントリも削除する
 ```
 
