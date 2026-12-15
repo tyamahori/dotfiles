@@ -110,8 +110,8 @@ operations, by anyone, in any order: 「売れたチケットの枚数は、最�
 超えない。」 Each rule names its source (ticket, spec, the user's words). A
 rule read off the implementation is no oracle: code and tests written from
 the same assumptions miss the same cases and pass together. The rules are
-what the user checks; the cases that exercise them come from a generator
-(stateful property tests, below), not from the agent that wrote the code.
+what the user checks. Generate the cases that exercise them by enumeration
+or with a stateful property test (below).
 
 When the change touches authentication or authorization, secrets, untrusted
 input, file or command execution, outbound requests, or CI/deploy privileges,
@@ -233,8 +233,13 @@ an undiagnosed behaviour change.
 
 ## Property-based tests where the contract is a property
 
-Use a property test when the contract is stated over all inputs rather than
-examples: round-trips (`decode(encode(x)) == x`), idempotency
+For interacting conditions, rounding near a threshold or order-dependent
+state, follow [Searching for a counterexample](references/counterexample-search.md).
+If the chosen combinations or short sequences fit a fast test, enumerate
+them with ordinary loops first. For a simple rule, keep the direct examples.
+
+For larger domains, use a property test when the contract applies to all
+inputs: round-trips (`decode(encode(x)) == x`), idempotency
 (`f(f(x)) == f(x)`), invariants preserved under any operation, ordering
 independence, "the parser never throws on arbitrary bytes". Use the
 property-testing library already installed for the stack (fast-check,
@@ -242,14 +247,14 @@ Hypothesis, QuickCheck-style ports); do not add one for a single property.
 Keep one concrete example beside the property so a failure reads plainly,
 and let the library shrink the counterexample.
 
-For state that several operations touch, check the behaviour list's rules
+When exhaustive sequences are too costly, check the behaviour list's rules
 with a stateful property test: the library generates sequences of operations
 (and, for async code, their interleavings), runs them against the real
 implementation, and checks every rule after each step, optionally against a
 simple model of the expected state. fast-check has `fc.commands` with
 `fc.modelRun`, and `fc.scheduler` for async interleavings; Hypothesis has
-`RuleBasedStateMachine` with `@rule` and `@invariant`. Generate at least two
-actors and split each operation where the real one can be interrupted (check,
+`RuleBasedStateMachine` with `@rule` and `@invariant`. To test races, generate
+at least two actors and split each operation where it can be interrupted (check,
 then commit); with one actor or atomic steps the generator can never produce
 the interleaving.
 
