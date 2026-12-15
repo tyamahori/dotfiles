@@ -27,7 +27,7 @@ dotfiles で導入するスキルを、このリポジトリで OMP を起動し
 | `sureforge` | 依頼 | 「Use SureForge for this task」。複雑な作業で計画と検証方法を決め、独立レビューと証拠をそろえる。OMP の自動選択候補だが、[このリポジトリの運用](omp.md#設定を変更する)では依頼時のみ |
 | [software-design](../agents/skills/software-design/SKILL.md) | 自動 | バグ修正や設計変更の前に、責務の境界、データの制約、エラー処理を確認する |
 | [diagnosing-bugs](../agents/skills/diagnosing-bugs/SKILL.md) | 自動 | 不具合の原因を切り分ける。性能改善では測定結果から変更を残すか決める |
-| [test-design](../agents/skills/test-design/SKILL.md) | 自動 | テストを決めるときや変更するとき、壊れうる振る舞いと検証方法を洗い出す |
+| [test-design](../agents/skills/test-design/SKILL.md) | 自動 | 実装や委譲の前に、変更で何が壊れうるかを考え、検証方法と自動化する範囲を決める |
 | [structural-edit](../agents/skills/structural-edit/SKILL.md) | 自動 | テキスト置換で誤って書き換えそうなコードを構文単位で編集する |
 | [efficient-python](../agents/skills/efficient-python/SKILL.md) | 自動 | Python を書く・動かす前に、`uv` の実行方法や依存の扱いを決める |
 | [efficient-ts-js](../agents/skills/efficient-ts-js/SKILL.md) | 自動 | JS・TS のスクリプトや Eval セルに使うランタイムと標準 API を選ぶ |
@@ -382,7 +382,7 @@ software-design repo:56ea2fbc55702cdf
 structural-edit repo:a15ee14adc9831db
 sureforge global/Da7-Tech/SureForge:4058cc771db64088
 task-briefing repo:f74e9d77337d2158
-test-design repo:fb2092a4cb47ba30
+test-design repo:7e568d3aff99c9d5
 tyamahori-style repo:dbddf134fb383067
 typesafe-ai global/typesafe-ai/skills:1d8c9d6e76e3579d
 unslop global/heydamir/unslop:4c78f95195d2e59f

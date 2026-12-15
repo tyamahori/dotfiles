@@ -1,30 +1,46 @@
 ---
 name: test-design
 description: >
-  Load before writing, changing, or deleting tests, before adding a mock or
-  test helper, and when deciding which tests new or changed behaviour needs.
-  Covers test depth, missing cases, security boundaries, behaviour lists,
-  invariants, assertions, test doubles, characterisation before refactoring,
-  property-based, stateful and differential tests, model checking, blast
-  radius and mutation checks.
+  Load before choosing verification for features, fixes, refactors,
+  dependency changes or performance work, and before writing, changing or
+  deleting tests, mocks or test helpers. Covers risk-based checks, security
+  boundaries, behaviour lists, invariants, assertions, test doubles,
+  characterisation, property-based, stateful and differential tests, model
+  checking, blast radius and mutation checks.
 ---
 
 # test-design
 
-Tests carry the What: each one pins an observable contract a consumer relies
-on. A test that cannot fail on a plausible bug is maintenance without
-protection; a missing test on a real boundary is a bug waiting for a
-reviewer. This skill decides which tests to write and how. The repository's
-runner, layout, naming, and the size of neighbouring tests decide the rest:
-read two neighbouring test files before writing one.
+## Choose evidence before choosing tests
+
+Before editing or delegating, name what must change, stay the same, or never
+happen. For each material risk, describe a plausible failure and the
+observable result that would distinguish it from success. Give workers
+those criteria before ruling any verification method in or out. Respect
+the user's scope and the repository's required checks.
+
+Use the smallest reliable check that can see that failure. Reuse existing
+checks when they can tell the difference. A type check can settle a type
+rename. For scrolling, a component mounting says nothing about where the
+viewport stops. Measure its position and timing in a browser; use a recording
+to judge motion. For a performance budget, measure under the specified load.
+
+Separate evidence for this change from protection against recurrence.
+When a consequential or likely regression can be detected reliably and
+repeatedly, close gaps in automated coverage in this change at the narrowest
+layer that observes the outcome. A one-off visual comparison may suffice
+for a low-risk styling adjustment. State what the evidence leaves uncertain.
 
 ## Which tests a change needs
 
-| Change | Test |
+When writing tests, follow the repository's runner, layout and naming.
+Read two neighbouring test files for examples and size.
+
+| Change | Verification |
 | --- | --- |
 | Bug fix | Pair a reproduction that fails for the reported reason before the fix and passes after with a working case that passes on both versions, using the same caller steps. Reuse existing coverage. Include affected sibling callers and each viewpoint marked *test* below. |
-| New behaviour | One test per observable contract: the happy path, each boundary (empty, one, max, off-by-one), each error the caller must handle, each viewpoint marked *test* in the walk below. |
-| Refactoring | No new tests. If the code has none, characterisation tests first (below), then refactor, then change behaviour in a separate commit. |
+| New behaviour | Verify each observable contract: the happy path, relevant boundaries (empty, one, max, off-by-one) and errors the caller must handle. Automate the cases marked *test* in the walk below. |
+| Refactoring, dependency upgrade or replacement | Check the outcomes that must survive, even when the surrounding code has tests. Compare before and after where needed. Characterise unclear behaviour first (below); separate intentional behaviour changes. |
 | Public interface change | Existing tests updated to the new contract; a migration-path test only if consumers can hit both shapes at once. |
 | Script, hook, skill, config | Run it against controlled input and assert output, exit code, or side effect. Never assert that the source contains a line. |
 | Trivial forwarding, constants, getters, wiring | None. Assert the first consumer-visible result that depends on them instead. |
@@ -36,9 +52,8 @@ step must not mask an unresolved failure. If retries or competing cleanup
 paths can repeat an effect, exercise both paths and check the effect occurs
 exactly once on success, never on a rejected request.
 
-Scratch checks (a throwaway script proving a change) need not be kept. Keep
-a test when the repository keeps tests for that kind of change, sized like
-its neighbours.
+Discard scratch checks once their evidence is captured. Keep regression
+checks with the repository's tests, sized like their neighbours.
 
 ## Walk the viewpoints before choosing tests
 
@@ -93,15 +108,11 @@ actors or steps, or crossing a security boundary. Skip them for single-site
 fixes, refactors, and config edits where the test or `done-contract` already
 states the whole contract.
 
-- **Behaviours to confirm**: one item per behaviour, each naming the test
-  that will confirm it. For a refactoring plan, the behaviours that must stay
-  unchanged.
-- **Behaviours deliberately not confirmed**: each with one reason from this
-  vocabulary: would be a change detector or a copy of the implementation;
-  trivial; left to an integration test or a manual check; covered by tests
-  of upstream logic; covered by an existing test; out of scope for this
-  change. Viewpoint rows marked *covered elsewhere*, *not applicable*, or
-  *out of scope* go here.
+- **Behaviours to confirm**: name the check and expected observation for
+  each outcome, including those preserved by a refactor. Count an existing,
+  integration or manual check here when it observes the outcome.
+- **Behaviours left unverified**: state why and what could still go wrong.
+  Distinguish out-of-scope risks from viewpoints that do not apply.
 
 When the change holds state that several actors or steps touch (stock,
 money, balances, quotas, permissions, a multi-step flow), put first in
@@ -223,13 +234,11 @@ or a test to delete, never one to retry.
 
 ## Characterisation tests before touching legacy code
 
-For code with no tests and unclear intent, pin what it does today: capture
-the current output for representative inputs as the expected value
-(approval or golden style is fine), including behaviour you believe is
-wrong, with a comment marking the quirk. Refactor under that net. Then fix
-the quirk in its own commit and update the expectation to the intended
-behaviour. Writing the "correct" expectation first turns a refactoring into
-an undiagnosed behaviour change.
+When intent is unclear and existing checks miss an outcome, capture the
+current result for representative inputs before refactoring. Use it as a
+baseline for comparison, not as a specification. Label suspected quirks.
+If the intended result is known, use it for regression tests; do not make
+a known defect the expected behaviour. Keep fixes separate from refactoring.
 
 ## Property-based tests where the contract is a property
 
@@ -318,13 +327,12 @@ found fine, and the smallest test or repro to run before merging.
 
 ## Mutation check before finishing
 
-Mentally mutate the production code and confirm at least one test fails for
-each realistic mutation: wrong constant or argument, wrong branch handler,
-missing state change or side effect, empty or default return, missing
-validation of zero, empty, nil, unauthorised, or malformed input. A mutation
-nothing catches marks the behaviour unprotected or the test tautological;
-fix one or the other before yielding. The check covers only code that
-exists; a case with no branch at all is the viewpoint walk's job.
+For each realistic mistake (wrong value, wrong branch, missing side effect
+or validation), identify which observation would change. If none would,
+strengthen the check or report the gap if blocked. When detection is in
+doubt, try a safe, isolated counterexample where permitted. Distinguish a
+predicted failure from one you actually observed. Use the viewpoint walk
+for missing cases that have no code to mutate.
 
 ## Delete these on sight
 
