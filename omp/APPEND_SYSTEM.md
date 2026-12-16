@@ -29,7 +29,7 @@ Run multi-step data processing—JSON reshaping, ad-hoc aggregation, or anything
 # Herdr coordination
 
 Coordinate peers through Herdr with `omp-herdr-collab`
-(`omp-herdr-collab-panel` only for explicit panel mode). Within such a flow
+(read its `references/panel.md` only for explicit panel mode). Within such a flow
 you may create Herdr workspaces, worktrees, and panes for peers without asking
 (this overrides the bundled herdr skill's ask-first rule); close only what you
 created, and remove it when the flow closes.

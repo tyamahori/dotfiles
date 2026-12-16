@@ -85,11 +85,12 @@ dotfiles で導入するスキルを、このリポジトリで OMP を起動し
 ## 相談と振り返り
 
 この表はすべて **依頼** です。スキル名を覚えなくても、右の例のように頼めます。
+`grill-me` と `panel` は独立したスキルではありません。名前で指定するなら `/skill:task-briefing grill-me`（用語集と ADR 付きなら `grill-with-docs`）か `/skill:omp-herdr-collab review-mode panel` を使います。
 
 | スキル | 頼み方と結果 |
 | --- | --- |
-| [grill-me](../agents/skills/grill-me/SKILL.md) | 「設計の穴を突いて」。未決定の前提を順に質問する |
-| [omp-herdr-collab-panel](../agents/skills/omp-herdr-collab-panel/SKILL.md) | 「review-mode panel で」。Herdr で二人が独立してレビューし、指摘を照合する |
+| [task-briefing の grill-me](../agents/skills/task-briefing/references/grill-me.md) | 「設計の穴を突いて」。未決定の前提を順に質問する。「grill-with-docs」なら用語集と、条件を満たす決定の ADR も残す |
+| [omp-herdr-collab の panel](../agents/skills/omp-herdr-collab/references/panel.md) | 「review-mode panel で」。Herdr で二人が独立してレビューし、指摘を照合する。指定がなければ一人でレビューする |
 | [isolated-autoresearch](../agents/skills/isolated-autoresearch/SKILL.md) | 「AutoResearch で処理時間を改善したい」。専用の作業場所で時間と回数を限って実験する |
 | [omp-reflect](../agents/skills/omp-reflect/SKILL.md) | 「振り返って」。直前のやり取りから判断やツールの使い方、見落としを点検する |
 | [omp-learning-loop](../agents/skills/omp-learning-loop/SKILL.md) | 「OMP の学習をレビューして」。記憶や自動生成したスキルを確認し、承認後に整理する |
@@ -219,7 +220,7 @@ dotfiles で導入するスキルを、このリポジトリで OMP を起動し
 | [OMP 共通](../omp/config.yml) | `ignoredSkills` は読み込み対象外です。`claude/plannotator` のように配布元を指定した行は、そのコピーだけを除外します |
 | [Claude Code](../claude/settings.json) | `name-only` は名前だけをモデルに見せます。マーケティング全体、Strix、下記の API・MCP 用が対象です。`off` とは異なります |
 | [Codex](../scripts/link) | `/skills` で一覧を開き、`$名前` で指定します。`scripts/link` は一部の配布パスを無効にします |
-| [Antigravity (agy)](../antigravity/skills.json) | `exclude` で無効・手動パック・OMP/Codex 専用スキルを候補から外します（`name-only` 相当はなく完全非表示）。組み込みの `/grill-me` と同名になる `grill-me` は「設計の穴を突いて」「grillして」などの自然言語依頼で共通スキルを呼びます |
+| [Antigravity (agy)](../antigravity/skills.json) | `exclude` で無効・廃止済み・手動パック・OMP/Codex 専用スキルを候補から外します（`name-only` 相当はなく完全非表示）。組み込みの `/grill-me` と区別して、`task-briefing` には「設計の穴を突いて」「grillして」と頼みます |
 | Pi | `~/.agents/skills` を直接読み込み、`SKILL.md` の `disable-model-invocation: true` のみ非表示にします。`pi-review` は `--no-skills` でスキルなしで起動します |
 
 次のスキルは OMP 共通設定で除外するか、Claude Code のプラグインとして導入します。表の「自動」は Claude Code での選択候補です。
@@ -318,7 +319,6 @@ frontend-design global/anthropics/skills:f6aca329665c9761
 github-pr-create repo:c6879bb754cc9a26
 github-pr-respond repo:cb977debd83fcbff
 github-pr-review repo:7726327a70791b73
-grill-me repo:ae242cf2183ddc22
 humanizer repo:621cb772d655b786
 image pack/coreyhaines31/marketingskills:af533836fa80f52b
 imozuru global/MaryCache/imozuru:1c2e5905f78c0555
@@ -340,8 +340,7 @@ natural-japanese repo:6edbf5816c522fce
 nondesigner-design repo:8d85ed0a13c7bee5
 oauth global/vercel-labs/portless:b1fd7e3f4383e7d9
 offers pack/coreyhaines31/marketingskills:45c4a0133a4116e8
-omp-herdr-collab repo:e960d48f64d87a6a
-omp-herdr-collab-panel repo:deed1d61238a66a2
+omp-herdr-collab repo:8c29fce46dbf586d
 omp-learning-loop repo:e60803acd240c933
 omp-reflect repo:3c811a0e285a7a68
 onboarding pack/coreyhaines31/marketingskills:b109abac325dcf82
@@ -385,7 +384,7 @@ software-design repo:56ea2fbc55702cdf
 spec-hunting repo:3a067d232a579a74
 structural-edit repo:a15ee14adc9831db
 sureforge global/Da7-Tech/SureForge:4058cc771db64088
-task-briefing repo:f74e9d77337d2158
+task-briefing repo:d6f9537920f6e02c
 test-design repo:7e568d3aff99c9d5
 tyamahori-style repo:dbddf134fb383067
 typesafe-ai global/typesafe-ai/skills:1d8c9d6e76e3579d

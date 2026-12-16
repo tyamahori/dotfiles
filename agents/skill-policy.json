@@ -18,7 +18,6 @@
       "claude-artifacts-ops",
       "isolated-autoresearch",
       "omp-herdr-collab",
-      "omp-herdr-collab-panel",
       "omp-learning-loop",
       "omp-reflect"
     ]
@@ -88,6 +87,8 @@
     ]
   },
   "retired": [
-    "evidence-code-review"
+    "evidence-code-review",
+    "grill-me",
+    "omp-herdr-collab-panel"
   ]
 }
