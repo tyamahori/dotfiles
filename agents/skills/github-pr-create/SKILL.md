@@ -78,7 +78,9 @@ PR の作成時と毎回の本文更新時に、投稿先と承認範囲を確�
 
 投稿せず検査するには対象 checkout で `bun ~/dotfiles/scripts/pr-template-check.ts 本文.md` を使う。`gh pr create --dry-run` は push する場合がある。
 
-承認を得たら `gh pr create --draft --body-file 本文.md` で作成する。投稿・更新後は `browser-verify` に従い、PR 本文と変更した Markdown で図・表・画像が正しく表示されるか GitHub 上で確認する。PR 作成後と追加 push 後は `github-pr-respond` で最新 head の CI を完了まで追い、レビューと未解決スレッドも確認する。
+本文は先にファイルに保存する。承認を得たら、保存とは別のツール呼び出しで `gh pr create --draft --body-file 本文.md` か `gh pr edit <PR番号> --body-file 本文.md` を実行する。フックが実行前に本文を検査できるよう、`--body-file` にはシェル変数や標準入力を使わず、既存ファイルのパスを直接書く。
+
+投稿・更新後は `browser-verify` に従い、PR 本文と変更した Markdown で図・表・画像が正しく表示されるか GitHub 上で確認する。PR 作成後と追加 push 後は `github-pr-respond` で最新 head の CI を完了まで追い、レビューと未解決スレッドも確認する。
 
 PR 作成・本文更新の承認範囲内では、後から分かった検証結果も既定で同じ PR の本文に反映し、マージ判断を更新する。未承認または読み取り専用なら、投稿せずに更新案を示す。Ready 化とマージには別途承認を得る。
 
