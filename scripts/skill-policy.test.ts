@@ -124,6 +124,46 @@ test("validateSkillPolicySync reports drift in every host config and rejects mal
   ).toEqual(["~/.agents/skills/active/SKILL.md"]);
 });
 
+test("each rule of the policy check rejects the nearest wrong input", () => {
+  const policy = minimalPolicy();
+  const snapshot = matchingSnapshot();
+  const issuesFor = (p: SkillPolicy, s: HostSkillSnapshot = snapshot) => validateSkillPolicySync(p, s).join("\n");
+
+  // A name must match to its end, not only at its start.
+  expect(issuesFor({ ...policy, disabled: ["claude-api", "freee-api-skill", "ok but not a name"] })).toContain(
+    'invalid skill name "ok but not a name"',
+  );
+  // Order is ASCII: `-` (0x2d) sorts before `_` (0x5f).
+  expect(issuesFor({ ...policy, retired: ["a-b", "a_b"] })).not.toContain("retired: list must be sorted");
+  expect(issuesFor({ ...policy, retired: ["a_b", "a-b"] })).toContain("retired: list must be sorted");
+  // hostOnly.claude is checked like every other bucket.
+  expect(
+    issuesFor({ ...policy, hostOnly: { ...policy.hostOnly, claude: ["omp-reflect", "php-code-review"] } }),
+  ).toContain('"omp-reflect" appears in both');
+  // An override that does not suppress the skill does not count.
+  expect(issuesFor(policy, { ...snapshot, claudeOverrides: { ...snapshot.claudeOverrides, ads: "on" } })).toContain(
+    "skillOverrides missing suppression: ads",
+  );
+  // OMP must ignore retired skills too.
+  expect(
+    issuesFor(policy, {
+      ...snapshot,
+      ompIgnored: snapshot.ompIgnored.filter((name) => name !== "evidence-code-review"),
+    }),
+  ).toContain("omp/config.yml ignoredSkills missing: evidence-code-review");
+
+  // Every element must be a string, and an empty list is a list.
+  expect(() => parseSkillPolicy({ ...policy, disabled: ["claude-api", 1] })).toThrow(TypeError);
+  expect(parseSkillPolicy({ ...policy, retired: [] }).retired).toEqual([]);
+
+  // A trailing comment keeps its entry; a `)` or the array name inside a comment changes nothing.
+  expect(
+    extractCodexDisabled(
+      `# codex_disabled_skills=( see below )\ncodex_disabled_skills=(\n  # (legacy) entries\n  '~/.agents/skills/a/SKILL.md' # why\n  "~/.agents/skills/b/SKILL.md"\n)\n`,
+    ),
+  ).toEqual(["~/.agents/skills/a/SKILL.md", "~/.agents/skills/b/SKILL.md"]);
+});
+
 test("antigravity permissions allow shared skill symlink targets and scoped CLIs without opening dangerous commands", () => {
   const perms = JSON.parse(readFileSync(resolve(repoRoot, "antigravity/permissions.json"), "utf8")) as {
     permissions: { allow: string[]; ask: string[]; deny: string[] };

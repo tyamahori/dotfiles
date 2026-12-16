@@ -87,12 +87,6 @@ the criteria.
 
 - Match skills to the goal. Before choosing skills for a multi-domain task,
   read `skill-router` FIRST if eligible. Skip it for routine tasks.
-- A change touching auth/authz, secrets, untrusted input, file or command
-  execution, outbound requests, or CI/deploy privileges loads
-  `software-design` (security gate) and `test-design` (allowed and refused
-  cases), and gets an independent review with `security-audit` in guidance
-  mode (full audit only when asked). Report what stays unverified: neither a
-  skill nor a clean review makes a change safe.
 - Framing that needs discussion, or independent units to run unattended
   (`agent-batch`): `task-briefing`.
 - Japanese prose the user reads as a document (docs, reports, minutes, emails,
@@ -106,8 +100,8 @@ the criteria.
   reports, slides): before picking a skill or a stack, read
   `$HOME/dotfiles/docs/design-skills.md`. Diagrams inside Markdown are
   Mermaid.
-- Reviewing a diff, PR, or peer's work: `verified-review` (posting to a PR:
-  `github-pr-review`); comments on your own PR: `github-pr-respond`.
+- Posting a review to a PR: `github-pr-review`; comments on your own PR:
+  `github-pr-respond`.
 - Long, unattended, or fully handed-over work the user reviews later:
   `show-me-your-work`.
 

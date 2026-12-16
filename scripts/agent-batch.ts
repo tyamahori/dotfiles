@@ -71,10 +71,13 @@ export function parseBrief(path: string): Brief {
   const meta = Bun.YAML.parse(match[1]) as Record<string, unknown>;
   if (typeof meta.goal !== "string" || !meta.goal.trim()) throw new UsageError(`${path}: goal is required`);
   if (!match[2].trim()) throw new UsageError(`${path}: the body, which is the prompt, is empty`);
+  const checks = strings(meta.checks, "checks");
+  // Without a check the runner cannot tell a finished unit from an untouched one.
+  if (checks.length === 0) throw new UsageError(`${path}: checks needs at least one command`);
   return {
     slug,
     goal: meta.goal,
-    checks: strings(meta.checks, "checks"),
+    checks,
     evidence: strings(meta.evidence, "evidence"),
     scope: strings(meta.scope, "scope"),
     guard: meta.guard === true,

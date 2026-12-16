@@ -843,10 +843,10 @@ Python/Node の一行スクリプトがファイルを直接開く、絶対パ�
 
 ### 代替ツールのルールを追加する
 
-四 CLI 共通のルール表は `agents/command-rules.json` です。
-Claude Code と Codex は `scripts/deny-command-hook.ts`、OMP は `omp/extensions/deny-commands.ts` を通じて、同じ `scripts/command-policy.ts` の判定を使います。
+五 CLI 共通のルール表は `agents/command-rules.json` です。
+Claude Code、Codex、Antigravity CLI は `scripts/deny-command-hook.ts`、OMP は `omp/extensions/deny-commands.ts` を通じて、同じ `scripts/command-policy.ts` の判定を使います。
 Copilot CLI も `scripts/link` が `~/.copilot/hooks/dotfiles.json` に置く preToolUse フックから同じスクリプトを呼び、Codex 向けのルールと文面に加えて、`copilot` client 専用のルールを使います。
-Claude Code・Codex・Copilot CLI のフック実行には、`scripts/devbox` で導入する Bun が必要です。
+Claude Code・Codex・Copilot CLI・Antigravity CLI のフック実行には、`scripts/devbox` で導入する Bun が必要です。
 
 規則ごとの適用する CLI と、拒否時に示す代替手段は次で一覧できます。
 
@@ -933,7 +933,7 @@ omp-review --help
 | Claude / Codex のセッション索引 | `scripts/session-index-hook`、`claude/settings.json`、`codex/hooks.json` |
 | 行動で必要になる Skill の案内 | `omp/extensions/skill-trigger-hint.ts` |
 | 完了条件のゲート（`docs/done-contract.md`） | `omp/extensions/done-gate.ts` |
-| 四 CLI の代替ツール誘導ルール | `agents/command-rules.json` |
+| 五 CLI の代替ツール誘導ルール | `agents/command-rules.json` |
 | plugin と version | `scripts/omp-plugins` |
 | authored skill | `agents/skills/<name>/SKILL.md` |
 | 学習レビューの起動方法 | `scripts/omp-learning-review` |
