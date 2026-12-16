@@ -2,7 +2,7 @@
 
 コーディングエージェント（Claude Code / Codex / Copilot CLI）に指示を出すとき、
 書き手（人間）が埋めるべき観点のチェックリスト。エージェント側も
-`global-instructions.md` の「Task intake」セクションに従い、着手前に
+`global-instructions.md` の「Task intake and scope」セクションに従い、着手前に
 これらの観点が揃っているかを確認する。
 
 指示の質を決めるのは手段の細かさではなく、**課題・ゴール・why の明確さ**。

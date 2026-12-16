@@ -4,8 +4,8 @@
 # from a stale unmerged branch dragged 17 unrelated commits into a PR).
 #
 # The base is NOT hardcoded to origin/main: stacked PRs intentionally base a
-# branch on another in-flight PR branch (agents/global-instructions.md,
-# "Commits and pull requests"). Base is resolved per push, in priority order:
+# branch on another in-flight PR branch (agents/references/task-procedures.md,
+# "Branches and pull requests"). Base is resolved per push, in priority order:
 #   1. An open PR's declared base (gh pr view --json baseRefName).
 #   2. branch.<branch>.gh-merge-base, when no PR exists yet. This is the same
 #      config `gh pr create` reads for its default base, so declaring a stack

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { namedPaths } from "./measured-notes.ts";
 
@@ -66,4 +66,72 @@ test("Codex config sets no sandbox_mode and keeps the Playwright MCP arguments o
   };
   const omp = JSON.parse(read("omp/mcp.json")) as { mcpServers: { playwright: { command: string; args: string[] } } };
   expect(codex.mcp_servers.playwright).toEqual(omp.mcpServers.playwright);
+});
+
+// Skills with a `local.patch` are vendored copies; their prose follows upstream.
+function authoredSkillDocs(): string[] {
+  const skills = join(root, "agents/skills");
+  return readdirSync(skills)
+    .filter((name) => !existsSync(join(skills, name, "local.patch")))
+    .flatMap((name) =>
+      (readdirSync(join(skills, name), { recursive: true }) as string[])
+        .filter((file) => file.endsWith(".md") && !file.endsWith("journal.md"))
+        .map((file) => `agents/skills/${name}/${file}`),
+    );
+}
+
+function agentDocs(): string[] {
+  return [
+    "AGENTS.md",
+    "README.md",
+    "agents/global-instructions.md",
+    "agents/references/task-procedures.md",
+    "omp/APPEND_SYSTEM.md",
+    ...readdirSync(join(root, "docs"))
+      .filter((name) => name.endsWith(".md"))
+      .map((name) => `docs/${name}`),
+    ...authoredSkillDocs(),
+  ];
+}
+
+test("a quoted section of the shared instructions is one of its headings", () => {
+  const headings = new Set(
+    read("agents/global-instructions.md")
+      .split("\n")
+      .filter((line) => line.startsWith("## "))
+      .map((line) => line.slice(3).trim()),
+  );
+  const cited = /(?:共有指示|global instructions|global-instructions\.md`?)\s*(?:側)?の?\s*「([^」]+)」/g;
+  const sources = [
+    ...agentDocs(),
+    ...readdirSync(join(root, "omp/extensions"))
+      .filter((name) => name.endsWith(".ts"))
+      .map((name) => `omp/extensions/${name}`),
+  ];
+  const stale: string[] = [];
+  for (const source of sources) {
+    for (const [, section] of read(source).matchAll(cited)) {
+      if (!headings.has(section)) stale.push(`${source}: 「${section}」`);
+    }
+  }
+  expect(stale).toEqual([]);
+});
+
+test("instructions and authored skills name only repository paths that exist", () => {
+  // Named on purpose although the checkout lacks them: machine-local or generated
+  // files, placeholders, and paths inside other repositories.
+  const absent = new Set([".agent-msgs", ".claude", ".github", "docs/adr", "docs/decisions"]);
+  const missing: string[] = [];
+  for (const doc of ["AGENTS.md", "agents/global-instructions.md", "omp/APPEND_SYSTEM.md", ...authoredSkillDocs()]) {
+    for (const path of namedPaths(read(doc), root).filter((named) => named.includes("/"))) {
+      // `AGENTS.md/CLAUDE.md` is two file names joined by a slash, not a path.
+      if (!statSync(join(root, path.split("/")[0])).isDirectory()) continue;
+      const known = [...absent].some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+      // A skill names its own files relative to its directory.
+      const local =
+        doc.startsWith("agents/skills/") && existsSync(join(root, doc.split("/").slice(0, 3).join("/"), path));
+      if (!known && !local && !existsSync(join(root, path))) missing.push(`${doc}: ${path}`);
+    }
+  }
+  expect(missing).toEqual([]);
 });

@@ -106,7 +106,8 @@ VMからの実行や別のURLへの接続では、Scannerが判定を待つ。
 sonar-quality-gate: passed (<project key>)
 ```
 
-Claude Code、Codex、OMPは、rootに`sonar-project.properties`があるリポジトリで、通常の検証後にこのcommandを一度実行する。
+rootに`sonar-project.properties`があるリポジトリでは、通常の検証後にこのcommandを一度実行する。
+エージェントに毎回実行させる常時指示は2026-12に外したので、実行するのは人か、依頼を受けたエージェントである。
 解析結果はlocal Serverだけに送られ、SonarQube Cloudへは送られない。
 
 ### このdotfilesでは、先にBunのカバレッジを生成する

@@ -545,7 +545,7 @@ Move a conflicting skill aside and rerun `scripts/link` to use the repo copy.
 
 The global set includes all nine skills from `usestrix/strix` for security
 testing, remediation, and CI scanning. `scripts/python` installs the Strix CLI
-with `uv tool install --upgrade strix-agent`. Local scans still require running
+with `uv tool install --upgrade --python 3.14 strix-agent`. Local scans still require running
 Docker and LLM provider credentials; the managed cloud requires an account.
 Only scan targets you own or have explicit permission to test.
 `update-tools` also calls `scripts/python`, so one update covers debugpy

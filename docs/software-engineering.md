@@ -26,11 +26,11 @@
 | アプリ固有の検証手順（起動・Doctor・操作・証拠・後片付けと機能の地図を、対象リポジトリの project-local skill として生成・保守する） | `create-verification-skill`、汎用のブラウザ経路は `browser-verify` | 振る舞いを証明する手順がスクリプト化されていないアプリ |
 | 判断の記録（判断ごとの TSV、transcript との突き合わせ、別モデル系統の Attention 節） | `show-me-your-work` | 長時間・放置前提・全面委任の作業 |
 | レビュー（守るルールを仕様から書く、先に動かす、変更種別ごとの質問で候補を出す、候補は失敗するテスト・再現・生成器・model checker で判定する、検証の梯子と severity、一巡で閉じる、出さない指摘、再レビュー） | `agents/skills/verified-review/SKILL.md` と `references/viewpoints.md`。入口は PR への配送が `github-pr-review`、Copilot 前が `copilot-preflight`、Herdr の cross-review が `omp-herdr-collab` の reviewer 手順、Herdr の agent-launcher が `herdr/agent-launcher/code-review/prompt.md`。過剰設計の摘出は `ponytail-review` / `ponytail-audit` | 差分・PR・peer の作業をレビューする前 |
-| 構造的な編集（rename、参照列挙、codemod） | 共有指示の「Structural edits」、`structural-edit`、OMP `lsp` / `ast_edit` | 複数箇所に及ぶ書き換え |
+| 構造的な編集（rename、参照列挙、codemod） | 共有指示の「Machine facts」、`structural-edit`、OMP `lsp` / `ast_edit` | 複数箇所に及ぶ書き換え |
 | 言語別のスクリプト作法 | `efficient-python`、`efficient-ts-js` | スクリプトを書く・実行する前 |
 | 品質ゲート（semgrep、gitleaks、zizmor、SonarQube、ruff、commit-msg の Why 検査、このリポジトリの CI での全体検査） | `docs/semgrep.md`、`docs/sonarqube.md`、`ruff/ruff.toml`、`git/global-hooks/`、`.github/workflows/ci.yml` | commit 時、完了報告前、push 後の CI |
-| 低頻度の作業手順（ブランチの切り方と stacked PR の宣言、PR 本文、`gh` の `--attach`、Herdr の worktree worker） | `agents/references/task-procedures.md`。読む条件は共有指示の「Commits and pull requests」と、OMP だけが読む `omp/APPEND_SYSTEM.md` の「Herdr coordination」 | 条件に当たる作業の前 |
-| 完了の判定（着手前に check と scope を宣言し、終了時にハーネスが検証の通過と鮮度、スコープを確かめる） | `docs/done-contract.md`、`scripts/done-contract.ts`、共有指示の「Task intake and scope」 | 複数ファイルに及ぶ変更・放置前提の作業の、最初の編集の前 |
+| 低頻度の作業手順（ブランチの切り方と stacked PR の宣言、PR 本文、`gh` の `--attach`、Herdr の worktree worker） | `agents/references/task-procedures.md`。読む条件は `github-pr-create` skill と、OMP だけが読む `omp/APPEND_SYSTEM.md` の「Herdr coordination」 | 条件に当たる作業の前 |
+| 完了の判定（着手前に check と scope を宣言し、終了時にハーネスが検証の通過と鮮度、スコープを確かめる） | `docs/done-contract.md`、`scripts/done-contract.ts`、`show-me-your-work` と `task-briefing` の skill | 複数ファイルに及ぶ変更・放置前提の作業の、最初の編集の前 |
 | 並列の無人実行（依頼書ごとに worktree と done-contract を開き、検証結果を表で返す） | `docs/agent-batch.md`、`scripts/agent-batch.ts` | 互いに独立で、完了をコマンドで確かめられる作業が複数あるとき |
 | 構成の改革（常時注入の上限、撤去を先に決める4週間ごとの見直し、変更を期限つきの実験として扱う） | `agents/instruction-budget.json`、`scripts/agent-reform.ts`、`agent-usage-review` の `references/reform.md` | 前回の改革から4週間後、常時注入に何かを足す前 |
 | 判断の形式化（機械化できるか試す、`Mechanized:` の更新義務） | 本書「形式化のサイクルを回す」節、`agents/measured-notes.md` | 同じ判断を二度目にする前、hook/permission/schema を足したとき |
@@ -87,7 +87,7 @@
 
 ## 追加するときの判断
 
-新しい規範を書きたくなったら、まず既存の skill の節として足せないかを見る。毎ターン読ませたい一行ポインタだけを `agents/global-instructions.md` に置き、手順や判断基準は skill、導入・運用の手順は `docs/` に書く。どの skill にも属さない低頻度の作業手順は `agents/references/task-procedures.md` の節に足し、共有指示からは `$HOME/dotfiles/...` の path と節名で指す（`scripts/link` が `$HOME/dotfiles` を用意する）。skill を増やしたら `scripts/link` を実行して各ホストの skills ディレクトリへ symlink し、`omp -p --no-session "read skill://<name>"` で新しいセッションから読めることを確かめる。
+新しい規範を書きたくなったら、まず既存の skill の節として足せないかを見る。毎ターン読ませたい一行ポインタだけを `agents/global-instructions.md` に置き、手順や判断基準は skill、導入・運用の手順は `docs/` に書く。どの skill にも属さない低頻度の作業手順は `agents/references/task-procedures.md` の節に足し、その作業を扱う skill か `omp/APPEND_SYSTEM.md` から `$HOME/dotfiles/...` の path と節名で指す（`scripts/link` が `$HOME/dotfiles` を用意する）。skill を増やしたら `scripts/link` を実行して各ホストの skills ディレクトリへ symlink し、`omp -p --no-session "read skill://<name>"` で新しいセッションから読めることを確かめる。
 
 ## 形式化のサイクルを回す
 
