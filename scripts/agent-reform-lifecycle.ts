@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { Skill } from "./agent-reform.ts";
 
 const DAY = 86_400_000;
-// Snapshot dates are local calendar days, including both endpoints. Avoid DST arithmetic.
+// Compare local calendar dates without DST arithmetic. The last day ends at collection time.
 const localDay = (date: Date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY;
 const iso = (day: number) => new Date(day * DAY).toISOString().slice(0, 10);
 
@@ -44,6 +44,7 @@ export function introductions(root: string): Map<string, number> {
   return dates;
 }
 
+// Bound scans and read only regular files so stray entries cannot exhaust memory, block or redirect the ledger.
 function weeklyEnds(dir: string, today: number): number[] {
   const entries = opendirSync(dir);
   const ends: number[] = [];
@@ -93,7 +94,7 @@ function parseRow(line: string) {
   return { agent, name, activations: Number(activations), sessions: Number(sessions) };
 }
 
-function parseWeek(text: string, end: number, catalog: Set<string>): Week | undefined {
+function parseWeek(text: string, end: number, catalog: Set<string>): Week | "unverified" | undefined {
   const compact = (day: number) => iso(day).replaceAll("-", "");
   const lines = text.split(/\r?\n/);
   if (lines[0] !== `# usage snapshot ${compact(end - 6)}..${compact(end)}`) return;
@@ -103,12 +104,14 @@ function parseWeek(text: string, end: number, catalog: Set<string>): Week | unde
   const stop = lines.findIndex((line, i) => i > section && line.startsWith("## "));
   const header = lines.indexOf("agent\tskill\tactivations\tsessions\tsignal", section + 1);
   if (header < 0 || stop <= header) return;
-  return parseRows(lines.slice(header + 1, stop).filter(Boolean), catalog);
+  const rows = lines.slice(header + 1, stop).filter(Boolean);
+  // The writer emits the same marker when collection fails and when no events were found.
+  if (rows.length === 1 && rows[0] === "(対象期間に発火シグナルなし)") return "unverified";
+  return parseRows(rows, catalog);
 }
 
 function parseRows(rows: string[], catalog: Set<string>): Week | undefined {
   const week: Week = new Map();
-  if (rows.length === 1 && rows[0] === "(対象期間に発火シグナルなし)") return week;
   if (!rows.length) return;
   const seen = new Set<string>();
   for (const line of rows) {
@@ -138,7 +141,12 @@ function selectWeeks(dir: string, today: number, catalog: Set<string>, issues: S
     }
     latest ??= end;
     previous = end;
-    weeks.push(week);
+    if (week === "unverified") {
+      issues.add(week);
+      weeks.push(new Map());
+    } else {
+      weeks.push(week);
+    }
     if (weeks.length === 4) break;
   }
   return { weeks, latest, previous };
@@ -160,10 +168,10 @@ function coverage(dir: string, today: number, catalog: Set<string>) {
   }
 }
 
-function candidate(skill: Skill, activations: number, age: string, complete: boolean): string {
-  if (!complete) return "hold: coverage";
+function candidate(skill: Skill, activations: number, age: string, reportsReady: boolean): string {
+  if (!reportsReady) return "hold: coverage";
   if (age !== "established") return `hold: ${age}`;
-  if (activations === 0) return skill.routed ? "check missed triggers" : "check manual demand";
+  if (activations === 0) return "check coverage";
   if (skill.body >= 8192 && activations >= 8) return "compare shorter body";
   return "—";
 }
@@ -187,10 +195,12 @@ export function skillLifecycle(
   now = new Date(),
 ): string[] {
   const { weeks, issues, start } = coverage(dir, localDay(now), new Set(skills.map((skill) => skill.name)));
-  const complete = issues.size === 0;
+  const reportsReady = issues.size === 0;
   const lines = [
     "## Skill lifecycle (review only)",
-    `Coverage: ${weeks.length}/4 weeks; ${complete ? "complete" : [...issues].join(", ") + "; partial counts only"}.`,
+    `Weekly reports: ${weeks.length}/4${reportsReady ? "" : `; ${[...issues].join(", ")}`}.`,
+    "Coverage: partial. Gaps include Monday after the weekly run and SKILL.md path reads by Claude Code and OMP.",
+    "? means no signal was recorded; actual usage is unknown.",
     "Signals and session counts sum clients and weeks, not successes or unique tasks. Git age is relative to the window.",
     "",
     "| Skill | Listed B | Body B | Routed | Git age | Signals | Sessions | Review candidate |",
@@ -200,8 +210,8 @@ export function skillLifecycle(
     const added = dates.get(skill.name);
     const age = added === undefined ? "unknown" : added > start ? "young" : "established";
     const { activations, sessions } = totals(weeks, skill.name);
-    const counts = complete || activations ? `${activations} | ${sessions}` : "? | ?";
-    const review = candidate(skill, activations, age, complete);
+    const counts = activations ? `${activations} | ${sessions}` : "? | ?";
+    const review = candidate(skill, activations, age, reportsReady);
     lines.push(
       `| ${skill.name} | ${skill.listed} | ${skill.body} | ${skill.routed} | ${age} | ${counts} | ${review} |`,
     );
