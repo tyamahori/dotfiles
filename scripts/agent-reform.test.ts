@@ -49,7 +49,9 @@ test("hook load and host gaps come from the configuration files themselves", () 
 });
 
 test("the report has every section", () => {
-  const text = report(root);
+  const text = report(root, resolve(root, "scripts"));
+  expect(text).toContain("Coverage: 0/4 weeks; missing");
+  for (const { name } of skillLedger(root)) expect(text).toContain(`| ${name} |`);
   for (const heading of ["Loaded by every session", "Skill listing", "Processes started", "Judgments still carried"]) {
     expect(text).toContain(`## ${heading}`);
   }

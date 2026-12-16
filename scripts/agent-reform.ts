@@ -4,11 +4,12 @@
 // it. This prints what the setup costs as it stands (what every session loads,
 // what every tool call spawns, which judgments are still prose) so a cycle can
 // start from "what would we not add again today" instead of from the latest
-// incident. It only reads the repository; usage counts come from the weekly
+// incident. It reads the repository and local usage counts from the weekly
 // snapshot. The cycle itself is agents/skills/agent-usage-review/references/reform.md.
 
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { introductions, skillLifecycle } from "./agent-reform-lifecycle.ts";
 
 const bytes = (text: string) => Buffer.byteLength(text);
 const read = (root: string, path: string) => readFileSync(join(root, path), "utf8");
@@ -29,7 +30,7 @@ export function instructionLedger(root: string): string[] {
   return lines;
 }
 
-type Skill = { name: string; listed: number; body: number; routed: boolean };
+export type Skill = { name: string; listed: number; body: number; routed: boolean };
 
 /** Every skill's description is listed in every session; the body loads on demand. */
 export function skillLedger(root: string): Skill[] {
@@ -143,7 +144,7 @@ export function guardGaps(root: string): string[] {
   });
 }
 
-export function report(root: string): string {
+export function report(root: string, weeklyDir?: string): string {
   const skills = skillLedger(root);
   const listed = skills.reduce((sum, skill) => sum + skill.listed, 0);
   const unrouted = skills.filter((skill) => !skill.routed);
@@ -157,7 +158,9 @@ export function report(root: string): string {
     ...skills.slice(0, 8).map((skill) => `- ${skill.listed}  ${skill.name} (body ${skill.body})`),
     ...globalSkillSummary(root),
     "",
-    `## Skills no instruction, hint, or routing doc names (${unrouted.length}): invoked by the user, or unused; the snapshot tells which`,
+    ...skillLifecycle(skills, introductions(root), weeklyDir),
+    "",
+    `## Skills no instruction, hint, or routing doc names (${unrouted.length})`,
     ...unrouted.map((skill) => `- ${skill.name}`),
     "",
     "## Processes started per hook event",

@@ -97,7 +97,7 @@ Codex と OMP の `skill_file_read` は読込の証拠であり、手順を最�
 - [実行効率](references/diagnosis-2.md)
 - [Claude Code と Codex](references/diagnosis-3.md)
 - [Context payload](references/diagnosis-4.md)
-- [スキル利用](references/diagnosis-5.md)
+- [スキル利用](references/diagnosis-5.md)（毎週、使う機会と呼び出し漏れを調べる）
 - [OMP](references/diagnosis-7.md)
 - [外部記憶](references/diagnosis-8.md)
 - [外部追随](references/diagnosis-9.md)
@@ -105,7 +105,8 @@ Codex と OMP の `skill_file_read` は読込の証拠であり、手順を最�
 ## 改革サイクル（4週間に一度）
 
 journal に残っている前回の改革から4週間以上経っているとき、または「改革サイクルを回して」「ゼロベースで見直して」と言われたときは、診断のあとに[改革サイクル](references/reform.md)を続ける。
-週次の診断は見つけた非効率を直す。改革サイクルは、いまの構成を予算と撤去から組み直す。
+改革では `agent-reform` の台帳と週次の記録から、効果を確かめる skill を選ぶ。
+モデル変更時も、影響する skill を同じ[評価ケース](references/skill-cases.md)で比べる。
 
 ## 提案から記録まで
 
