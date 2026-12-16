@@ -43,6 +43,7 @@ dotfiles で導入するスキルを、このリポジトリで OMP を起動し
 | [browser-verify](../agents/skills/browser-verify/SKILL.md) | 自動 | ブラウザ操作の前に、画面確認やログイン状態に合う操作方法を選ぶ |
 | `playwright-cli` | 自動 | Playwright でページ操作を自動化し、Web の振る舞いを検証する |
 | [create-verification-skill](../agents/skills/create-verification-skill/SKILL.md) | 自動 | アプリを実際に動かす検証手順がないとき、プロジェクト専用のスキルにまとめる |
+| [spec-hunting](../agents/skills/spec-hunting/SKILL.md) | 自動 | 要件定義やタスク分割の段階で、仕様の矛盾や考慮漏れを具体例で示し、受け入れ条件を提案する |
 | [bug-hunting](../agents/skills/bug-hunting/SKILL.md) | 依頼 | 「予約処理の潜在バグを探して」。業務ルールを破る操作を探し、実装で再現した不具合と未確認の候補を分ける |
 | [verified-review](../agents/skills/verified-review/SKILL.md) | 自動 | 差分や PR のレビューで、仕様と実行結果を照合して指摘を絞る |
 | `ponytail-review` | 自動 | 変更の正しさ、過剰な実装、テストの不足をレビューする |
@@ -381,6 +382,7 @@ skill-router repo:a4a098f9a8a5faa4
 sms pack/coreyhaines31/marketingskills:c4fcd6f1f9f174b2
 social pack/coreyhaines31/marketingskills:65bed1c80735ec12
 software-design repo:56ea2fbc55702cdf
+spec-hunting repo:3a067d232a579a74
 structural-edit repo:a15ee14adc9831db
 sureforge global/Da7-Tech/SureForge:4058cc771db64088
 task-briefing repo:f74e9d77337d2158
