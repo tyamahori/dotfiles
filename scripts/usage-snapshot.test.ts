@@ -218,9 +218,9 @@ test("snapshot lists agy sessions by tokens with generations from each conversat
   const scratch = resolve(root, ".agent-msgs/scratch");
   mkdirSync(scratch, { recursive: true });
   const home = mkdtempSync(resolve(scratch, "usage-snapshot-"));
-  const conversations = resolve(home, ".gemini/antigravity-cli/conversations");
-  mkdirSync(conversations, { recursive: true });
-  const conversation = (id: string, generations: number) => {
+  const conversation = (id: string, generations: number, store = "antigravity-cli") => {
+    const conversations = resolve(home, ".gemini", store, "conversations");
+    mkdirSync(conversations, { recursive: true });
     const db = new Database(resolve(conversations, `${id}.db`));
     db.run("create table gen_metadata (idx integer primary key, data blob)");
     for (let i = 0; i < generations; i++) db.run("insert into gen_metadata (idx) values (?)", [i]);
@@ -228,6 +228,10 @@ test("snapshot lists agy sessions by tokens with generations from each conversat
   };
   conversation("bloated", 2); // 400k tokens over 2 generations
   conversation("lean", 4); // 200k tokens over 4 generations
+  conversation("lean", 1, "antigravity"); // Same ID: prefer the CLI count.
+  conversation("desktop", 2, "antigravity");
+  conversation("empty", 0);
+  writeFileSync(resolve(home, ".gemini/antigravity-cli/conversations/broken.db"), "invalid");
   // "missing" has no DB: its generations stay unknown.
   const sessions = {
     session: [
@@ -235,6 +239,9 @@ test("snapshot lists agy sessions by tokens with generations from each conversat
       { agent: "claude", period: "c", totalTokens: 900_000, totalCost: 5 },
       { agent: "antigravity", period: "bloated", totalTokens: 400_000, totalCost: 0 },
       { agent: "antigravity", period: "missing", totalTokens: 50_000, totalCost: 0 },
+      { agent: "antigravity", period: "desktop", totalTokens: 350_000, totalCost: 0 },
+      { agent: "antigravity", period: "empty", totalTokens: 20_000, totalCost: 0 },
+      { agent: "antigravity", period: "broken", totalTokens: 10_000, totalCost: 0 },
     ],
   };
   writeFileSync(resolve(home, "sessions.json"), JSON.stringify(sessions));
@@ -252,20 +259,18 @@ test("snapshot lists agy sessions by tokens with generations from each conversat
     });
     expect(run.status).toBe(0);
     // Drop the criteria comment and the blank line under it.
-    const body = run.stdout
-      .split("## agy (Antigravity CLI) セッション")[1]
-      .split("\n## ")[0]
-      .trim()
-      .split("\n")
-      .slice(2);
+    const body = run.stdout.split("## agy (Antigravity) セッション")[1].split("\n## ")[0].trim().split("\n").slice(2);
     expect(body).toEqual([
-      "sessions\tgenerations\ttotal_tokens\tover_per_gen_limit",
-      "3\t6\t650000\t1",
+      "sessions\tknown_generations\ttotal_tokens\tover_per_gen_limit\tunknown_sessions",
+      "6\t8\t1030000\t2\t2",
       "",
       "session\tgenerations\ttotal_tokens\ttokens_per_gen",
       "bloated\t2\t400000\t200000",
+      "desktop\t2\t350000\t175000",
       "lean\t4\t200000\t50000",
-      "missing\t0\t50000\t-",
+      "missing\t-\t50000\t-",
+      "empty\t0\t20000\t-",
+      "broken\t-\t10000\t-",
     ]);
   } finally {
     rmSync(home, { recursive: true, force: true });

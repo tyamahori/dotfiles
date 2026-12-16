@@ -223,18 +223,24 @@ if [ -z "$CCUSAGE_SESSION" ] || ! printf '%s\n' "$CCUSAGE_SESSION" | jq -r '
 fi
 
 echo
-echo "## agy (Antigravity CLI) セッション"
+echo "## agy (Antigravity) セッション"
 echo "# ccusage は単価未登録の model を \$0 と数えるため、コスト上位に出ない。トークン順に並べ、1 生成あたり ${AGY_TOKENS_PER_GEN_LIMIT} トークン超を文脈肥大の疑いとして数える"
 echo
 if [ -z "$CCUSAGE_SESSION" ]; then
 	echo "(取得不能: \`$CCUSAGE session\` が出力を返さない)"
 else
-	AGY_DIR="$HOME/.gemini/antigravity-cli/conversations"
-	agy_table="$(printf '%s\n' "$CCUSAGE_SESSION" | jq -r '.session[]? | select(.agent == "antigravity") | "\(.period)\t\(.totalTokens // 0)"' 2>/dev/null |
+	agy_table="$(printf '%s\n' "$CCUSAGE_SESSION" | jq -r '.session[]? | select(.agent == "antigravity") | [.period, (.totalTokens // 0)] | @tsv' 2>/dev/null |
 		while IFS=$'\t' read -r id tokens; do
-			# 生成 1 回が gen_metadata の 1 行。DB が読めなければ 0 とし、1 生成あたりは出さない。
-			gens="$(sqlite3 -readonly "$AGY_DIR/$id.db" 'select count(*) from gen_metadata' 2>/dev/null)"
-			printf '%s\t%s\t%s\n' "$id" "${gens:-0}" "$tokens"
+			# ccusage は両方の保存先をまとめる。同じ ID は CLI 側を優先し、生成数を足さない。
+			gens="-"
+			if [[ "$id" =~ ^[a-zA-Z0-9_-]+$ ]]; then
+				for db in "$HOME"/.gemini/{antigravity-cli,antigravity}/conversations/"$id.db"; do
+					[ -f "$db" ] || continue
+					gens="$(sqlite3 -readonly "$db" 'select count(*) from gen_metadata' 2>/dev/null)" || gens="-"
+					break
+				done
+			fi
+			printf '%s\t%s\t%s\n' "$id" "$gens" "$tokens"
 		done | sort -t $'\t' -k3,3nr -k1,1)"
 	if [ -z "$agy_table" ]; then
 		echo "(期間内のセッションなし)"
@@ -242,14 +248,16 @@ else
 		printf '%s\n' "$agy_table" | awk -F '\t' -v limit="$AGY_TOKENS_PER_GEN_LIMIT" '
 			BEGIN { OFS = "\t" }
 			{
-				n++; gens += $2; tokens += $3
-				per = $2 > 0 ? int($3 / $2) : "-"
-				if ($2 > 0 && $3 / $2 > limit) over++
+				n++; tokens += $3
+				if ($2 == "-") unknown++
+				else gens += $2
+				per = $2 + 0 > 0 ? int($3 / $2) : "-"
+				if ($2 + 0 > 0 && $3 / $2 > limit) over++
 				if (n <= 8) top[n] = $1 OFS $2 OFS $3 OFS per
 			}
 			END {
-				print "sessions", "generations", "total_tokens", "over_per_gen_limit"
-				print n, gens, tokens, over + 0
+				print "sessions", "known_generations", "total_tokens", "over_per_gen_limit", "unknown_sessions"
+				print n, (unknown == n ? "-" : gens), tokens, over + 0, unknown + 0
 				print ""
 				print "session", "generations", "total_tokens", "tokens_per_gen"
 				for (i = 1; i <= n && i <= 8; i++) print top[i]
