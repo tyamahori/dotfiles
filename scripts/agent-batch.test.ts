@@ -120,6 +120,14 @@ test("a malformed brief stops the batch before any agent starts", () => {
   const p = project("malformed");
   const good = p.brief("good", RED);
   expect(p.batch("--agent-cmd", `${worker} {prompt}`, good, p.brief("no-goal", "checks:\n  - 'false'")).status).toBe(2);
+  const noChecks = p.batch(
+    "--agent-cmd",
+    `${worker} {prompt}`,
+    good,
+    p.brief("no-checks", "goal: g\nscope:\n  - src/**"),
+  );
+  expect(noChecks.status).toBe(2);
+  expect(noChecks.err).toContain("checks needs at least one command");
   expect(p.batch("--agent-cmd", `${worker}`, good).status).toBe(2);
   expect(p.batch("--agent", "nobody", good).status).toBe(2);
   expect(p.git("branch", "--list", "batch/*")).toBe("");
