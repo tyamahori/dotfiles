@@ -31,8 +31,14 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+// Code-unit order, which is ASCII order for skill names; localeCompare ranks `-` and `_` differently.
+function byAscii(a: string, b: string): number {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+}
+
 function sortedUnique(items: Iterable<string>): string[] {
-  return [...new Set(items)].sort((a, b) => a.localeCompare(b, "en"));
+  return [...new Set(items)].sort(byAscii);
 }
 
 function diffSets(expected: Iterable<string>, actual: Iterable<string>): { missing: string[]; extra: string[] } {
@@ -51,7 +57,7 @@ function checkListShape(label: string, items: string[], issues: string[]): void 
     if (seen.has(item)) issues.push(`${label}: duplicate skill "${item}"`);
     seen.add(item);
   }
-  const sorted = [...items].sort((a, b) => a.localeCompare(b, "en"));
+  const sorted = [...items].sort(byAscii);
   if (items.some((item, idx) => item !== sorted[idx])) {
     issues.push(`${label}: list must be sorted in ascending ASCII order`);
   }
@@ -194,12 +200,13 @@ export function validateSkillPolicySync(policy: SkillPolicy, snapshot: HostSkill
 }
 
 export function extractCodexDisabled(linkScript: string): string[] {
-  const block = /codex_disabled_skills=\(([\s\S]*?)\)/m.exec(linkScript)?.[1] ?? "";
-  const uncommented = block
+  // Comments go first: a `)` or the array's own name inside one must not end or start the block.
+  const uncommented = linkScript
     .split("\n")
     .map((line) => line.replace(/#.*$/, ""))
     .join("\n");
-  return Array.from(uncommented.matchAll(/'([^']+)'|"([^"]+)"/g), (match) => match[1] ?? match[2] ?? "");
+  const block = /codex_disabled_skills=\(([\s\S]*?)\)/m.exec(uncommented)?.[1] ?? "";
+  return Array.from(block.matchAll(/'([^']+)'|"([^"]+)"/g), (match) => match[1] ?? match[2] ?? "");
 }
 
 function readYamlSkillList(filePath: string, key: string): string[] {
