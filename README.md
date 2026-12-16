@@ -849,8 +849,8 @@ before implementing, and covers what to assert, test doubles,
 characterisation and property-based tests, and the mutation check. The
 behaviour list opens with a one-line security triage; a change it flags
 answers `software-design`'s security gate and gets the `security-audit`
-review described under "Vendored third-party skills". Shared instructions
-point at both; `docs/software-engineering.md` maps every engineering norm on this
+review described under "Vendored third-party skills". Each skill's
+description carries its trigger; `docs/software-engineering.md` maps every engineering norm on this
 machine to its file and explains why they were authored rather than
 vendored.
 
