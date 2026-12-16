@@ -43,6 +43,7 @@ dotfiles で導入するスキルを、このリポジトリで OMP を起動し
 | [browser-verify](../agents/skills/browser-verify/SKILL.md) | 自動 | ブラウザ操作の前に、画面確認やログイン状態に合う操作方法を選ぶ |
 | `playwright-cli` | 自動 | Playwright でページ操作を自動化し、Web の振る舞いを検証する |
 | [create-verification-skill](../agents/skills/create-verification-skill/SKILL.md) | 自動 | アプリを実際に動かす検証手順がないとき、プロジェクト専用のスキルにまとめる |
+| [bug-hunting](../agents/skills/bug-hunting/SKILL.md) | 依頼 | 「予約処理の潜在バグを探して」。業務ルールを破る操作を探し、実装で再現した不具合と未確認の候補を分ける |
 | [verified-review](../agents/skills/verified-review/SKILL.md) | 自動 | 差分や PR のレビューで、仕様と実行結果を照合して指摘を絞る |
 | `ponytail-review` | 自動 | 変更の正しさ、過剰な実装、テストの不足をレビューする |
 | `security-audit` | 自動 | 認証や外部入力を扱う変更などで安全性を確認する。全面監査は依頼時のみ |
@@ -280,6 +281,7 @@ archify global/tt-a1i/archify:3e4791c8115a9276
 aso pack/coreyhaines31/marketingskills:5212b6d4aba84400
 attribution pack/coreyhaines31/marketingskills:680dc3d47c0cbe05
 browser-verify repo:4b6f9a81d23d1dc7
+bug-hunting repo:d67aa5bd53ae4eb5
 churn-prevention pack/coreyhaines31/marketingskills:c18f11aeeb3bec34
 ci-security-scanning-with-strix global/usestrix/strix:30a2c6ef6a8ff38e
 claude-api global/anthropics/skills:0d341d01284701f7
