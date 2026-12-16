@@ -1218,18 +1218,23 @@ This command does not schedule updates or upgrade installed tools.
    Claude Code, VS Code's Copilot harness, and JetBrains AI Assistant use links
    to that same directory when installed. Existing local skills take precedence.
    `scripts/cli-setup` then updates the upstream CLIs on macOS before their plugins.
+   It runs up to four installers at once, keeping the Bun installs together
+   and updating Cursor before Grok so Grok doesn't take the `cursor-agent` name.
 4. AI plugins and skills: Claude Code marketplaces and every user-scope plugin
    (`claude plugin update`, which shows a changed install command for
    confirmation), Codex marketplaces, OMP marketplace plugins
    (`omp plugin upgrade`; exact pins from `scripts/omp-plugins` stay), and
    global skills (`npx -y skills@latest update -g -y`).
+   While Claude Code has the terminal, Codex, OMP and the read-only
+   `skill-sync --check` for vendored skills run in the background.
+   Global skills wait for all of them.
 5. The Plannotator CLI, when its version is behind the latest GitHub release,
    through its installer with `--verify-attestation`.
-6. `bun upgrade`, `scripts/pi-setup` (Pi CLI), `scripts/python`, `uv tool upgrade --all`, `npm update -g`,
-   then `omp-apply`.
+6. Three updates run in parallel: `bun upgrade` followed by `scripts/pi-setup`
+   (Pi CLI), `scripts/python` followed by `uv tool upgrade --all`, and
+   `npm update -g`. `omp-apply` waits for all three.
 7. Hook state older than a week in `~/.cache` (`agent-japanese-prose`,
-   `agent-fail-fast`), the herdr skill, `skill-catalog`, `skill-sync --check`, and
-   `tool-release-review`.
+   `agent-fail-fast`), the herdr skill, `skill-catalog`, and `tool-release-review`.
 8. On macOS, in an interactive terminal outside Herdr and Sheprd,
    `tool-restart --apply`; then `brew cleanup --prune=all` (old kegs and the
    whole download cache) unless `tool-restart --cleanup-check` still finds a
@@ -1252,8 +1257,14 @@ This command does not schedule updates or upgrade installed tools.
    copy on PATH: the first one runs and the updated one never does. Remove
    the copy the owning layer does not manage.
 
+Background output is grouped by step and printed once the group finishes.
+`cli-setup` and `update-tools` each print elapsed seconds per step and a
+wall-clock total. Parallel steps overlap, so their times don't add up to the
+total. Ctrl+C stops the running update groups.
+
 A failed step does not stop the later ones; the command exits with the first
-failure's status, or 1 when only a PATH shadow was found. When `update-tools`
+failure's status in the order above, regardless of which job finished first,
+or 1 when only a PATH shadow was found. When `update-tools`
 runs `tool-restart --apply` directly, a deferred or declined restart (exit 3)
 does not count as a failure. Other nonzero statuses do.
 

@@ -34,6 +34,13 @@ function sandbox() {
     join(bin, "curl"),
     `
     url=\${@: -3:1}; out=\${@: -1}
+    if [[ $FAIL == overlap ]]; then
+      case "$url" in
+        https://claude.ai/*) echo ready >"$HOME/claude-ready" ;;
+        https://chatgpt.com/*) echo ready >"$HOME/codex-ready" ;;
+        https://cursor.com/*) echo ready >"$HOME/cursor-ready" ;;
+      esac
+    fi
     case "$url" in
       https://cursor.com/install) echo 'DOWNLOAD_URL="https://downloads.cursor.com/lab/'"$VERSION"'/darwin/arm64/agent-cli-package.tar.gz"' >"$out" ;;
       https://downloads.cursor.com/*) touch "$out" ;;
@@ -62,6 +69,7 @@ function sandbox() {
   const run = (fail = "", version = "2026.01.01-aaa") =>
     Bun.spawnSync(["/bin/bash", join(import.meta.dir, "cli-setup")], {
       env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, FAIL: fail, VERSION: version, BUN_OPTIONS: "--preload=missing" },
+      timeout: 5000,
     });
   const cursor = () =>
     Bun.spawnSync([join(bin, "cursor-agent"), "--version"])
@@ -69,6 +77,28 @@ function sandbox() {
       .trim();
   return { bin, home, run, cursor };
 }
+
+test("four CLI installers can make progress together and both Bun installs stay ordered", () => {
+  const { home, run, cursor } = sandbox();
+  const pipes = ["claude-ready", "codex-ready", "cursor-ready"].map((name) => join(home, name));
+  expect(Bun.spawnSync(["mkfifo", ...pipes]).exitCode).toBe(0);
+  writeFileSync(
+    join(home, ".bun/bin/bun"),
+    `#!/bin/bash
+if [[ $* == *typescript-language-server* ]]; then
+  [[ -f "$HOME/bun-done" ]] || exit 15
+  mkdir -p node_modules/.bin
+  ln -s /usr/bin/true node_modules/.bin/typescript-language-server
+else
+  for tool in claude codex cursor; do read -r line <"$HOME/$tool-ready"; done
+  touch "$HOME/bun-done"
+fi`,
+  );
+  const result = run("overlap");
+  expect(result.exitCode, result.stderr.toString()).toBe(0);
+  expect(cursor()).toBe("2026.01.01-aaa");
+  expect(result.stdout.toString()).toMatch(/\d+s  cursor\n\s*\d+s  grok_cli\n/);
+});
 
 test("Cursor upgrades leave Grok's agent intact and failed verification leaves the working version", () => {
   const { bin, home, run, cursor } = sandbox();

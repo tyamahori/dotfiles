@@ -3,6 +3,8 @@
 # Homebrew to uninstall anything: old sessions can still need those files.
 set -uo pipefail
 [[ $(uname) == Darwin ]] || exit 0
+# shellcheck source=scripts/update-jobs.sh
+source "$(dirname "$(realpath "$0")")/update-jobs.sh" || exit 1
 cd "$HOME" || exit 1
 unset BUN_OPTIONS
 bin="$HOME/.local/bin"
@@ -11,7 +13,7 @@ bun="$HOME/.bun/bin/bun"
 export PATH="$bin:$PATH"
 mkdir -p "$bin" "$share" || exit 1
 stage=$(mktemp -d "$HOME/.local/.cli-setup.XXXXXXXX") || exit 1
-trap 'rm -rf "$stage"' EXIT
+trap 'rm -rf "$stage"; cleanup_jobs' EXIT
 
 fetch() {
 	curl -q -fsSL --proto '=https' --proto-redir '=https' "$1" -o "$2"
@@ -25,7 +27,7 @@ ts_server() {
 	# The server requires TS 6. Do not shadow Devbox's tsc.
 	local dir="$share/typescript-language-server"
 	mkdir -p "$dir"
-	cd "$dir"
+	cd "$dir" || return 1
 	[[ -e package.json ]] || echo '{"private":true}' >package.json
 	"$bun" add --ignore-scripts --no-cache typescript-language-server@latest typescript@6
 	local server="$dir/node_modules/.bin/typescript-language-server"
@@ -62,7 +64,7 @@ standalone() {
 	local exe="$home/.local/bin/$name" installed="$bin/$name"
 	local requirement="anchor apple generic and certificate leaf[subject.OU] = \"$team\""
 	mkdir -p "$home/.local/bin"
-	cd "$home"
+	cd "$home" || return 1
 	unset ZDOTDIR XDG_CONFIG_HOME Q_INSTALL_GLOBAL KIRO_CLI_INSTALL_GLOBAL
 	export HOME="$home" PATH="$home/.local/bin:$PATH"
 	if [[ -x $installed && ! -L $installed ]]; then
@@ -129,27 +131,54 @@ grok_cli() {
 	[[ -x $bin/grok && $bin/agent -ef $bin/grok && ! $bin/cursor-agent -ef $bin/grok ]]
 }
 
-# Keep each install fail-fast, but don't skip unrelated updates on failure.
-status=0
-for step in bun_clis ts_server claude_code codex_cli antigravity kiro cursor grok_cli; do
+# One process group per lane. Keep both Bun installs together, and reserve
+# cursor-agent before Grok runs. Isolate changes to HOME and cwd per installer.
+set -m
+(
+	set +m
 	(
-		set -e
-		case $step in
-		bun_clis) bun_clis ;;
-		ts_server) ts_server ;;
-		claude_code) claude_code ;;
-		codex_cli) codex_cli ;;
-		antigravity) standalone agy https://antigravity.google/cli/install.sh EQHXZ8M8AV ;;
-		kiro) standalone kiro-cli https://cli.kiro.dev/install 94KV3E626L --no-modify-path ;;
-		cursor) cursor ;;
-		grok_cli) grok_cli ;;
-		*) exit 1 ;;
-		esac
-	) </dev/null
-	rc=$?
-	if ((rc)); then
-		echo "cli-setup: $step failed (exit $rc)" >&2
-		((status)) || status=$rc
-	fi
-done
-exit "$status"
+		job bun_clis
+		bun_clis
+	)
+	(
+		job ts_server
+		ts_server
+	)
+) &
+(
+	set +m
+	(
+		job claude_code
+		claude_code
+	)
+	(
+		job antigravity
+		standalone agy https://antigravity.google/cli/install.sh EQHXZ8M8AV
+	)
+) &
+(
+	set +m
+	(
+		job codex_cli
+		codex_cli
+	)
+	(
+		job kiro
+		standalone kiro-cli https://cli.kiro.dev/install 94KV3E626L --no-modify-path
+	)
+) &
+(
+	set +m
+	(
+		job cursor
+		cursor
+	)
+	(
+		job grok_cli
+		grok_cli
+	)
+) &
+set +m
+finish_lanes bun_clis ts_server claude_code codex_cli antigravity kiro cursor grok_cli
+show_times
+exit "${status:?}"

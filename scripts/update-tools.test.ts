@@ -31,6 +31,7 @@ function sandbox() {
   mkdirSync(bin, { recursive: true });
   mkdirSync(join(home, ".bun/bin"), { recursive: true });
   copyFileSync(resolve(import.meta.dir, "update-tools"), join(scripts, "update-tools"));
+  copyFileSync(resolve(import.meta.dir, "update-jobs.sh"), join(scripts, "update-jobs.sh"));
   copyFileSync(resolve(import.meta.dir, "pi-setup"), join(scripts, "pi-setup"));
   copyFileSync(resolve(import.meta.dir, "tool-restart-apply.command"), join(scripts, "tool-restart-apply.command"));
   for (const name of ["skill-sync", "skill-catalog", "tool-release-review", "agent-tools", "omp-apply"])
@@ -246,6 +247,111 @@ test.each([
     expect(log).toEqual([rooting, "devbox global update"]);
     expect(result.stderr.toString()).toContain("skipping nix-collect-garbage");
   }
+});
+
+test("package managers overlap, report in update order and finish before applying settings", () => {
+  const { home, bin, run } = sandbox();
+  const pipes = ["python-ready", "bun-ready", "npm-ready"].map((name) => join(home, name));
+  expect(Bun.spawnSync(["mkfifo", ...pipes]).exitCode).toBe(0);
+  stub(
+    join(home, ".bun/bin/bun"),
+    `if [[ $1 == upgrade ]]; then
+  echo bun-start
+  echo ready >"$HOME/bun-ready"
+  read -r line <"$HOME/npm-ready"
+  echo bun-end
+  exit 7
+fi
+touch "$HOME/pi-done"`,
+  );
+  stub(join(home, "scripts/python"), 'echo python-start; echo ready >"$HOME/python-ready"; exit 8');
+  stub(
+    join(bin, "uv"),
+    `echo uv-start
+read -r line <"$HOME/bun-ready"
+touch "$HOME/uv-done"`,
+  );
+  stub(
+    join(bin, "npm"),
+    `read -r line <"$HOME/python-ready"
+echo npm-start
+echo ready >"$HOME/npm-ready"
+touch "$HOME/npm-done"`,
+  );
+  stub(
+    join(home, "scripts/omp-apply"),
+    '[[ -f $HOME/pi-done && -f $HOME/uv-done && -f $HOME/npm-done ]] && touch "$HOME/applied"',
+  );
+
+  const result = run("Darwin", "none");
+  expect(result.exitCode, result.stderr.toString()).toBe(7);
+  expect(existsSync(join(home, "applied"))).toBe(true);
+  const output = result.stdout.toString();
+  expect(output).toMatch(/bun-start\nbun-end\n.*\npython-start\n.*\nuv-start\n.*\nnpm-start\n/);
+  expect(output).toMatch(/\d+s  bun\n\s*\d+s  pi-setup\n\s*\d+s  python\n\s*\d+s  uv\n\s*\d+s  npm\n/);
+  expect(output).toMatch(/\d+s  total\n$/);
+  expect(result.stderr.toString()).toContain("python failed (exit 8)");
+});
+
+test("Claude keeps the terminal while marketplace updates overlap and finish before global skills", async () => {
+  const { home, bin } = sandbox();
+  expect(Bun.spawnSync(["mkfifo", join(home, "ready")]).exitCode).toBe(0);
+  stub(
+    join(bin, "claude"),
+    `[[ -t 0 ]] || exit 11
+if [[ $2 == list ]]; then echo '[]'; else read -r line <"$HOME/ready"; fi`,
+  );
+  stub(join(bin, "codex"), '[[ ! -t 0 ]] || exit 12; echo ready >"$HOME/ready"; touch "$HOME/codex-done"; exit 6');
+  stub(join(bin, "omp"), 'touch "$HOME/omp-done"; exit 9');
+  stub(join(home, "scripts/skill-sync"), "exit 1");
+  stub(join(bin, "npx"), '[[ -f $HOME/codex-done && -f $HOME/omp-done ]] && touch "$HOME/skills"');
+
+  let output = "";
+  const child = Bun.spawn(["/bin/bash", join(home, "scripts/update-tools")], {
+    env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, OS: "Darwin" },
+    terminal: {
+      data(_terminal, data) {
+        output += Buffer.from(data).toString();
+      },
+    },
+    timeout: 3000,
+  });
+  expect(await child.exited, output).toBe(6);
+  expect(existsSync(join(home, "skills"))).toBe(true);
+});
+
+test("Ctrl+C stops a background updater and its child without applying settings", async () => {
+  const { home, bin } = sandbox();
+  expect(Bun.spawnSync(["mkfifo", join(home, "ready"), join(home, "block")]).exitCode).toBe(0);
+  stub(join(bin, "codex"), 'bash "$HOME/worker"');
+  stub(
+    join(home, "worker"),
+    'trap "" TERM; echo $$ >"$HOME/pid"; echo ready >"$HOME/ready"; read -r line <"$HOME/block"',
+  );
+  stub(join(bin, "claude"), 'read -r line <"$HOME/ready"; echo interrupt-now; read -r line');
+  stub(join(home, "scripts/omp-apply"), 'touch "$HOME/applied"');
+  let output = "";
+  const child = Bun.spawn(["/bin/bash", join(home, "scripts/update-tools")], {
+    env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, OS: "Darwin" },
+    terminal: {
+      data(terminal, data) {
+        output += Buffer.from(data).toString();
+        if (output.includes("interrupt-now")) {
+          output = "";
+          terminal.write("\x03");
+        }
+      },
+    },
+    timeout: 4500,
+  });
+  const code = await child.exited;
+  const worker = Number(readFileSync(join(home, "pid"), "utf8"));
+  expect(worker).toBeGreaterThan(0);
+  const alive = Bun.spawnSync(["/bin/kill", "-0", String(worker)]).exitCode === 0;
+  if (alive) Bun.spawnSync(["/bin/kill", "-TERM", String(worker)]);
+  expect(child.signalCode === "SIGINT" || code === 130, output).toBe(true);
+  expect(alive).toBe(false);
+  expect(existsSync(join(home, "applied"))).toBe(false);
 });
 
 test("Bun and Pi both update without the caller's BUN_OPTIONS", () => {
