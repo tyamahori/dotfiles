@@ -308,7 +308,7 @@ efficient-ts-js repo:c5fa8d122975f988
 emails pack/coreyhaines31/marketingskills:573f6165bcb50513
 events pack/coreyhaines31/marketingskills:ed29987b2c18c8ae
 find-security-vulnerabilities-in-code global/usestrix/strix:81262ab67b6510d3
-find-skills global/vercel-labs/skills:ae20b48793b11f53
+find-skills global/vercel-labs/skills:5e594086dd0c69f8
 fix-security-vulnerabilities-with-strix global/usestrix/strix:d486432b113335f6
 free-tools pack/coreyhaines31/marketingskills:8bd35bf874505654
 frontend-design global/anthropics/skills:f6aca329665c9761
