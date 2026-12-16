@@ -7,7 +7,7 @@
 
 - single のタグは7種: `[REVIEW-REQ]` `[FINDINGS]` `[APPLIED]` `[VERIFIED]`
   `[DECISION]` `[HANDOFF]` `[FYI]`。本文の先頭に置く。panel 専用の
-  `[CROSS-CHECK]` `[CONSOLIDATED]` は `omp-herdr-collab-panel` が正本。
+  `[CROSS-CHECK]` `[CONSOLIDATED]` は [panel のタグとテンプレ](panel.md#タグとテンプレ) が正本。
 - `revision`、`reviewed-revision`、`base-revision`、`result-revision` は
   `commit:` 表記。本文は短文 + 参照にし、diff や長文は貼らない。
 - source ID は `finding-N` / `evidence-N` / `confidence-N` の数値 suffix `N`

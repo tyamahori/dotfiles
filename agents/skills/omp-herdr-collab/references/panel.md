@@ -1,11 +1,7 @@
----
-name: omp-herdr-collab-panel
-description: ユーザーが review-mode panel を明示したときだけ、omp-herdr-collab とあわせて読む（単独では読まない）。Herdr 専用の二人レビューの拡張。独立 FINDINGS バリア・CROSS-CHECK・CONSOLIDATED・group fanout の契約。
----
+# Herdr の二人レビュー（panel）
 
-# omp-herdr-collab-panel
-
-`omp-herdr-collab` の panel 拡張。共通の不変条件・revision 規約・transport・
+[omp-herdr-collab](../SKILL.md) の panel 拡張。パスはこのスキルのルートを基準にする。
+共通の不変条件・revision 規約・transport・
 許可境界・trust boundary はすべて base skill が正本で、ここには panel 固有の
 差分だけを書く。panel はユーザーが `review-mode: panel` を明示したときだけ
 起動する。自動的なリスク判定や任意人数への拡張はしない。

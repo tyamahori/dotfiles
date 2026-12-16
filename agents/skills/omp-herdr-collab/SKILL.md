@@ -1,6 +1,6 @@
 ---
 name: omp-herdr-collab
-description: 「Pi にも見てもらって」など Pi への単発相談、クロスレビュー・第二意見・Herdr 上の peer CLI（Claude Code / Codex）へのタスク受け渡し、および Herdr 内で実装を worktree workspace の worker に任せるときはまずこれを読む。omp が coordinator として行う協働プロトコルの正本。panel 版は omp-herdr-collab-panel。
+description: Pi への単発相談、クロスレビュー・第二意見、Herdr での peer CLI（Claude Code / Codex）への引き継ぎや worktree worker への実装委譲で OMP が最初に読む。review-mode panel（omp-herdr-collab-panel）は明示依頼時のみ。
 ---
 
 # omp-herdr-collab
@@ -15,8 +15,9 @@ description: 「Pi にも見てもらって」など Pi への単発相談、ク
 - **peer（reviewer / 受け手）はこのスキルを読まない。** peer への契約は
   `templates/reviewer-instructions.md` と briefing で配達する。peer への指示を
   毎回手書きで再構成しない。
-- `review-mode` がない flow は single。`review-mode: panel` はユーザーが明示した
-  ときだけで、契約は `omp-herdr-collab-panel` を読む。
+- 既定は single。ユーザーが「review-mode: panel」「panel review」「omp-herdr-collab-panel」
+  などと panel を明示したときだけ、[二人レビューの契約](references/panel.md) を読み、
+  `review-mode: panel` を指定する。リスクの高さだけで panel を選ばない。
 - transport は Herdr 専用（`HERDR_ENV=1` 必須。スクリプトはそれ以外で exit
   する）。宛先は herdr のペイン名（一意制約付き）なので、同型セッションが
   並走しても衝突しない。Herdr 外に skill 化された transport はない — GUI の
@@ -88,7 +89,7 @@ impl / reviewer の役割はフロー開始時に決める。
 - **single のレビュアーは fresh context かつ実装者と異なるモデル系統でなければならない。**
   満たせない場合は `independence-exception: user-approved: <reason>` を
   `[REVIEW-REQ]` に明記する。ユーザー指定でも省略しない。
-- panel の reviewer のモデル系統と独立性条件は `omp-herdr-collab-panel` の「役割」に従う。
+- panel の reviewer のモデル系統と独立性条件は [panel の役割](references/panel.md#役割) に従う。
 - `[REVIEW-REQ]` の送信者＝そのフローの実装者。役割はフロー単位で、逆向きの
   フローが並行してもよい。
 

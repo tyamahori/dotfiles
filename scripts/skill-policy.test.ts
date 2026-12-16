@@ -55,9 +55,9 @@ function matchingSnapshot(): HostSkillSnapshot {
 test("repository skill suppression configs stay synced with agents/skill-policy.json across hosts", () => {
   const { policy, snapshot } = loadRepoSkillState(repoRoot);
   expect(validateSkillPolicySync(policy, snapshot)).toEqual([]);
-  // Shared skills must stay visible on Antigravity (e.g., ab-testing, grill-me, software-design).
+  // Shared skills stay visible even when they absorb a retired standalone skill.
   expect(snapshot.agyExclude).not.toContain("ab-testing");
-  expect(snapshot.agyExclude).not.toContain("grill-me");
+  expect(snapshot.agyExclude).not.toContain("task-briefing");
   expect(snapshot.agyExclude).not.toContain("software-design");
 });
 

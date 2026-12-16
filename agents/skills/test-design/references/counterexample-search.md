@@ -25,8 +25,8 @@ read and a write as one atomic step. Say which failures that rules out.
   preserve state within a sequence and check the rule after each step.
 - If the product is too large, use the project's property or stateful tests.
   Save the generated inputs or the seed, generator version and run settings.
-  For cross-process interleavings, see “Property-based tests where the
-  contract is a property” in the `test-design` skill.
+  For generated sequences and cross-process interleavings, follow
+  [Property-based tests and models](property-tests.md).
   Don't add a dependency just for this search.
 - Check that each action is reachable and the test would catch a plausible
   violation. Use the known failing version or a controlled fault in an

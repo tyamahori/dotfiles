@@ -1020,8 +1020,9 @@ model family different from the implementer, following
 `→ VERIFIED → DECISION` (for unresolved high/mid). Revisions are pinned as
 `commit:` only; uncommitted work gets a temporary commit in a worktree.
 
-Explicit `review-mode: panel` is a manual **Herdr-only** mode owned by the
-`omp-herdr-collab-panel` skill: exactly two distinct fresh reviewers
+Explicit `review-mode: panel` selects the **Herdr-only**
+[panel procedure](agents/skills/omp-herdr-collab/references/panel.md)
+in `omp-herdr-collab`: exactly two distinct fresh reviewers
 (reviewer-a from the opposite model family as the independent
 `correctness-contract` anchor, reviewer-b same-family with a documented
 failure-mode lens), a FINDINGS independence barrier, CROSS-CHECK, a lossless
@@ -1059,8 +1060,7 @@ never operated from outside.
 
 Sources of truth (this section is only the human entry point): the review
 contract, tags/templates, lifecycle, validator, and Herdr transport live in
-`agents/skills/omp-herdr-collab/` (panel extensions in
-`agents/skills/omp-herdr-collab-panel/`); routing lives in
+`agents/skills/omp-herdr-collab/`; routing lives in
 `agents/global-instructions.md`.
 
 ## OrbStack VM (Ubuntu 24.04)
