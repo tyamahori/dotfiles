@@ -99,59 +99,25 @@ viewpoint table in the same change as the fix: a new row, or a sharper
 question in an existing one. Phrase it generically; this file is public.
 The viewpoint table is the record of what has been missed before.
 
-## Write the behaviour list when planning multi-behaviour or high-risk changes
+## Behaviour list
 
-The walk's result is for a human to check before code exists, where a wrong or
-missing behaviour is cheapest to catch. Write the two lists below when drafting
-a plan, adding multi-behaviour functionality, changing state touched by several
-actors or steps, or crossing a security boundary. Skip them for single-site
-fixes, refactors, and config edits where the test or `done-contract` already
-states the whole contract.
+When planning, adding multiple behaviours, changing state shared by actors
+or steps, or crossing a security boundary, read [Writing the behaviour
+list](references/behaviour-list.md) and list what to confirm and what remains
+unverified. Skip the lists for single-site fixes, refactors and config edits
+when the test or `done-contract` already states the whole contract.
 
-- **Behaviours to confirm**: name the check and expected observation for
-  each outcome, including those preserved by a refactor. Count an existing,
-  integration or manual check here when it observes the outcome.
-- **Behaviours left unverified**: state why and what could still go wrong.
-  Distinguish out-of-scope risks from viewpoints that do not apply.
+Put sourced invariants first for shared state. For every boundary covered
+by `software-design`'s security gate, answer the gate and pair each allowed
+case with a refused one.
 
-When the change holds state that several actors or steps touch (stock,
-money, balances, quotas, permissions, a multi-step flow), put first in
-**Behaviours to confirm** the rules that must hold after any sequence of
-operations, by anyone, in any order: 「売れたチケットの枚数は、最初の在庫数を
-超えない。」 Each rule names its source (ticket, spec, the user's words). A
-rule read off the implementation is no oracle: code and tests written from
-the same assumptions miss the same cases and pass together. The rules are
-what the user checks. Generate the cases that exercise them by enumeration
-or with a stateful property test (below).
-
-When the change touches authentication or authorization, secrets, untrusted
-input, file or command execution, outbound requests, or CI/deploy privileges,
-answer `software-design`'s security gate, and for each touched boundary list
-the refused case beside the allowed one: the Authority row's two directions; a
-hostile input (a path that climbs out of its root, shell metacharacters, an
-oversized value) rejected or kept inert; a secret that never reaches logs,
-output, or argv; an outbound request to an unintended destination refused. The
-allowed case keeps its own item, so a change that refuses everyone still fails
-a test.
-
-In the final report, note only items that changed from the plan during
-implementation instead of repeating unchanged lists.
-
-Write each item so that someone who knows the domain but not the code can
-judge it. Test names and comments follow the same rules.
-
-- One sentence stating what the user or caller does and what must then
-  happen. One behaviour per item; split an item that carries several
-  conditions.
-- The user's words, not the code's: no variable name, internal data
-  structure, or test term as subject or predicate. Name code, if needed, in
-  parentheses after the sentence. Define a coined term or abbreviation at
-  first use.
-- In Japanese, end on a verb, not a noun or `=true`, and keep the subject
-  and particles.
-
-Not `auth middleware coverage for public routes`, but
-「ログアウトしている利用者が公開ページを開くと、ログインを求められずに表示される。」
+Write list items, test names and comments for someone who knows the domain
+but not the code. Use one sentence per behaviour: what the caller does and
+what must happen. Split multiple conditions. Use the caller's words, not
+variables, data structures or test terms; put code names in parentheses
+after the sentence if needed. Define coined terms and abbreviations on first
+use. In Japanese, keep the subject and particles and end on a verb, not a
+noun or `=true`.
 
 ## Name the break before writing the body
 
@@ -194,34 +160,11 @@ method it calls. Arrange, act, assert. Keep the arrange readable in place
 (DAMP over DRY): helpers for setup are fine, helpers that hide the assertion
 are not.
 
-## Test doubles: real, then fake, then stub, then mock
+## Test doubles
 
-Use the real thing until it is slow, external, or non-deterministic
-(network, third-party service, clock, randomness, a large filesystem). Then
-prefer, in order: a **fake** (working in-memory implementation of the same
-interface), a **stub** (canned answer), a **mock** (asserts how it was
-called). A mock is right only when the call itself is the contract: a
-notification was sent once, with this payload.
-
-Rules that hold at every level:
-
-- Mock the level below the side effects the test depends on. Learn what the
-  real method does first; a mock that swallows the config write the assertion
-  reads passes for the wrong reason.
-- A double mirrors the complete real structure, all documented fields, not
-  just the ones this test reads; partial doubles pass while integration
-  breaks.
-- The mock earns no assertions about its own existence. If the assertion
-  fails only when the mock is removed, unmock it or delete the assertion.
-- A "was not called" assertion also passes when the test never reaches the
-  call site or watches the wrong dependency. Pair it with a case that drives
-  the same dependency with inputs that require the call, and asserts it.
-- Give each branch (success, error, malformed) its own fixture, so the wrong
-  branch cannot satisfy the expectation.
-- Cleanup only tests need lives in test utilities, never as a method on the
-  production class.
-- Mock setup longer than the test logic, or breaking whenever the mock
-  changes: switch to an integration test with real components.
+Use the real thing unless it is slow, external or non-deterministic. Before
+using or changing a double, read [Test doubles](references/test-doubles.md).
+Prefer a fake, then a stub; mock only when the call itself is the contract.
 
 ## Sizes and determinism
 
@@ -242,55 +185,12 @@ a known defect the expected behaviour. Keep fixes separate from refactoring.
 
 ## Property-based tests where the contract is a property
 
-For interacting conditions, rounding near a threshold or order-dependent
-state, follow [Searching for a counterexample](references/counterexample-search.md).
-If the chosen combinations or short sequences fit a fast test, enumerate
-them with ordinary loops first. For a simple rule, keep the direct examples.
-
-For larger domains, use a property test when the contract applies to all
-inputs: round-trips (`decode(encode(x)) == x`), idempotency
-(`f(f(x)) == f(x)`), invariants preserved under any operation, ordering
-independence, "the parser never throws on arbitrary bytes". Use the
-property-testing library already installed for the stack (fast-check,
-Hypothesis, QuickCheck-style ports); do not add one for a single property.
-Keep one concrete example beside the property so a failure reads plainly,
-and let the library shrink the counterexample.
-
-When exhaustive sequences are too costly, check the behaviour list's rules
-with a stateful property test: the library generates sequences of operations
-(and, for async code, their interleavings), runs them against the real
-implementation, and checks every rule after each step, optionally against a
-simple model of the expected state. fast-check has `fc.commands` with
-`fc.modelRun`, and `fc.scheduler` for async interleavings; Hypothesis has
-`RuleBasedStateMachine` with `@rule` and `@invariant`. To test races, generate
-at least two actors and split each operation where it can be interrupted (check,
-then commit); with one actor or atomic steps the generator can never produce
-the interleaving.
-
-When the rules must hold across processes or services (payments,
-replication, a distributed protocol) and the design can still change, a
-model checker visits every reachable state of a small model instead of
-sampling: Quint (TypeScript-like syntax over TLA+) with
-`quint verify --invariant=<rule> --backend=tlc`, which prints the steps that
-lead to a violation. The verdict covers only the small world modelled (three
-users, two tickets), not every size, though most interleaving bugs already
-appear there. To check that the code matches the model, `quint run --mbt`
-writes traces and one test replays each trace against the implementation,
-comparing state after every step. Add Quint only where the project already
-uses it or the user agrees; the stateful property test needs no new tool.
-
-A model that cannot fail proves nothing, and a model checker says "ok" for
-one whose preconditions block every step. Before trusting a green run:
-break the model or the code on purpose and see the rule violated; confirm
-every action is reachable (a scenario test per acceptance example); keep a
-table mapping each model state and action to the implementation's function
-or transaction; and state the explored bounds (how many actors, how many
-items) in the report. Write the model from the requirements, not from the
-implementation, or the implementation's bug becomes the model's rule. Keep
-the model to the few variables the rule names, and let one step be one
-transaction boundary of the real code: a model that drifts from the code
-misses the bug it was written for, so a fix to an ordering bug updates the
-model or the stateful test in the same change.
+Keep direct examples for simple rules. For interacting conditions, rounding
+at a threshold or order-dependent state, follow [Searching for a
+counterexample](references/counterexample-search.md). Enumerate small
+domains and short sequences with ordinary loops first. For larger domains,
+stateful tests, races or model checking, read [Property-based tests and
+models](references/property-tests.md) before choosing a generator or model.
 
 ## Differential tests where the old system is the oracle
 
@@ -303,27 +203,9 @@ an unannounced breaking change.
 
 ## Blast radius of an existing diff
 
-When a diff looks small but you cannot vouch for it, or someone asks what it
-can break, look for breakage grep does not show; listing callers is grep's
-job, not this one.
-
-1. Describe the behaviour the diff adds, changes, or removes, including what
-   the diff does not spell out.
-2. Find the one or two facts that make it safe ("this call only drops caches
-   that are already invalid"). Most scary-looking changes are made safe by
-   one such fact, so spend time here before enumerating risks.
-3. Look where grep does not reach: the source and local patches of the
-   library version in use, timing (microtasks, teardown), the JSON an API
-   returns, DB columns, wire formats and other-language readers of the same
-   bytes, feature flags, consumers several hops downstream.
-4. For each safety fact, state how far you raised it: (1) asserted, worthless
-   alone; (2) cited `file:line` or the library source; (3) traced the failure
-   path step by step to show it is unreachable; (4) ran a script or test that
-   calls the real code; (5) reproduced it in the running app. Raise it to (4)
-   when that is cheap and paste the output; below that, call it unproven.
-
-Report the safety facts with their level and evidence, what you checked and
-found fine, and the smallest test or repro to run before merging.
+When asked what a diff could break, or when a small diff's safety is
+unclear, follow [Blast radius](references/blast-radius.md) to trace and
+report the assumptions beyond the immediate callers.
 
 ## Mutation check before finishing
 
