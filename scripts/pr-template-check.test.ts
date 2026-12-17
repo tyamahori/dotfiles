@@ -1,8 +1,8 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { missingTemplateHeadings, templateReason } from "./pr-template-check";
+import { missingTemplateHeadings, TOPICS, templateReason } from "./pr-template-check";
 
 const root = mkdtempSync(join(tmpdir(), "pr-template-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -192,4 +192,11 @@ console.log(JSON.stringify(missingTemplateHeadings("gh pr create --draft --body-
   const child = Bun.spawnSync(["bun", "-e", script], { env: { ...process.env, HOME: repo } });
   expect(child.exitCode).toBe(0);
   expect(JSON.parse(child.stdout.toString())).toEqual([]);
+});
+
+test("the skill lists exactly the topic names the hook accepts in `<!-- pr:… -->`", () => {
+  const skill = readFileSync(join(import.meta.dir, "../agents/skills/github-pr-create/SKILL.md"), "utf8");
+  const sentence = /使える名前は(.*?)。/.exec(skill)?.[1] ?? "";
+  const listed = [...sentence.matchAll(/`(\w+)`/g)].map((match) => match[1]);
+  expect(listed.toSorted()).toEqual(Object.keys(TOPICS).toSorted());
 });
