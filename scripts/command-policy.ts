@@ -28,6 +28,9 @@ type CommandMatch = {
   // Options that supply the pattern (`-e`, `-f`); with one, skipOperands is 0.
   patternFlags?: string;
   requireNoRedirection?: boolean;
+  // Match only when nothing feeds the command's stdin: no pipe before it, no
+  // `<` (or `0<`) file, no heredoc or here-string.
+  requireNoStdin?: boolean;
 };
 
 type Rule = {
@@ -75,7 +78,14 @@ const repoRoot = resolve(import.meta.dir, "..");
 type Operator = ";" | "&" | "&&" | "|" | "|&" | "||" | "(" | ")" | "<" | ">" | "<<" | ">>" | ">&" | "&>" | "newline";
 type Token = { type: "word"; value: string } | { type: "operator"; value: Operator; fd?: string };
 type OperatorToken = Extract<Token, { type: "operator" }>;
-type Segment = { words: string[]; followsPipe: boolean; redirected: boolean; separator?: Operator };
+type Segment = {
+  words: string[];
+  followsPipe: boolean;
+  redirected: boolean;
+  // A `<`, heredoc, or here-string on fd 0. A pipe is `followsPipe`.
+  stdin: boolean;
+  separator?: Operator;
+};
 
 // `<<` inside `$((…))` or `((…))` is a left shift, not a heredoc.
 function heredocIndex(tokens: Token[]): number {
@@ -227,12 +237,14 @@ export function segments(command: string): Segment[] {
   let words: string[] = [];
   let followsPipe = false;
   let redirected = false;
+  let stdin = false;
   let output: OperatorToken | undefined;
 
   const finish = (separator?: Operator) => {
-    if (words.length) result.push({ words, followsPipe, redirected, separator });
+    if (words.length) result.push({ words, followsPipe, redirected, stdin, separator });
     words = [];
     redirected = false;
+    stdin = false;
   };
 
   for (const token of tokenize(stripHeredocs(command))) {
@@ -244,6 +256,8 @@ export function segments(command: string): Segment[] {
     }
     // `<` stays a read (its target remains a word); `<<` feeds literal text.
     if (token.value === "<" || token.value === "<<") {
+      // `3<file` opens another descriptor and leaves stdin as it was.
+      stdin ||= token.fd === undefined || token.fd === "0";
       redirected ||= token.value === "<<";
       continue;
     }
@@ -568,7 +582,7 @@ export function denyCommand(command: string, client: Client): string | undefined
     if (rule.requireEnv && Object.entries(rule.requireEnv).some(([name, value]) => process.env[name] !== value))
       continue;
     const commands = rule.commands.filter((match) => !match.clients || match.clients.includes(client));
-    const matched = parsed.some(({ words, followsPipe, redirected }, at) => {
+    const matched = parsed.some(({ words, followsPipe, redirected, stdin }, at) => {
       if (rule.excludeAfterPipe && followsPipe) return false;
       if (rule.matcher === "search-allowlist") {
         // Any word naming a searcher counts, so `env`, `command`, `xargs`,
@@ -592,6 +606,7 @@ export function denyCommand(command: string, client: Client): string | undefined
           (!match.noArgPattern || !words.slice(index + 1).some((word) => match.noArgPattern!.test(word))) &&
           (!match.operandPattern || !operandsMatch(words.slice(index + 1), match, contexts[at])) &&
           (!match.requireNoRedirection || !redirected) &&
+          (!match.requireNoStdin || !(followsPipe || stdin)) &&
           (rule.matcher !== "curl-web-fetch" ||
             (!redirected && outputIsRead(parsed[at + 1]) && isSimpleWebFetch(words.slice(index + 1)))) &&
           (rule.matcher !== "git-commit-subject-only" ||

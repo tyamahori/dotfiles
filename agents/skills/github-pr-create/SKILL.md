@@ -76,7 +76,7 @@ PR の作成・更新時は、最新の head SHA、CI の状況と動作確認�
 
 PR の作成時と毎回の本文更新時に、投稿先と承認範囲を確認する。本文、添付、リンク先から機密情報（認証情報・社外秘情報など）、個人情報、内部識別子、ローカルパスを除く。画像の写り込みや図のラベルも確認する。生ログは公開しない。省略・整形・マスクした箇所を明示する。
 
-投稿せず検査するには対象 checkout で `bun ~/dotfiles/scripts/pr-template-check.ts 本文.md` を使う。`gh pr create --dry-run` は push する場合がある。
+投稿せず検査するには対象 checkout で `bun ~/dotfiles/scripts/pr-template-check.ts 本文.md` を使う。
 
 本文は先にファイルに保存する。承認を得たら、保存とは別のツール呼び出しで `gh pr create --draft --body-file 本文.md` か `gh pr edit <PR番号> --body-file 本文.md` を実行する。フックが実行前に本文を検査できるよう、`--body-file` にはシェル変数や標準入力を使わず、既存ファイルのパスを直接書く。
 

@@ -225,6 +225,25 @@
       "clients": ["claude", "codex", "omp", "agy"],
       "replacement": { "type": "native-tool" },
       "reason": "Biome on `.` or a directory is blocked: it follows symlinks out of the repository and rewrites what it finds there. Pass the files explicitly: `biome format --write a.ts b.ts` (list them with `git diff --name-only` or `git ls-files '*.ts'`)."
+    },
+    {
+      "id": "gh-pr-dry-run",
+      "matcher": "command",
+      "commands": [{ "executables": ["gh"], "subcommand": "pr", "anyArgPattern": "^--dry-run$" }],
+      "clients": ["claude", "codex", "omp", "agy"],
+      "replacement": { "type": "native-tool" },
+      "reason": "`gh pr create --dry-run` is blocked: it can still push the branch. To check a PR body without posting, run `bun ~/dotfiles/scripts/pr-template-check.ts <body.md>` in the target checkout."
+    },
+    {
+      "id": "unattended-cli-stdin",
+      "matcher": "command",
+      "commands": [
+        { "executables": ["claude", "agy"], "anyArgPattern": "^(?:-p|--print)$", "requireNoStdin": true },
+        { "executables": ["codex"], "anyArgPattern": "^exec$", "requireNoStdin": true }
+      ],
+      "clients": ["claude", "codex", "omp", "agy"],
+      "replacement": { "type": "native-tool" },
+      "reason": "Unattended `codex exec`, `claude -p`, and `agy -p` wait on an inherited stdin and can hang. Give the call an explicit stdin: append `</dev/null`, pipe the prompt in, or pass it with `< file` or a heredoc."
     }
   ]
 }
