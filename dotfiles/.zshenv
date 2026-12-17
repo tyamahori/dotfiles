@@ -5,6 +5,11 @@
 # agent_pane_busy. Must run before the Kiro pre block in .zprofile.
 [[ $TERM_PROGRAM == herdr ]] && export Q_TERM_DISABLED=1
 
+# Codex can write to the user's temporary directory, not the host's uv cache.
+if [[ $CODEX_SANDBOX == seatbelt && -z $UV_CACHE_DIR && $TMPDIR == /* && -O $TMPDIR && -w $TMPDIR ]]; then
+  export UV_CACHE_DIR="${TMPDIR%/}/codex-uv-${${CODEX_THREAD_ID:-sandbox}:t}"
+fi
+
 # Non-login `zsh -c` launched by GUI apps (Antigravity.app, IDEs) inherits
 # launchd's bare PATH (/usr/bin:/bin:/usr/sbin:/sbin) and skips .zprofile.
 # Insert existing user toolchain directories ahead of /usr/bin without

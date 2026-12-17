@@ -419,8 +419,9 @@ workspace 直下と `apps/*/` の `.env`・`.env.local` を読み書きとも拒
 の `env-file-read` は `cat` などの呼び出しを止めるだけで、node や python が開くのは
 止めない。ツール状態（`~/.semgrep`、`~/.cache` など）への書き込みは許さない。
 sandbox 内から symlink に差し替えられ、sandbox 外で動く semgrep や docker が
-それ越しに書き込むため。machine-local
-な書き込み先は `~/.codex/config.toml` の `[permissions.dev.filesystem]` に足す
+それ越しに書き込むため。macOS の Codex sandbox では、`UV_CACHE_DIR` が未設定なら
+zsh が書き込み可能なユーザー所有の `$TMPDIR` にスレッド別の uv キャッシュを置く。
+マシン固有の書き込み先は `~/.codex/config.toml` の `[permissions.dev.filesystem]` に足す
 （profile は層をまたいで名前でマージされる）。どの層にも `sandbox_mode` と
 `[sandbox_workspace_write]` を書かない。書くと旧方式に戻り、`.env` の拒否が外れる。
 ルールの最終判定が `allow` の操作（docker、make など）は sandbox の外で動き、

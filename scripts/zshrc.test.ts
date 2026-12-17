@@ -91,6 +91,28 @@ test.skipIf(!zsh || !sqlite3)("the prompt shows each pool's newest usage sample,
   );
 });
 
+test.skipIf(!zsh)("Codex shells share a temporary uv cache within a thread without changing the host cache", () => {
+  const home = join(dir, "codex-home");
+  mkdirSync(home);
+  symlinkSync(resolve(import.meta.dir, "../dotfiles/.zshenv"), join(home, ".zshenv"));
+  const cache = (env: Record<string, string>, mode = "-lc") => {
+    const r = Bun.spawnSync([zsh!, "--no-globalrcs", mode, 'print -r -- "$UV_CACHE_DIR"'], {
+      env: { HOME: home, TMPDIR: `${dir}/`, ...env },
+    });
+    expect(r.exitCode).toBe(0);
+    return r.stdout.toString().trim();
+  };
+  const sandbox = { CODEX_SANDBOX: "seatbelt", CODEX_THREAD_ID: "one" };
+  const first = cache(sandbox);
+  expect(first.startsWith(`${dir}/`)).toBe(true);
+  expect(cache(sandbox, "-c")).toBe(first);
+  expect(cache({ ...sandbox, CODEX_THREAD_ID: "two" })).not.toBe(first);
+  expect(cache({ CODEX_SANDBOX: "seatbelt" }).startsWith(`${dir}/`)).toBe(true);
+  expect(cache({ ...sandbox, TMPDIR: "" })).toBe("");
+  expect(cache({ ...sandbox, UV_CACHE_DIR: "/custom" })).toBe("/custom");
+  expect(cache({})).toBe("");
+});
+
 test("non-login .zshenv inserts existing user toolchains before /usr/bin while preserving prepended and hermetic PATHs", () => {
   if (!zsh) return;
   const zshenv = resolve(import.meta.dir, "../dotfiles/.zshenv");
