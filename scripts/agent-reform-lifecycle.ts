@@ -12,8 +12,11 @@ const iso = (day: number) => new Date(day * DAY).toISOString().slice(0, 10);
 /** Latest addition of the current path (including a reintroduction), never filesystem mtime. */
 export function introductions(root: string): Map<string, number> {
   const git = (args: string[]) =>
-    execFileSync("git", ["--no-lazy-fetch", ...args], {
+    execFileSync("git", args, {
       cwd: root,
+      // The variable, not `--no-lazy-fetch`: a git older than 2.44 rejects the
+      // flag, and every skill then reports an unknown age.
+      env: { ...process.env, GIT_NO_LAZY_FETCH: "1" },
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
       timeout: 3000,

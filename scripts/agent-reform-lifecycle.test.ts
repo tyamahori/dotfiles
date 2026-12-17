@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { introductions, skillLifecycle } from "./agent-reform-lifecycle.ts";
@@ -152,4 +153,28 @@ test("a dated symlink cannot supply evidence", () => {
   const text = skillLifecycle(skills, dates, dir, now).join("\n");
   expect(text).toContain("0/4; unreadable");
   expect(text).not.toContain(path);
+});
+
+test("a reintroduced skill dates from its latest addition, on any installed git", () => {
+  const skill = join(dir, "agents/skills/alpha");
+  const identity = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid" };
+  const commit = (message: string, date: string) => {
+    const env = { ...process.env, ...identity, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date };
+    env.GIT_COMMITTER_NAME = identity.GIT_AUTHOR_NAME;
+    env.GIT_COMMITTER_EMAIL = identity.GIT_AUTHOR_EMAIL;
+    execFileSync("git", ["add", "-A"], { cwd: dir });
+    execFileSync("git", ["-c", "commit.gpgsign=false", "commit", "-qm", message], { cwd: dir, env });
+  };
+  execFileSync("git", ["init", "-q", dir]);
+  execFileSync("git", ["config", "core.hooksPath", "/dev/null"], { cwd: dir });
+  mkdirSync(skill, { recursive: true });
+  writeFileSync(join(skill, "SKILL.md"), "first");
+  commit("add", "2024-01-10T12:00:00");
+  rmSync(skill, { recursive: true });
+  writeFileSync(join(dir, "placeholder"), "");
+  commit("remove", "2024-02-10T12:00:00");
+  mkdirSync(skill, { recursive: true });
+  writeFileSync(join(skill, "SKILL.md"), "second");
+  commit("add again", "2024-03-10T12:00:00");
+  expect([...introductions(dir)]).toEqual([["alpha", Date.UTC(2024, 2, 10) / 86_400_000]]);
 });
