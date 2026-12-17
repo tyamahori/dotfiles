@@ -49,11 +49,7 @@ plugin を更新する提案は、固定版で動作を確認できる場合だ�
 
 承認された項目だけを、既存スタイルに合わせて適用する。
 
-CLAUDE.md などに計測由来の規範を追加する場合は、計測値と日付を添える。
-
-```text
-(measured YYYY-MM-DD: <数値と事実>)
-```
+計測由来の規範を共有指示に追加する場合は、文末に `(measured)` とだけ書く。日付と事実は `agents/measured-notes.md` の節に置き、末尾を `Mechanized:` の行で終える（書式は `scripts/measured-notes.test.ts` が検査する）。
 
 数値または実動経路の裏付けがない規範は書かない。
 
