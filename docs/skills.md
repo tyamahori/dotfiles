@@ -40,7 +40,7 @@ dotfiles で導入するスキルを、このリポジトリで OMP を起動し
 
 | スキル | 選び方 | いつ何をするか |
 | --- | --- | --- |
-| [browser-verify](../agents/skills/browser-verify/SKILL.md) | 自動 | ブラウザ操作の前に、画面確認やログイン状態に合う操作方法を選ぶ |
+| [browser-verify](../agents/skills/browser-verify/SKILL.md) | 自動 | ブラウザの操作方法を選び、検証した手順と結果を動画とともに残す |
 | `playwright-cli` | 自動 | Playwright でページ操作を自動化し、Web の振る舞いを検証する |
 | [create-verification-skill](../agents/skills/create-verification-skill/SKILL.md) | 自動 | アプリを実際に動かす検証手順がないとき、プロジェクト専用のスキルにまとめる |
 | [spec-hunting](../agents/skills/spec-hunting/SKILL.md) | 自動 | 要件定義やタスク分割の段階で、仕様の矛盾や考慮漏れを具体例で示し、受け入れ条件を提案する |
@@ -282,7 +282,7 @@ application-security-testing global/usestrix/strix:d9dfa262d58bf77a
 archify global/tt-a1i/archify:3e4791c8115a9276
 aso pack/coreyhaines31/marketingskills:5212b6d4aba84400
 attribution pack/coreyhaines31/marketingskills:680dc3d47c0cbe05
-browser-verify repo:4b6f9a81d23d1dc7
+browser-verify repo:a95331580b8d4592
 bug-hunting repo:d67aa5bd53ae4eb5
 churn-prevention pack/coreyhaines31/marketingskills:c18f11aeeb3bec34
 ci-security-scanning-with-strix global/usestrix/strix:30a2c6ef6a8ff38e

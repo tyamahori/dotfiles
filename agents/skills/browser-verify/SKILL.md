@@ -1,6 +1,6 @@
 ---
 name: browser-verify
-description: 「ブラウザで確認して」「画面を検証して」「スクショを撮って」「ログインした状態で操作して」と言われたときや Web UI の変更を検証するとき、最初のブラウザ操作の前に読む。経路選択（headless / 別窓 Chrome / relay / terminal-browser）と CLI 別の手順。
+description: 「ブラウザで確認して」「操作を録画して」「検証の証拠を残して」「スクショを撮って」「ログインした状態で操作して」と言われたときや Web UI の変更を検証するとき、最初のブラウザ操作の前に読む。確認方法を選び、実際の操作と結果を関係者に示す。
 ---
 
 # browser-verify
@@ -14,6 +14,7 @@ native `browser` を既定にする。ページ構造を保った長い探索や
 | 状況 | OMP | Claude Code / Codex / Agy / Pi |
 |---|---|---|
 | エージェントだけが見る（検証・調査・スクショ証拠） | native `browser` の headless | `playwright-cli` の headless |
+| UI 変更や依頼で操作を録画する | `playwright-cli` の headless（下記「操作の証拠を残す」） | 同左 |
 | 人が動きを見たい | 下記の CLI `--headed` で別窓 Chrome | 同左 |
 | ログイン済みセッションが必要 | 明示同意後に relay | 明示同意後に既存 Chrome 連携 |
 | 持続的なツールネイティブ探索 | 必要なら Playwright MCP | 必要なら Playwright MCP（Agy は `dotfiles_playwright`） |
@@ -26,10 +27,9 @@ terminal-browser は実ブラウザのフレームをターミナルセルへ再
 
 - コマンドは対象プロジェクトのルートで実行する。録画・スクショ・認証状態は
   `<git toplevel>/.agent-msgs/` 配下に置き、commit しない。
-- フロントエンドの画面や操作を変更したら、操作前から結果が落ち着くまでの実画面を短い GIF か動画に収める。
-  画面サイズ・データ・操作をそろえ、「変更前」「変更後」と明記して並べる。新規画面は変更後だけでよい。
-  テスト用データを使い、個人情報や認証情報が映っていないことを再生して確認する。
-  録画できなければ理由と代わりの証拠を残す。
+- フロントエンドの画面や操作を変更するときは、変更前に「操作の証拠を残す」の手順で録画する。
+  変更後も画面サイズ・データ・操作をそろえて録画し、短い GIF か動画を「変更前」「変更後」と明記して並べる。
+  新規画面や現状確認だけなら、その時点の録画だけでよい。
 - 画面の動きを伴わない調査は accessibility snapshot や抽出結果を優先し、見た目の確認にはスクショを使う。
   MCP で `filename` を指定するときも `.agent-msgs/screenshots/` からのパスを渡す。
   相対ファイル名だけを渡すと、`--output-dir` の外に保存される場合がある。
@@ -38,6 +38,42 @@ terminal-browser は実ブラウザのフレームをターミナルセルへ再
   あるときだけ使う。Extension を自動導入・接続しない。通常の CLI は個人プロファイルを
   使わない。
 - 終わったら、その作業のセッションやタブだけを閉じる。
+
+## 操作の証拠を残す
+
+1. 操作と期待結果を先に決める。対象の版（コミットやビルド番号）、環境、ブラウザ、検証日時を控える。
+   テスト用データを使い、ログインや機密情報の入力は録画に含めない。デモは動画と報告の両方に明記する。
+2. 下記の CLI 手順で専用セッションを開く。操作前から結果が読めるまで録画する。
+   操作の説明が画面を隠すときは `--position` を変える。注釈で成功を演出しない。
+3. 録画中に実際の結果を期待値と照合する。例えば保存なら、完了通知に加えて再読み込み後の値も確かめる。
+   自動で判定できる項目は Playwright で照合し、見た目は映像で確認する。失敗しても録画を止めてからセッションを閉じる。
+4. 動画を再生し、操作と結果が読み取れ、個人情報や認証情報が映っていないことを確かめる。
+   録画できなかった場合は理由と代わりの証拠を残す。失敗や未確認の項目は合格に含めない。
+
+以下は変更後の録画例。`checkout-01` は実行ごとに未使用の名前に、例の URL は検証対象に置き換える。
+保存先を作れなければ停止する。変更前は `before.webm` にする。
+シェルが毎回変わっても保存先が変わらないよう、各コマンドにパスを直接指定する。
+
+```sh
+mkdir -p .agent-msgs/evidence
+mkdir -m 700 .agent-msgs/evidence/checkout-01 && mkdir .agent-msgs/evidence/checkout-01/private .agent-msgs/evidence/checkout-01/share
+PLAYWRIGHT_MCP_OUTPUT_DIR="$PWD/.agent-msgs/evidence/checkout-01/private" playwright-cli -s=checkout-01 open https://demo.playwright.dev/todomvc/
+PLAYWRIGHT_MCP_OUTPUT_DIR="$PWD/.agent-msgs/evidence/checkout-01/private" playwright-cli -s=checkout-01 video-start .agent-msgs/evidence/checkout-01/share/after.webm
+PLAYWRIGHT_MCP_OUTPUT_DIR="$PWD/.agent-msgs/evidence/checkout-01/private" playwright-cli -s=checkout-01 video-show-actions --duration=900 --position=bottom-right
+# 操作と照合にも同じ出力先とセッション名を指定する
+PLAYWRIGHT_MCP_OUTPUT_DIR="$PWD/.agent-msgs/evidence/checkout-01/private" playwright-cli -s=checkout-01 video-stop
+PLAYWRIGHT_MCP_OUTPUT_DIR="$PWD/.agent-msgs/evidence/checkout-01/private" playwright-cli -s=checkout-01 close
+```
+
+`PLAYWRIGHT_MCP_OUTPUT_DIR` は `open` の前から設定する。通信や画面の状態を後で調べる必要があれば、
+テストデータだけのセッションで操作を `tracing-start` と `tracing-stop` で挟む。
+Trace には通信内容が含まれるのでローカルに保管し、共有物に含めない。
+画面サイズを変えた場合は、録画開始前に表示が安定したことを確かめる。
+再読み込みで余白が変わる場合は、画面と `video-start --size` の縦横比をそろえて撮り直す。
+
+関係者向けには動画と同じ場所に `verification.md` を残す。冒頭で確認できたことと未確認の範囲を伝え、
+対象の版・環境・ブラウザ・検証日時を添える。操作ごとに「期待結果／実際の結果／判定／該当する動画と再生位置」を示す。
+PR やチケットへの掲載は依頼された範囲で行い、ローカルパスだけで済ませず、添付した動画を再生できるか確かめる。
 
 ## fetch がブロックされたとき
 
@@ -88,7 +124,7 @@ CLI と MCP を同じ作業で併用しない。公式仕様は
 
 ## OMP
 
-OMP では native `browser` を優先する。JS Eval cell を書く前には
+OMP では録画など上表の例外を除いて native `browser` を優先する。JS Eval cell を書く前には
 `efficient-ts-js` skill を読む。headless の基本操作は `browser.open` → `observe` → `close`。
 
 ```js
