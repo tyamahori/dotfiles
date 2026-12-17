@@ -135,3 +135,34 @@ test("instructions and authored skills name only repository paths that exist", (
   }
   expect(missing).toEqual([]);
 });
+
+test("a quoted section of a skill is one of that skill's headings", () => {
+  // `skill-name` の「Heading」 in a skill or reviewer prompt: after a rename the
+  // agent searches for a section that is gone. A bold lead-in (`**Name.**`)
+  // counts as a section name.
+  const sources = [
+    ...new Bun.Glob("agents/skills/**/*.md").scanSync({ cwd: root }),
+    "herdr/agent-launcher/code-review/prompt.md",
+    "omp/agents/cross-reviewer.md",
+    "omp/APPEND_SYSTEM.md",
+  ];
+  const headings = new Map<string, Set<string>>();
+  const headingsOf = (skill: string) => {
+    const path = `agents/skills/${skill}/SKILL.md`;
+    if (!headings.has(skill) && existsSync(join(root, path))) {
+      const titles = [...read(path).matchAll(/^(?:#+\s+(?:\d+\.\s+)?(.+?)|\*\*(.+?)\.\*\*.*)\s*$/gm)].map(
+        (match) => match[1] ?? match[2],
+      );
+      headings.set(skill, new Set(titles));
+    }
+    return headings.get(skill);
+  };
+  const missing: string[] = [];
+  for (const source of sources) {
+    for (const [, skill, quoted] of read(source).matchAll(/`([a-z][a-z0-9-]+)`\s*の「([^」\n]+)」/g)) {
+      const known = headingsOf(skill);
+      if (known && !known.has(quoted)) missing.push(`${source}: ${skill}「${quoted}」`);
+    }
+  }
+  expect(missing).toEqual([]);
+});

@@ -92,7 +92,7 @@ description: 差分・PR・peer の作業のレビューで最初に読む。守
 7. **検証の仕組みを残す。** 判定に書いたテストと再現は、リポジトリの規約に
    合う形で残すか、残す提案を `expected_action` に書く。順序や状態遷移のバグを
    直す変更には、操作列を列挙するテスト、stateful property test、`.qnt` のいずれかを含める。
-   `test-design` の「Property-based tests」節に従い、壊した版で違反を検出できるか、
+   `test-design` の「Property-based tests where the contract is a property」節に従い、壊した版で違反を検出できるか、
    各操作に到達できるかを確かめる。修正後は最小の再現例を試し、元の条件で探索もやり直す。
 8. **報告する。** 探索した場合は、調べた範囲と省いた条件を明記する。
    順に、変更の要約（自分の言葉で1〜2文）、守るルールとそれぞれの
