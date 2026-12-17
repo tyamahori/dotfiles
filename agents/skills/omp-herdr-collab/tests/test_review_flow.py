@@ -720,6 +720,47 @@ class ReviewFlowTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 2)
                 self.assertIn(expected_error, result.stderr)
 
+    def test_panel_check_return_validates_each_stage_without_recording(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            drafts = directory / "artifacts"
+            drafts.mkdir()
+            entries = [("low", "parser.py:12", "Unclear message", "Missing file name")]
+
+            def check(message: Path, *errors: tuple[str, str, str]) -> None:
+                body = message.read_text(encoding="utf-8").split("\n\n", 1)[1]
+                returned = drafts / ("reviewer-b-" + message.name.split("-", 1)[1])
+                before = set(directory.glob("*.md"))
+                for old, new, diagnostic in errors:
+                    with self.subTest(diagnostic=diagnostic):
+                        returned.write_text(body.replace(old, new), encoding="utf-8")
+                        result = self.invoke("check-return", "--dir", str(directory), str(returned))
+                        self.assertEqual(result.returncode, 2, result.stderr)
+                        self.assertIn(diagnostic, result.stderr)
+                returned.write_text(body, encoding="utf-8")
+                result = self.invoke("check-return", "--dir", str(directory), str(returned))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, f"ok: {returned}\n")
+                self.assertEqual(set(directory.glob("*.md")), before)
+                message.rename(directory / message.name)
+
+            panel_request(directory)
+            panel_findings(directory, 2, "reviewer-a", [])
+            check(panel_findings(drafts, 3, "reviewer-b", entries))
+            panel_relay(directory)
+            check(
+                panel_cross_check(drafts, 5, "reviewer-b", "reviewer-a", []),
+                ("rejected: none", "rejected:", "rejected:"),
+                ("rejected: none", "rejected: none\nevidence-a-1: unexpected", "evidence-a-1"),
+            )
+            panel_cross_check(directory, 6, "reviewer-a", "reviewer-b", entries)
+            panel_consolidated(directory, 7, panel_source_findings([], entries))
+            panel_applied(directory, 8, "none", "b-1")
+            check(
+                panel_verified(drafts, 9, "reviewer-b", "b-1", "none", "none", "b-1", "unresolved"),
+                ("status: unresolved", "status: pass", "status must match"),
+            )
+
     def test_panel_cross_check_scaffold_lists_peer_high_mid_ids(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)

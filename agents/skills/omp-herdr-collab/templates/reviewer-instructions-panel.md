@@ -67,6 +67,11 @@
    各フィールドは値まで1行で書き、空値、未記入の `TODO`、独自項目、
    コードフェンスを残さない。空の ID リスト（`rejected` など）は `none` と書く。
    evidence / confidence はその tag の対象 ID だけに付け、余分な根拠行を足さない。
-   書き終えたら turn を終える。coordinator への send / prompt は実行しない。
+   FINDINGS・CROSS-CHECK・VERIFIED はそれぞれ書き終えた時点で、REVIEW-REQ の
+   `ledger-directory` と自分の返却ファイルを指定して次の検査を実行する。
+   `~/.agents/skills/omp-herdr-collab/scripts/review-flow.py check-return --dir <ledger-directory> <return file>`
+   台帳には書き込まない。自分の記入ミスは直して再検査し、`ok:` が出たら turn を終える。
+   台帳や依頼の不整合で検査できない場合は、原因を報告して止める。
+   coordinator への send / prompt は実行しない。
 8. 破壊的・対外的操作(push・デプロイ・削除・設定変更)はしない。
    承認画面が出たら回答せずそのまま待つ。
