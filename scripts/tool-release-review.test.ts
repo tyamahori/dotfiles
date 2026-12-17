@@ -61,10 +61,17 @@ function sandbox(claude: string, reviewed: string) {
   return { home, state, run };
 }
 
+function saveReport(state: string, name = "report-2026-01-02-030405.md") {
+  const report = join(state, name);
+  writeFileSync(report, "Release review");
+  writeFileSync(join(state, "reported.json"), JSON.stringify({ report, versions: { claude: "2.0.0" } }));
+  return name;
+}
+
 test("a failing --ack keeps the reviewed baseline", () => {
   const { home, state, run } = sandbox("exit 3", '{"claude":"1.0.0"}');
   try {
-    expect(run("--ack").exitCode).not.toBe(0);
+    expect(run("--ack", saveReport(state)).exitCode).not.toBe(0);
     expect(readFileSync(join(state, "reviewed.json"), "utf8")).toBe('{"claude":"1.0.0"}');
   } finally {
     rmSync(home, { force: true, recursive: true });
@@ -83,17 +90,55 @@ const reports = (state: string, prefix: string) => readdirSync(state).filter((f)
 test("--ack records the tools it finds and keeps the reviewed version of one it does not", () => {
   const { home, state, run } = sandbox(idleClaude, '{"claude":"1.0.0","codex":"1.0.0"}');
   try {
-    expect(run("--ack").exitCode).toBe(0);
+    expect(run("--ack", saveReport(state)).exitCode).toBe(0);
     expect(reviewed(state)).toEqual({ claude: "2.0.0", codex: "1.0.0" });
   } finally {
     rmSync(home, { force: true, recursive: true });
   }
 });
 
-test("--ack replaces a baseline that was left empty by an interrupted write", () => {
-  const { home, state, run } = sandbox(idleClaude, "");
+test.each(["", "null", "[]", '{"claude":'])("--ack recovers an invalid baseline %p", (baseline) => {
+  const { home, state, run } = sandbox(idleClaude, baseline);
   try {
-    expect(run("--ack").exitCode).toBe(0);
+    expect(run("--ack", saveReport(state)).exitCode).toBe(0);
+    expect(reviewed(state)).toEqual({ claude: "2.0.0" });
+  } finally {
+    rmSync(home, { force: true, recursive: true });
+  }
+});
+
+test("--ack refuses an unnamed or superseded report even when installed versions match", () => {
+  const { home, state, run } = sandbox(idleClaude, '{"claude":"1.0.0"}');
+  try {
+    const first = saveReport(state);
+    saveReport(state, "report-2026-01-02-030406.md");
+    expect(run("--ack").exitCode).not.toBe(0);
+    expect(run("--ack", first).exitCode).not.toBe(0);
+    expect(reviewed(state)).toEqual({ claude: "1.0.0" });
+  } finally {
+    rmSync(home, { force: true, recursive: true });
+  }
+});
+
+test("the command shown by --apply cannot acknowledge an upgrade made during review", () => {
+  const { home, state, run } = sandbox(
+    '[ "$1" = --version ] && { echo "2.0.0 (Claude Code)"; exit 0; }\ncat >/dev/null\necho report',
+    '{"claude":"1.0.0"}',
+  );
+  try {
+    stub(home, "gh", 'case "$2" in list) echo v2.0.0 ;; view) echo notes ;; esac');
+    expect(run().exitCode).toBe(0);
+    stub(home, "claude", '[ "$1" = --version ] && { echo "3.0.0 (Claude Code)"; exit 0; }\necho "${!#}"');
+    const prompt = run("--apply");
+    expect(prompt.exitCode).toBe(0);
+    const text = prompt.stdout.toString();
+    const [report] = reports(state, "report-");
+    expect(text).toContain(join(state, reports(state, "notes-")[0]));
+    expect(text.match(/```sh\n[^\n]+ --ack (\S+)\n```/)?.[1]).toBe(report);
+    expect(run("--ack", report).exitCode).toBe(1);
+    expect(reviewed(state)).toEqual({ claude: "1.0.0" });
+    stub(home, "claude", idleClaude);
+    expect(run("--ack", report).exitCode).toBe(0);
     expect(reviewed(state)).toEqual({ claude: "2.0.0" });
   } finally {
     rmSync(home, { force: true, recursive: true });

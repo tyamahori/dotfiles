@@ -587,8 +587,11 @@ so `update-tools` cannot hang on it. A macOS notification follows; inside herdr
 a review pane opens unfocused (`TOOL_RELEASE_REVIEW_PANE=off` disables it).
 `--apply` (herdr `prefix+shift+u`) starts Claude on the latest report with the
 same `--restricted` confinement (file tools only, no shell, web, or MCP; every
-edit asks for permission) and edits only the items you approve; run `--ack`
-yourself to record the versions as reviewed. The first run only records a
+edit asks for permission) and edits only the items you approve. Run the
+one-line `--ack REPORT` command shown by `--apply` yourself. It records the
+versions only if the report is still the latest and the installed versions
+still match. If either changed, rerun `scripts/tool-release-review` and
+review the latest report with `--apply`. The first run only records a
 baseline, and so does the first sight of a tool the baseline has never held.
 A tool that is not found on a run (mid-upgrade, off `PATH`) keeps its reviewed
 version, so its next review starts from there.
