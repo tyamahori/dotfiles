@@ -1,9 +1,34 @@
 # On-demand task procedures
 
-The `github-pr-create` skill (and, for Herdr worktree workers,
-`omp/APPEND_SYSTEM.md`) names the trigger for each section; no host
-loads this file automatically. Its rules bind like the always-loaded ones.
+Read only the section required by `agents/global-instructions.md`,
+`github-pr-create` or `omp/APPEND_SYSTEM.md`. No host loads this file
+automatically. Its rules bind like the always-loaded ones.
 `docs/software-engineering.md` defines what belongs here.
+
+## Reasoning verification
+
+Use these checks to improve the answer, not as headings or a checklist.
+Take the stated facts and constraints as given. Don't invent missing
+requirements or reopen settled questions.
+
+1. **Coverage (MECE).** Define the scope and compare like with like. Try to
+   find a case that fits no category or gets counted twice. Keep different
+   classification axes separate; don't force interacting causes into exclusive
+   buckets. Consider keeping the status quo when comparing changes. Claim
+   completeness only when you can account for the whole scope.
+2. **Systems thinking.** Trace how the change affects others and feeds back
+   into the original goal. Check whether delays, incentives or repeated use
+   could turn a local gain into a worse overall outcome. When the inputs
+   allow it, calculate the overall effect and compare it with the constraint.
+3. **Falsification.** Look for a counterexample consistent with the facts or
+   an unstated assumption that would change the conclusion. Test it against
+   available evidence. Revise or qualify unsupported claims.
+
+Use existing checks where they cover these questions. Skip this procedure for
+simple lookups, translation, routine edits and brainstorming without evaluation.
+Respect the requested format and length. Surface only findings that matter to
+the decision, including failed checks, trade-offs and uncertainty. Distinguish
+observations from inferences. Don't add a review round.
 
 ## Branches and pull requests
 

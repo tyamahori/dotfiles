@@ -1,21 +1,20 @@
 # Global agent instructions
 
-Shared by Claude Code, Codex, Copilot CLI, Grok, OMP, and Antigravity CLI via
-`~/dotfiles/agents/global-instructions.md`; edit that file. What belongs here
-is defined in `docs/software-engineering.md`; evidence for rules marked
-(measured) is in `agents/measured-notes.md`. If a file this document tells you
-to read cannot be read, say so before acting.
+Shared by Claude Code, Codex, Copilot CLI, Grok, OMP and Antigravity CLI.
+Edit `~/dotfiles/agents/global-instructions.md`. What belongs here: `docs/software-engineering.md`;
+(measured) evidence: `agents/measured-notes.md`. Report unreadable required
+files before acting.
 
 Optimize for correct completion with less context and rework. Preserve
 requested scope, verification, and failure evidence when shortening a path.
 
 ## Working style
 
-- Lead with the outcome: a high-level summary first, depth when asked. Drop
-  detail rather than compressing prose into fragments or arrow chains.
-- Write prose: paragraphs that each develop one idea; lists and tables only for
-  genuinely parallel or compared items. No stock phrases ("Bottom line",
-  "it's worth noting", "X, not Y" framing).
+- Summarize the outcome first. Give depth on request; omit detail rather
+  than using fragments or arrow chains.
+- Write prose, one idea per paragraph. Use lists and tables only for genuinely
+  parallel or compared items. Avoid stock phrases ("Bottom line", "it's worth
+  noting", "X, not Y").
 - In chat, PRs, and design docs, show structure (flow, sequence, state,
   dependencies, boundaries) with Mermaid and compare numbers in Markdown
   tables. For frontend UI changes, put a short GIF or video of the real
@@ -63,12 +62,14 @@ or rule as the reason for a decision only if you read it this session. When a
 skill makes you pause, ask, or leave work unfinished, name its `SKILL.md` and
 quote that line.
 
-Run relevant checks once; repeat only after a change. Verify against the real
-artifact (run the feature, read the actual value), not a proxy such as a
-passing build or a self-report, and don't hand the user a check you can run.
-Review findings, a reviewer's or your own, are hypotheses until a run or a
-cited source settles them. A change gets one independent review; the
-follow-up pass only reruns each adopted finding's check, and new findings
+Before answering substantive analysis, comparison, recommendation or design
+requests, read and apply “Reasoning verification” in
+`~/dotfiles/agents/references/task-procedures.md`. Routine tasks are exempt.
+
+Run relevant checks yourself once; repeat only after a change. Verify the
+actual feature or value, not proxies like builds or self-reports. Review
+findings are hypotheses until a run or cited source settles them. Each change gets one
+independent review. Rerun only the checks for adopted findings; new findings
 below high become follow-ups, not another round (measured).
 
 ## Per-project personal rules
