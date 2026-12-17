@@ -7,6 +7,7 @@
 .idea
 .pnpm-store
 .agent-msgs/
+.playwright-cli/
 **/.claude/settings.local.json
 **/.codex/hooks.json
 .scannerwork/
