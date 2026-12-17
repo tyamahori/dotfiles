@@ -2,8 +2,8 @@
   "lockfile_version": "1",
   "packages": {
     "actionlint@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#actionlint",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#actionlint",
       "source": "devbox-search",
       "version": "1.7.12",
       "systems": {
@@ -50,8 +50,8 @@
       }
     },
     "ast-grep@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#ast-grep",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#ast-grep",
       "source": "devbox-search",
       "version": "0.51.3",
       "systems": {
@@ -88,8 +88,8 @@
       }
     },
     "awscli2@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#awscli2",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#awscli2",
       "source": "devbox-search",
       "version": "2.36.31",
       "systems": {
@@ -138,8 +138,8 @@
       }
     },
     "bash-language-server@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#bash-language-server",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#bash-language-server",
       "source": "devbox-search",
       "version": "5.8.1",
       "systems": {
@@ -176,8 +176,8 @@
       }
     },
     "bat@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#bat",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#bat",
       "source": "devbox-search",
       "version": "0.27.0",
       "systems": {
@@ -214,46 +214,46 @@
       }
     },
     "biome@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#biome",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#biome",
       "source": "devbox-search",
-      "version": "2.6.8",
+      "version": "2.6.10",
       "systems": {
         "aarch64-darwin": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/x1wsh4y08jkv9x1c2bgi9hxwp4ap8qv4-biome-2.6.8",
+              "path": "/nix/store/sy3xymd4bb01b1apd78hb7ilyzzgfqnb-biome-2.6.10",
               "default": true
             }
           ],
-          "store_path": "/nix/store/x1wsh4y08jkv9x1c2bgi9hxwp4ap8qv4-biome-2.6.8"
+          "store_path": "/nix/store/sy3xymd4bb01b1apd78hb7ilyzzgfqnb-biome-2.6.10"
         },
         "aarch64-linux": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/fb3bw7sjv126d8p45fkxi48f6r5k63sp-biome-2.6.8",
+              "path": "/nix/store/m7n8nj64krapvlyrc0k4ff7g6hln3q3q-biome-2.6.10",
               "default": true
             }
           ],
-          "store_path": "/nix/store/fb3bw7sjv126d8p45fkxi48f6r5k63sp-biome-2.6.8"
+          "store_path": "/nix/store/m7n8nj64krapvlyrc0k4ff7g6hln3q3q-biome-2.6.10"
         },
         "x86_64-linux": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/gnn2rpjdsvmlfazi801mfpg5c4y57j20-biome-2.6.8",
+              "path": "/nix/store/0xqw3jpv2xky1miczb8qpvixikc9r37y-biome-2.6.10",
               "default": true
             }
           ],
-          "store_path": "/nix/store/gnn2rpjdsvmlfazi801mfpg5c4y57j20-biome-2.6.8"
+          "store_path": "/nix/store/0xqw3jpv2xky1miczb8qpvixikc9r37y-biome-2.6.10"
         }
       }
     },
     "carapace@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#carapace",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#carapace",
       "source": "devbox-search",
       "version": "1.8.6",
       "systems": {
@@ -290,8 +290,8 @@
       }
     },
     "ccusage@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#ccusage",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#ccusage",
       "source": "devbox-search",
       "version": "20.0.48",
       "systems": {
@@ -328,8 +328,8 @@
       }
     },
     "cmake@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#cmake",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#cmake",
       "source": "devbox-search",
       "version": "4.5.0",
       "systems": {
@@ -374,8 +374,8 @@
       }
     },
     "delve@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#delve",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#delve",
       "source": "devbox-search",
       "version": "1.27.2",
       "systems": {
@@ -412,8 +412,8 @@
       }
     },
     "direnv@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#direnv",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#direnv",
       "source": "devbox-search",
       "version": "2.38.2",
       "systems": {
@@ -450,8 +450,8 @@
       }
     },
     "fd@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#fd",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#fd",
       "source": "devbox-search",
       "version": "10.5.2",
       "systems": {
@@ -488,8 +488,8 @@
       }
     },
     "ffmpeg@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#ffmpeg",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#ffmpeg",
       "source": "devbox-search",
       "version": "9.0.2",
       "systems": {
@@ -601,61 +601,61 @@
       }
     },
     "fzf@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#fzf",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#fzf",
       "source": "devbox-search",
-      "version": "0.75.0",
+      "version": "0.76.0",
       "systems": {
         "aarch64-darwin": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/ifdlkjfn1jyazjqaidng7fnisj0cigss-fzf-0.75.0",
+              "path": "/nix/store/4qqz5iqk6c2bif57pd1vvjn61vn5434r-fzf-0.76.0",
               "default": true
             },
             {
               "name": "man",
-              "path": "/nix/store/g372m1nw2lvg2b2ajfr46imdykk5ph2m-fzf-0.75.0-man",
+              "path": "/nix/store/fjhp2isrjwz68x9xc6b8mrjnbx992wvi-fzf-0.76.0-man",
               "default": true
             }
           ],
-          "store_path": "/nix/store/ifdlkjfn1jyazjqaidng7fnisj0cigss-fzf-0.75.0"
+          "store_path": "/nix/store/4qqz5iqk6c2bif57pd1vvjn61vn5434r-fzf-0.76.0"
         },
         "aarch64-linux": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/hnj1bwpmk15iwmb02z5am6kky51nhlxx-fzf-0.75.0",
+              "path": "/nix/store/rg858l0sjjj58lj380ifwn77ifi4dmqv-fzf-0.76.0",
               "default": true
             },
             {
               "name": "man",
-              "path": "/nix/store/a7jyfzfigcqygs0fk136fwsrb05070ks-fzf-0.75.0-man",
+              "path": "/nix/store/i28ybif34h7s7rnwya3qa9h1sdx3j3g2-fzf-0.76.0-man",
               "default": true
             }
           ],
-          "store_path": "/nix/store/hnj1bwpmk15iwmb02z5am6kky51nhlxx-fzf-0.75.0"
+          "store_path": "/nix/store/rg858l0sjjj58lj380ifwn77ifi4dmqv-fzf-0.76.0"
         },
         "x86_64-linux": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/7m9fp4ghsr30h1n7rsvryy47kvjkiq71-fzf-0.75.0",
+              "path": "/nix/store/pv4a4n3vqrhnhs02c9f132ry92nkw8yb-fzf-0.76.0",
               "default": true
             },
             {
               "name": "man",
-              "path": "/nix/store/gnasymb8hrwd3ka5hvwzw61hy16xajdl-fzf-0.75.0-man",
+              "path": "/nix/store/wf596cbrh6g7scb1ryj4jmk6wvk3cqms-fzf-0.76.0-man",
               "default": true
             }
           ],
-          "store_path": "/nix/store/7m9fp4ghsr30h1n7rsvryy47kvjkiq71-fzf-0.75.0"
+          "store_path": "/nix/store/pv4a4n3vqrhnhs02c9f132ry92nkw8yb-fzf-0.76.0"
         }
       }
     },
     "gh@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#gh",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#gh",
       "source": "devbox-search",
       "version": "2.107.0",
       "systems": {
@@ -700,8 +700,8 @@
       }
     },
     "git-absorb@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#git-absorb",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#git-absorb",
       "source": "devbox-search",
       "version": "0.9.0",
       "systems": {
@@ -748,8 +748,8 @@
       }
     },
     "git-lfs@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#git-lfs",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#git-lfs",
       "source": "devbox-search",
       "version": "3.8.1",
       "systems": {
@@ -786,8 +786,8 @@
       }
     },
     "github-copilot-cli@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#github-copilot-cli",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#github-copilot-cli",
       "source": "devbox-search",
       "version": "1.0.125",
       "systems": {
@@ -836,8 +836,8 @@
       "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca?lastModified=1797314405#typescript"
     },
     "gitleaks@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#gitleaks",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#gitleaks",
       "source": "devbox-search",
       "version": "8.30.1",
       "systems": {
@@ -884,8 +884,8 @@
       }
     },
     "glow@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#glow",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#glow",
       "source": "devbox-search",
       "version": "3.1.0",
       "systems": {
@@ -922,8 +922,8 @@
       }
     },
     "gnumake@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#gnumake",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#gnumake",
       "source": "devbox-search",
       "version": "4.4.1",
       "systems": {
@@ -1030,8 +1030,8 @@
       }
     },
     "go-task@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#go-task",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#go-task",
       "source": "devbox-search",
       "version": "3.53.1",
       "systems": {
@@ -1068,8 +1068,8 @@
       }
     },
     "go@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#go",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#go",
       "source": "devbox-search",
       "version": "1.27.4",
       "systems": {
@@ -1106,8 +1106,8 @@
       }
     },
     "google-cloud-sdk@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#google-cloud-sdk",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#google-cloud-sdk",
       "source": "devbox-search",
       "version": "594.0.0",
       "systems": {
@@ -1144,8 +1144,8 @@
       }
     },
     "gopls@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#gopls",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#gopls",
       "source": "devbox-search",
       "version": "0.24.0",
       "systems": {
@@ -1230,8 +1230,8 @@
       }
     },
     "herdr@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#herdr",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#herdr",
       "source": "devbox-search",
       "version": "0.9.5",
       "systems": {
@@ -1268,46 +1268,46 @@
       }
     },
     "hunk@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#hunk",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#hunk",
       "source": "devbox-search",
-      "version": "0.25.0",
+      "version": "0.26.0",
       "systems": {
         "aarch64-darwin": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/qb75x92xcpjifmzc1b444agr2b1hhyb5-hunk-0.25.0",
+              "path": "/nix/store/cf4mvn7jc2ik7xmlnc4nkj8dc5jljk0v-hunk-0.26.0",
               "default": true
             }
           ],
-          "store_path": "/nix/store/qb75x92xcpjifmzc1b444agr2b1hhyb5-hunk-0.25.0"
+          "store_path": "/nix/store/cf4mvn7jc2ik7xmlnc4nkj8dc5jljk0v-hunk-0.26.0"
         },
         "aarch64-linux": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/1cs4ynbfyqbgrkk8c65yxiqd34bsgbk6-hunk-0.25.0",
+              "path": "/nix/store/vx286c262b9pllvd7ba0a09p7r92py0m-hunk-0.26.0",
               "default": true
             }
           ],
-          "store_path": "/nix/store/1cs4ynbfyqbgrkk8c65yxiqd34bsgbk6-hunk-0.25.0"
+          "store_path": "/nix/store/vx286c262b9pllvd7ba0a09p7r92py0m-hunk-0.26.0"
         },
         "x86_64-linux": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/0njpwzd8mwk59hr1g6g44nfpqbbvw0lx-hunk-0.25.0",
+              "path": "/nix/store/yc5qvm1h70lxp2n6ba48np05k4m2gzdb-hunk-0.26.0",
               "default": true
             }
           ],
-          "store_path": "/nix/store/0njpwzd8mwk59hr1g6g44nfpqbbvw0lx-hunk-0.25.0"
+          "store_path": "/nix/store/yc5qvm1h70lxp2n6ba48np05k4m2gzdb-hunk-0.26.0"
         }
       }
     },
     "hyperfine@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#hyperfine",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#hyperfine",
       "source": "devbox-search",
       "version": "2.0.0",
       "systems": {
@@ -1344,8 +1344,8 @@
       }
     },
     "jaq@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#jaq",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#jaq",
       "source": "devbox-search",
       "version": "3.2.0",
       "systems": {
@@ -1382,8 +1382,8 @@
       }
     },
     "jq@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#jq",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#jq",
       "source": "devbox-search",
       "version": "1.8.2",
       "systems": {
@@ -1471,8 +1471,8 @@
       }
     },
     "jujutsu@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#jujutsu",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#jujutsu",
       "source": "devbox-search",
       "version": "0.48.0",
       "systems": {
@@ -1539,8 +1539,8 @@
       }
     },
     "node-gyp@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#node-gyp",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#node-gyp",
       "source": "devbox-search",
       "version": "13.1.0",
       "systems": {
@@ -1577,9 +1577,9 @@
       }
     },
     "nodejs@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "plugin_version": "0.0.6",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#nodejs_26",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "plugin_version": "0.0.5",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#nodejs_26",
       "source": "devbox-search",
       "version": "26.15.0",
       "systems": {
@@ -1616,8 +1616,8 @@
       }
     },
     "oxlint@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#oxlint",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#oxlint",
       "source": "devbox-search",
       "version": "1.97.0",
       "systems": {
@@ -1658,8 +1658,8 @@
       "resolved": "path:./semgrep#semgrep"
     },
     "php@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#php86",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#php86",
       "source": "devbox-search",
       "version": "8.6.0",
       "systems": {
@@ -1696,8 +1696,8 @@
       }
     },
     "pnpm@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#pnpm",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#pnpm",
       "source": "devbox-search",
       "version": "12.9.0",
       "systems": {
@@ -1734,8 +1734,8 @@
       }
     },
     "pyright@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#pyright",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#pyright",
       "source": "devbox-search",
       "version": "1.1.415",
       "systems": {
@@ -1772,8 +1772,8 @@
       }
     },
     "ripgrep@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#ripgrep",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#ripgrep",
       "source": "devbox-search",
       "version": "16.0.0",
       "systems": {
@@ -1810,8 +1810,8 @@
       }
     },
     "ruff@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#ruff",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#ruff",
       "source": "devbox-search",
       "version": "0.17.4",
       "systems": {
@@ -1848,8 +1848,8 @@
       }
     },
     "shellcheck@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#shellcheck",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#shellcheck",
       "source": "devbox-search",
       "version": "0.11.0",
       "systems": {
@@ -1952,8 +1952,8 @@
       }
     },
     "shfmt@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#shfmt",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#shfmt",
       "source": "devbox-search",
       "version": "3.15.0",
       "systems": {
@@ -1990,8 +1990,8 @@
       }
     },
     "sonar-scanner-cli@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#sonar-scanner-cli",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#sonar-scanner-cli",
       "source": "devbox-search",
       "version": "8.5.0.16571",
       "systems": {
@@ -2028,8 +2028,8 @@
       }
     },
     "sqlite@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#sqlite",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#sqlite",
       "source": "devbox-search",
       "version": "3.54.1",
       "systems": {
@@ -2125,8 +2125,8 @@
       }
     },
     "sqruff@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#sqruff",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#sqruff",
       "source": "devbox-search",
       "version": "0.44.0",
       "systems": {
@@ -2163,8 +2163,8 @@
       }
     },
     "starship@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#starship",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#starship",
       "source": "devbox-search",
       "version": "1.28.0",
       "systems": {
@@ -2201,8 +2201,8 @@
       }
     },
     "terraform-ls@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#terraform-ls",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#terraform-ls",
       "source": "devbox-search",
       "version": "0.39.1",
       "systems": {
@@ -2239,8 +2239,8 @@
       }
     },
     "typos@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#typos",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#typos",
       "source": "devbox-search",
       "version": "1.53.0",
       "systems": {
@@ -2277,8 +2277,8 @@
       }
     },
     "unzip@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#unzip",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#unzip",
       "source": "devbox-search",
       "version": "6.0",
       "systems": {
@@ -2325,8 +2325,8 @@
       }
     },
     "uv@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#uv",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#uv",
       "source": "devbox-search",
       "version": "0.13.13",
       "systems": {
@@ -2363,8 +2363,8 @@
       }
     },
     "xh@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#xh",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#xh",
       "source": "devbox-search",
       "version": "0.26.3",
       "systems": {
@@ -2401,8 +2401,8 @@
       }
     },
     "yaml-language-server@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#yaml-language-server",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#yaml-language-server",
       "source": "devbox-search",
       "version": "2.0.0",
       "systems": {
@@ -2439,8 +2439,8 @@
       }
     },
     "yq-go@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#yq-go",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#yq-go",
       "source": "devbox-search",
       "version": "4.54.1",
       "systems": {
@@ -2477,8 +2477,8 @@
       }
     },
     "zizmor@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#zizmor",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#zizmor",
       "source": "devbox-search",
       "version": "1.33.1",
       "systems": {
@@ -2515,8 +2515,8 @@
       }
     },
     "zoxide@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#zoxide",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#zoxide",
       "source": "devbox-search",
       "version": "0.11.0",
       "systems": {
@@ -2524,37 +2524,37 @@
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/p0yqvvcfyqrzb2859swb2fw3dnm8dmnv-zoxide-0.11.0",
+              "path": "/nix/store/id86qlnd38zps2hb8hi2pcawjr5zshlw-zoxide-0.11.0",
               "default": true
             }
           ],
-          "store_path": "/nix/store/p0yqvvcfyqrzb2859swb2fw3dnm8dmnv-zoxide-0.11.0"
+          "store_path": "/nix/store/id86qlnd38zps2hb8hi2pcawjr5zshlw-zoxide-0.11.0"
         },
         "aarch64-linux": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/0dnvx4mr6zcvjz3vvcm4am6hw43na5q3-zoxide-0.11.0",
+              "path": "/nix/store/2i8q0rnf33h0p3wq2apr6m7vfb3ck3y3-zoxide-0.11.0",
               "default": true
             }
           ],
-          "store_path": "/nix/store/0dnvx4mr6zcvjz3vvcm4am6hw43na5q3-zoxide-0.11.0"
+          "store_path": "/nix/store/2i8q0rnf33h0p3wq2apr6m7vfb3ck3y3-zoxide-0.11.0"
         },
         "x86_64-linux": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/j70gwn7804hxipw93zi0ixzzrp75ywdg-zoxide-0.11.0",
+              "path": "/nix/store/9gfinc6mgj3abmkqj4mj4cfn5zrrcpip-zoxide-0.11.0",
               "default": true
             }
           ],
-          "store_path": "/nix/store/j70gwn7804hxipw93zi0ixzzrp75ywdg-zoxide-0.11.0"
+          "store_path": "/nix/store/9gfinc6mgj3abmkqj4mj4cfn5zrrcpip-zoxide-0.11.0"
         }
       }
     },
     "zsh-autosuggestions@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#zsh-autosuggestions",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#zsh-autosuggestions",
       "source": "devbox-search",
       "version": "0.7.1",
       "systems": {
@@ -2601,8 +2601,8 @@
       }
     },
     "zsh-completions@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#zsh-completions",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#zsh-completions",
       "source": "devbox-search",
       "version": "0.36.0",
       "systems": {
@@ -2649,8 +2649,8 @@
       }
     },
     "zsh-fzf-tab@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#zsh-fzf-tab",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#zsh-fzf-tab",
       "source": "devbox-search",
       "version": "1.3.0",
       "systems": {
@@ -2697,8 +2697,8 @@
       }
     },
     "zsh-syntax-highlighting@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#zsh-syntax-highlighting",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#zsh-syntax-highlighting",
       "source": "devbox-search",
       "version": "0.8.0",
       "systems": {
@@ -2745,8 +2745,8 @@
       }
     },
     "zsh@latest": {
-      "last_modified": "2026-12-14T13:55:37Z",
-      "resolved": "github:NixOS/nixpkgs/898d20eb25585b8c1943adfe41b3da52a14f4575#zsh",
+      "last_modified": "2026-12-15T06:00:05Z",
+      "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#zsh",
       "source": "devbox-search",
       "version": "5.9.2",
       "systems": {
