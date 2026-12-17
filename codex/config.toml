@@ -29,6 +29,7 @@ model_post_turn_compact_threshold_percent = 35
 # middle (measured 2026-11-27, agents/measured-notes.md). tool_output_token_limit
 # does not lift this cap (verified 0.172.0).
 developer_instructions = '''
+Before writing or running Python, read `efficient-python`. Use `uv run script.py` for scripts or `uv run python -c '…'` for inline code.
 Code-mode `exec` returns at most 10,000 tokens per script unless the script's first line is `// @exec: {"max_output_tokens": N}`; a nested `exec_command` `max_output_tokens` does not raise that total. Before a script whose reads add up to more than about 10k tokens (several files, a long skill or rule file, a large diff), set N to cover the sum, or split the reads across scripts. When a result says `tokens truncated`, the middle was dropped: re-read that part before relying on the file.
 '''
 
