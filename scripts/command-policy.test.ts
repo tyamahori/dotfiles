@@ -510,3 +510,47 @@ test("agents may not launch hunk's watch session", () => {
   expect(denyCommand("hunk diff --watch", "omp")).toBeDefined();
   expect(denyCommand("hunk session list", "omp")).toBeUndefined();
 });
+
+test("unattended agent CLIs need an explicit stdin", () => {
+  for (const command of [
+    'claude -p "summarize"',
+    'claude --model m --print "x"',
+    'codex exec "fix it"',
+    'codex --model m exec "x"',
+    'agy -p "x"',
+    "claude -p", // would read the prompt from the inherited stdin
+    'claude -p "x" > out.txt 2>&1', // output redirections feed nothing
+    'claude -p "x" 3</dev/null', // another descriptor is not stdin
+    'claude -p "a" </dev/null && claude -p "b"', // each call needs its own
+    'true </dev/null; codex exec "x"',
+    'claude -p "x" | tee log.txt',
+    'claude -p "what does < mean"',
+  ]) {
+    expect(denyCommand(command, "claude")).toContain("</dev/null");
+  }
+  for (const command of [
+    'claude -p "x" </dev/null',
+    'claude -p "x" 0</dev/null > out.txt 2>&1',
+    "claude -p < prompt.md",
+    "git diff | claude -p review",
+    "git diff |\n codex exec -",
+    "codex exec - <<EOF\nfix\nEOF",
+    'claude -p <<< "hello"',
+    "claude",
+    "claude --permission-mode plan",
+    "codex resume --last",
+    "echo 'claude -p x; codex exec y'",
+  ]) {
+    expect(denyCommand(command, "claude")).toBeUndefined();
+  }
+  for (const client of ["codex", "omp", "agy"] as const) expect(denyCommand("agy -p x", client)).toBeDefined();
+  expect(denyCommand("claude -p x", "copilot")).toBeUndefined();
+});
+
+test("gh pr create --dry-run is denied because it can still push", () => {
+  expect(denyCommand("gh pr create --draft --dry-run --title t --body-file b.md", "claude")).toContain(
+    "pr-template-check",
+  );
+  expect(denyCommand("gh pr new -d --dry-run", "omp")).toContain("pr-template-check");
+  expect(denyCommand("gh release create v1 --dry-run", "claude")).toBeUndefined();
+});
