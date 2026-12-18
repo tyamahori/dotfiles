@@ -177,22 +177,38 @@ function committed(cwd: string, before: Map<string, string>, after: Map<string, 
     .filter(Boolean);
 }
 
+function ignored(root: string, name: string) {
+  return git(root, ["check-ignore", "--", `./${name}`], [0, 1]) !== "";
+}
+
+function externalBaseline(path: string): string {
+  // write creates missing directories only after tool_call.
+  let parent = dirname(path);
+  while (!lstatSync(parent, { throwIfNoEntry: false })) parent = dirname(parent);
+  if (realpathSync(parent) !== parent) return "";
+  const root = rootOf(parent);
+  if (!root || !inside(root, path)) return "";
+  const name = relative(root, path);
+  if (sensitive(name)) return "";
+  if (git(root, ["status", "--porcelain", "--ignored", "--", `:(literal)${name}`])) return "";
+  const existing = lstatSync(path, { throwIfNoEntry: false });
+  if (!existing && ignored(root, name)) return "";
+  const head = existing ? git(root, ["rev-parse", "--verify", "HEAD"]).trim() : "new";
+  return `${root}\0${head}`;
+}
+
 // Only a successful, explicit edit can opt another worktree's file into review. Never scan its neighbors.
 export function rememberExternal(cwd: string, before: Map<string, string>, edited: string[]) {
   for (const path of edited) {
     const absolute = resolve(cwd, path);
     const key = `\0external:${absolute}`;
     if (inside(cwd, absolute) || before.has(key)) continue;
-    before.set(key, "");
-    const parent = dirname(absolute);
-    const root = rootOf(parent);
-    if (!root || realpathSync(parent) !== parent || !inside(root, absolute)) continue;
-    const name = relative(root, absolute);
-    if (sensitive(name)) continue;
-    const status = git(root, ["status", "--porcelain", "--ignored", "--", `:(literal)${name}`]);
-    if (status) continue;
-    const existing = lstatSync(absolute, { throwIfNoEntry: false });
-    before.set(key, existing ? git(root, ["rev-parse", "--verify", "HEAD"]).trim() : "new");
+    try {
+      before.set(key, externalBaseline(absolute));
+    } catch {
+      // A tool_call error would veto the write. Refuse completion instead if it succeeds.
+      before.set(key, "");
+    }
   }
 }
 
@@ -217,12 +233,13 @@ function fileRecord(root: string, name: string, text: string | undefined, head?:
   return `${name}:\n${patch ?? text}`;
 }
 
-function externalRecord(path: string, head?: string) {
-  if (!head) throw new Error("Unverified edit outside cwd");
+function externalRecord(path: string, baseline?: string) {
+  if (!baseline) throw new Error("Unverified edit outside cwd");
+  const [root, head] = baseline.split("\0");
   const parent = dirname(path);
-  const root = rootOf(parent);
-  if (!root || realpathSync(parent) !== parent || !inside(root, path)) throw new Error("Workspace root changed");
+  if (realpathSync(parent) !== parent || rootOf(parent) !== root) throw new Error("Workspace root changed");
   const name = relative(root, path);
+  if (head === "new" && ignored(root, name)) throw new Error("Ignored external file");
   const text = content(root, name);
   const label = `${basename(root)}/${name}`;
   if (text === undefined && head !== "new") return `${label}: [deleted]`;

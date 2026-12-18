@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { installQuality } from "../extensions/quality-gate.ts";
@@ -16,14 +16,14 @@ afterEach(() => {
 const pass = { model: "claude-example", verdict: "PASS", items: [] } as const;
 const incomplete = "未完了：独立検証を通過していません。";
 
-function session(judge: typeof review) {
+function session(judge: typeof review, work = cwd) {
   type Api = Parameters<typeof installQuality>[0];
   type Handler = Parameters<Api["on"]>[1];
   const handlers = new Map<string, Handler>();
   const audit: unknown[] = [];
   installQuality({ on: (name, fn) => handlers.set(name, fn), appendEntry: (_, data) => audit.push(data) }, judge);
   const emit = (name: string, event: Parameters<Handler>[0] = {}, kind = "main") =>
-    handlers.get(name)?.(event, { cwd, agent: { kind } });
+    handlers.get(name)?.(event, { cwd: work, agent: { kind } });
   const answer = (text: string) =>
     emit("message_end", {
       message: {
@@ -36,11 +36,50 @@ function session(judge: typeof review) {
       },
     });
   function edit(text: string) {
-    writeFileSync(join(cwd, "value.txt"), text);
+    writeFileSync(join(work, "value.txt"), text);
     emit("tool_result", { toolName: "write", input: { path: "value.txt" } });
   }
   return { emit, answer, edit, audit };
 }
+
+test.each(["clean", "delegated", "broken", "ignored", "new-ignore", "replaced", "nonrepo"])(
+  "writing into a missing external directory with %s Git state",
+  async (state) => {
+    const work = join(cwd, "work");
+    mkdirSync(work);
+    const other = join(realpathSync(cwd), "other");
+    mkdirSync(other);
+    if (state === "broken") writeFileSync(join(other, ".git"), "gitdir: missing\n");
+    else if (state !== "nonrepo") execFileSync("/usr/bin/git", ["init", "-q"], { cwd: other });
+    if (state === "ignored") writeFileSync(join(other, ".gitignore"), "new/\n");
+    const packets: Packet[] = [];
+    const { emit, answer } = session(async (packet) => {
+      packets.push(packet);
+      return { ...pass, items: [] };
+    }, work);
+    const parent = join(other, "new", "nested");
+    const path = join(parent, "file.txt");
+    const event = { toolName: "write", input: { path } };
+    emit("before_agent_start", { prompt: "write the file" });
+    const kind = state === "delegated" ? "sub" : "main";
+    expect(emit("tool_call", event, kind)).toBeUndefined();
+    mkdirSync(parent, { recursive: true });
+    if (state === "replaced") execFileSync("/usr/bin/git", ["init", "-q"], { cwd: parent });
+    if (state === "new-ignore") writeFileSync(join(parent, ".gitignore"), "file.txt\n");
+    writeFileSync(path, "written");
+    emit("tool_result", event, kind);
+    answer("written");
+    const decision = await emit("session_stop");
+    expect(readFileSync(path, "utf8")).toBe("written");
+    if (state === "clean" || state === "delegated") {
+      expect(decision).toBeUndefined();
+      expect(packets[0].evidence).toEqual(["other/new/nested/file.txt:\nwritten"]);
+    } else {
+      expect(decision).toMatchObject({ decision: "block", reason: expect.stringContaining("INCONCLUSIVE") });
+      expect(packets).toHaveLength(0);
+    }
+  },
+);
 
 test("a correction, current file and observed test result are checked again after a failed attempt", async () => {
   const packets: Packet[] = [];

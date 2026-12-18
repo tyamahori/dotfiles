@@ -236,9 +236,10 @@ export function installQuality(pi: Api, judge: typeof review) {
     if (task.requests.at(-1) !== event.prompt) task.requests.push(event.prompt);
   });
   pi.on("tool_call", (event) => {
-    if (task?.before) rememberExternal(task.cwd, task.before, editedPaths(event));
+    if (!task) return;
+    if (task.before) rememberExternal(task.cwd, task.before, editedPaths(event));
     const command = typeof event.input === "object" ? event.input?.command : undefined;
-    if (task && event.toolName === "bash" && typeof command === "string" && owningCall(command)) task.contract ??= {};
+    if (event.toolName === "bash" && typeof command === "string" && owningCall(command)) task.contract ??= {};
   });
   pi.on("tool_result", (event) => {
     if (!task) return;
