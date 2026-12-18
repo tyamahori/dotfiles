@@ -1,0 +1,118 @@
+#!/bin/bash -p
+# Read-only macOS checks. Never launch, mount, or install the inspected item.
+set -uo pipefail
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin LC_ALL=C
+
+usage() {
+	printf '%s\n' 'mac-guard                         Mac の保護設定を点検' \
+		'mac-guard <.app | .pkg | .dmg>   署名と Gatekeeper の判定を確認' \
+		'ウイルス検査ではありません。終了値: 0 確認済み / 1 要確認 / 2 入力エラー・判定不能'
+}
+
+result=0
+report() {
+	if (( $1 > result )); then result=$1; fi
+	printf '%s: %s\n' "$2" "$3"
+}
+
+# Match both exit status and output. In particular, fdesetup returns 1 for Off.
+setting() {
+	local label=$1 enabled=$2 disabled=$3 advice=$4 value rc
+	shift 4
+	value=$(timeout -k 2 10 "$@" 2>&1)
+	rc=$?
+	case "$rc:$value" in
+	"$enabled") report 0 "$label" '有効' ;;
+	"$disabled") report 1 "$label" "無効。$advice" ;;
+	*) report 2 "$label" "判定不能。確認コマンド: $*" ;;
+	esac
+}
+
+gatekeeper() {
+	setting Gatekeeper '0:assessments enabled' '0:assessments disabled' \
+		'システム設定の「プライバシーとセキュリティ」でアプリの許可範囲を確認してください。' spctl --status
+}
+
+settings() {
+	local firewall version
+	gatekeeper
+	setting FileVault '0:true' '1:false' 'システム設定の「プライバシーとセキュリティ」から暗号化を設定できます。' fdesetup isactive
+	setting SIP '0:System Integrity Protection status: enabled.' '0:System Integrity Protection status: disabled.' \
+		'macOS 復旧でシステム整合性保護を有効にしてください。' csrutil status
+	firewall=$(timeout -k 2 10 /usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate 2>&1)
+	case "$?:$firewall" in
+	'0:'*'(State = 1)'|'0:'*'(State = 2)') report 0 ファイアウォール '有効' ;;
+	'0:'*'(State = 0)') report 1 ファイアウォール '無効。システム設定の「ネットワーク」から有効にできます。' ;;
+	*) report 2 ファイアウォール '判定不能。システム設定の「ネットワーク」で確認してください。' ;;
+	esac
+	if version=$(timeout -k 2 10 xprotect version --json 2>/dev/null |
+		plutil -extract xprotect_bundle_version raw - 2>/dev/null) && [[ $version =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
+		report 0 XProtect "定義バージョン $version（最新かどうかは未確認）"
+	else
+		report 2 XProtect '定義を確認できません。システム設定の「ソフトウェアアップデート」を確認してください。'
+	fi
+}
+
+inspect() {
+	local file=$1 rc gate_status
+	local -a signature policy
+	[[ $file == /* ]] || file=$PWD/$file
+	if [[ ! -r $file || -L $file ]]; then
+		echo '読み取れる実体のパスを指定してください。' >&2
+		exit 2
+	fi
+	shopt -s nocasematch
+	if [[ -d $file && $file == *.app ]]; then
+		signature=(codesign --verify --deep --strict)
+		policy=(--type execute)
+	elif [[ -f $file && $file == *.pkg ]]; then
+		signature=(pkgutil --check-signature)
+		policy=(--type install)
+	elif [[ -f $file && $file == *.dmg ]]; then
+		signature=(codesign --verify --strict)
+		policy=(--type open --context context:primary-signature)
+	else
+		echo '対象は .app ディレクトリ、.pkg または .dmg ファイルです。' >&2
+		exit 2
+	fi
+
+	gatekeeper
+	gate_status=$result
+	timeout -k 2 60 "${signature[@]}" "$file" >/dev/null 2>&1
+	rc=$?
+	case $rc in
+	0) report 0 署名 '整合性の検証に成功' ;;
+	1) report 1 署名 '検証に失敗。未署名、破損、信頼できない署名などの可能性があります。' ;;
+	*) report 2 署名 "判定不能（終了値 $rc）" ;;
+	esac
+	# With assessments disabled, spctl can allow an item regardless of its policy verdict.
+	if [[ $gate_status != 0 ]]; then
+		report 2 Gatekeeper判定 '保護が有効と確認できないため、判定を保留しました。'
+	else
+		timeout -k 2 60 spctl --assess --ignore-cache --no-cache "${policy[@]}" "$file" >/dev/null 2>&1
+		rc=$?
+		case $rc in
+		0) report 0 Gatekeeper判定 '許可' ;;
+		3) report 1 Gatekeeper判定 '拒否' ;;
+		*) report 2 Gatekeeper判定 "判定不能（終了値 $rc）" ;;
+		esac
+	fi
+	if (( result )); then
+		echo '開かずに配布元と署名を確認してください。'
+	else
+		echo '検査対象の署名とポリシーのみの結果です。ウイルスの不在や内部の別ファイルの安全性は保証しません。'
+	fi
+}
+
+if (( $# > 1 )); then usage >&2; exit 2; fi
+if [[ ${1-} == --help || ${1-} == -h ]]; then usage; exit 0; fi
+if [[ $OSTYPE != darwin* || ! -x /usr/bin/timeout ]]; then
+	echo 'macOS と標準の /usr/bin/timeout が必要です。' >&2
+	exit 2
+fi
+if (( $# )); then
+	inspect "${1%/}"
+else
+	settings
+fi
+exit "$result"

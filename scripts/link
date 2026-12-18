@@ -280,6 +280,9 @@ ln -snfv "${REPO_ROOT}/copilot/hooks/dotfiles.json" "$HOME/.copilot/hooks/dotfil
 
 # local command-line entry points
 mkdir -p "$HOME/.local/bin"
+if [[ $(uname) = Darwin && ( -L $HOME/.local/bin/mac-guard || ! -e $HOME/.local/bin/mac-guard ) ]]; then
+	ln -snfv "${REPO_ROOT}/scripts/mac-guard" "$HOME/.local/bin/mac-guard"
+fi
 ln -snfv "${REPO_ROOT}/scripts/codex-notify" "$HOME/.local/bin/codex-notify"
 ln -snfv "${REPO_ROOT}/scripts/update-my-dotfiles" "$HOME/.local/bin/update-my-dotfiles"
 ln -snfv "${REPO_ROOT}/scripts/omp-apply" "$HOME/.local/bin/omp-apply"
