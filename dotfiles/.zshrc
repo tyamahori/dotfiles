@@ -135,6 +135,12 @@ _agent_usage_refresh() {
   local db="$HOME/.omp/agent/agent.db"
   local -a personal team agy parts
   local acct key pct age reset_mins tok reset codex grok
+  # Antigravity アプリの内蔵端末では Nerd Font の私用領域が欠字になる。
+  if [[ ${AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP:-} == 1 && -z ${TERM_PROGRAM:-} ]]; then
+    local claude_icon='✳' personal_icon=' P' team_icon=' T' codex_icon='>_' agy_icon='G'
+  else
+    local claude_icon='' personal_icon='  ' team_icon='  ' codex_icon='' agy_icon=''
+  fi
   if [[ -r $db ]] && command -v sqlite3 >/dev/null 2>&1; then
     while read -r acct key pct age reset_mins; do
       tok="${pct}%%"
@@ -157,7 +163,7 @@ _agent_usage_refresh() {
       case $acct in
         personal) personal+=("${key}:${tok}") ;;
         team) team+=("${key}:${tok}") ;;
-        codex) codex="%F{cyan}%f  ${tok}" ;;
+        codex) codex="%F{cyan}${codex_icon}%f  ${tok}" ;;
         grok) grok="%F{magenta}𝕏%f  ${tok}" ;;
         agy) agy+=("${key}:${tok}") ;;
       esac
@@ -203,11 +209,11 @@ _agent_usage_refresh() {
       ORDER BY CASE key WHEN 'F' THEN 0 WHEN 'A' THEN 1 WHEN 'S' THEN 2
                         WHEN 'GW' THEN 3 WHEN 'G5' THEN 4 WHEN 'CW' THEN 5 WHEN 'C5' THEN 6
                         ELSE 7 END;" 2>/dev/null)
-    (( $#personal )) && parts+=("%F{208}%f    ${(j: :)personal}")
-    (( $#team )) && parts+=("%F{208}%f    ${(j: :)team}")
+    (( $#personal )) && parts+=("%F{208}${claude_icon}%f${personal_icon}  ${(j: :)personal}")
+    (( $#team )) && parts+=("%F{208}${claude_icon}%f${team_icon}  ${(j: :)team}")
     [[ -n $codex ]] && parts+=("$codex")
     [[ -n $grok ]] && parts+=("$grok")
-    (( $#agy )) && parts+=("%F{blue}%f  ${(j: :)agy}")
+    (( $#agy )) && parts+=("%F{blue}${agy_icon}%f  ${(j: :)agy}")
   fi
   export STARSHIP_AGENT_USAGE="$(print -P -- "${(pj:\n:)parts}")"
 }

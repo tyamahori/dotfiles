@@ -283,7 +283,12 @@ const AGY_LIMITS: [string, string][] = [
   ["antigravity-cli:3p-5h", "C5"],
 ];
 
-const KIND_ICON = { personal: "\uf007", team: "\uf0c0" };
+// Antigravity アプリの内蔵端末では Nerd Font の私用領域が欠字になる。
+// Herdr ではアイコンが2セルに広がるため、直後に空白を2つ置く。
+const ICONS =
+  process.env.AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP === "1" && !process.env.TERM_PROGRAM
+    ? { claude: "✳", personal: " P", team: " T", codex: ">_", agy: "G" }
+    : { claude: "\uec82", personal: "  \uf007", team: "  \uf0c0", codex: "\uec81", agy: "\uf1a0" };
 
 function limitParts(rows: UsageRow[], limits: [string, string][]): string[] {
   return limits.flatMap(([limitId, key]) => {
@@ -297,13 +302,12 @@ function claudeLine(rows: UsageRow[], kind: "personal" | "team"): string | null 
     rows.filter((r) => r.kind === kind),
     CLAUDE_LIMITS,
   );
-  // Nerd Font アイコンは Herdr で2セル幅に描かれ直後の空白を覆うため、空白を2つ置く。
-  return parts.length > 0 ? `\x1b[38;5;208m\uec82\x1b[39m  ${KIND_ICON[kind]}  ${parts.join(" ")}` : null;
+  return parts.length > 0 ? `\x1b[38;5;208m${ICONS.claude}\x1b[39m${ICONS[kind]}  ${parts.join(" ")}` : null;
 }
 
 function agyLine(rows: UsageRow[]): string | null {
   const parts = limitParts(rows, AGY_LIMITS);
-  return parts.length > 0 ? `\x1b[34m\uf1a0\x1b[39m  ${parts.join(" ")}` : null;
+  return parts.length > 0 ? `\x1b[34m${ICONS.agy}\x1b[39m  ${parts.join(" ")}` : null;
 }
 
 /** 1アカウント1行の使用率。表示対象の枠が無ければ空配列。
@@ -314,7 +318,7 @@ function buildUsageLines(rows: UsageRow[]): string[] {
   // guard の判定も primary（週次）だけを使っている。Grok は Build/API 別枠も
   // あるが、Sheprd の Weekly と同じ全体クレジット枠だけを出す。
   for (const [limitId, label] of [
-    ["openai-codex:primary", "\x1b[36m\uec81\x1b[39m "],
+    ["openai-codex:primary", `\x1b[36m${ICONS.codex}\x1b[39m `],
     ["xai-oauth:credits:1w", "\x1b[35m𝕏\x1b[39m "],
   ]) {
     const hits = rows.filter((r) => r.limitId.toLowerCase() === limitId);

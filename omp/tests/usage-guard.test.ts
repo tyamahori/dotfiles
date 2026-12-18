@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
+import type usageGuard from "../extensions/anthropic-usage-guard.ts";
 
 const fixtureDir = mkdtempSync(join(tmpdir(), "omp-usage-guard-"));
 const fixtureDb = join(fixtureDir, "agent.db");
@@ -31,8 +32,22 @@ db.run(
 );
 db.close();
 
-// The agent dir is resolved while the extension module initializes.
-const { default: installUsageGuard } = await import("../extensions/anthropic-usage-guard.ts");
+// A static import would cache the first terminal's icons for both cases.
+async function loadUsageGuard(terminal: string): Promise<typeof usageGuard> {
+  const { AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP: agy, TERM_PROGRAM: program } = process.env;
+  try {
+    process.env.AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP = "1";
+    process.env.TERM_PROGRAM = terminal;
+    return (await import(`../extensions/anthropic-usage-guard.ts?terminal=${terminal}`)).default;
+  } finally {
+    if (agy === undefined) delete process.env.AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP;
+    else process.env.AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP = agy;
+    if (program === undefined) delete process.env.TERM_PROGRAM;
+    else process.env.TERM_PROGRAM = program;
+  }
+}
+
+const installUsageGuard = await loadUsageGuard("herdr");
 
 type UsageRow = {
   provider: string;
@@ -146,6 +161,20 @@ test("shows one widget line per logged-in Claude organisation, then Codex, Grok 
     "\uec81  3%(60m)",
     "𝕏  32%(60m)",
     "\uf1a0  G5:51%(60m) CW:0%(-)",
+  ]);
+
+  const antigravity = usageHarness(
+    () => ({ provider: "anthropic", id: "claude-opus-5-5" }),
+    () => undefined,
+    await loadUsageGuard(""),
+  );
+  await antigravity.sessionStart();
+  expect(antigravity.widgets.at(-1)?.map(stripVTControlCharacters)).toEqual([
+    "✳ P  A:10%(60m)",
+    "✳ T  A:60%(60m)",
+    ">_  3%(60m)",
+    "𝕏  32%(60m)",
+    "G  G5:51%(60m) CW:0%(-)",
   ]);
 });
 

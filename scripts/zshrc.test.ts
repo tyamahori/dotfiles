@@ -83,12 +83,18 @@ test.skipIf(!zsh || !sqlite3)("the prompt shows each pool's newest usage sample,
   symlinkSync(sqlite3!, join(bin, "sqlite3"));
 
   const fn = /^_agent_usage_refresh\(\) \{\n[\s\S]*?^\}\n/m.exec(readFileSync(zshrc, "utf8"))![0];
-  const r = Bun.spawnSync([zsh!, "-f", "-c", `${fn}_agent_usage_refresh; print -r -- "$STARSHIP_AGENT_USAGE"`], {
-    env: { HOME: home, PATH: `${bin}:/usr/bin:/bin` },
-  });
-  expect(stripVTControlCharacters(r.stdout.toString())).toBe(
-    "\uec82  \uf007  A:10%(-)\n\uec81  3%(-)\n𝕏  32%(-)\n\uf1a0  G5:51%(-) CW:0%(-)\n",
-  );
+  const prompt = (env: Record<string, string>) => {
+    const r = Bun.spawnSync([zsh!, "-f", "-c", `${fn}_agent_usage_refresh; print -r -- "$STARSHIP_AGENT_USAGE"`], {
+      env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, ...env },
+    });
+    expect(r.exitCode).toBe(0);
+    return stripVTControlCharacters(r.stdout.toString());
+  };
+  const normal = "\uec82  \uf007  A:10%(-)\n\uec81  3%(-)\n𝕏  32%(-)\n\uf1a0  G5:51%(-) CW:0%(-)\n";
+  expect(prompt({})).toBe(normal);
+  const antigravity = { AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP: "1" };
+  expect(prompt(antigravity)).toBe("✳ P  A:10%(-)\n>_  3%(-)\n𝕏  32%(-)\nG  G5:51%(-) CW:0%(-)\n");
+  expect(prompt({ ...antigravity, TERM_PROGRAM: "herdr" })).toBe(normal);
 });
 
 test.skipIf(!zsh)("Codex shells share a temporary uv cache within a thread without changing the host cache", () => {
