@@ -16,14 +16,22 @@ afterEach(() => {
 const pass = { model: "claude-example", verdict: "PASS", items: [] } as const;
 const incomplete = "未完了：独立検証を通過していません。";
 
-function session(judge: typeof review, work = cwd) {
+function session(judge: typeof review, work = cwd, mode = "tui") {
   type Api = Parameters<typeof installQuality>[0];
   type Handler = Parameters<Api["on"]>[1];
   const handlers = new Map<string, Handler>();
   const audit: unknown[] = [];
-  installQuality({ on: (name, fn) => handlers.set(name, fn), appendEntry: (_, data) => audit.push(data) }, judge);
+  const messages: Parameters<Api["sendMessage"]>[0][] = [];
+  installQuality(
+    {
+      on: (name, fn) => handlers.set(name, fn),
+      appendEntry: (_, data) => audit.push(data),
+      sendMessage: (message) => messages.push(message),
+    },
+    judge,
+  );
   const emit = (name: string, event: Parameters<Handler>[0] = {}, kind = "main") =>
-    handlers.get(name)?.(event, { cwd: work, agent: { kind } });
+    handlers.get(name)?.(event, { cwd: work, agent: { kind }, mode });
   const answer = (text: string) =>
     emit("message_end", {
       message: {
@@ -39,7 +47,7 @@ function session(judge: typeof review, work = cwd) {
     writeFileSync(join(work, "value.txt"), text);
     emit("tool_result", { toolName: "write", input: { path: "value.txt" } });
   }
-  return { emit, answer, edit, audit };
+  return { emit, answer, edit, audit, messages };
 }
 
 test.each(["clean", "delegated", "broken", "ignored", "new-ignore", "replaced", "nonrepo"])(
@@ -92,7 +100,14 @@ test("a correction, current file and observed test result are checked again afte
   edit("7");
   emit("before_agent_start", { prompt: "Make it 8 instead" });
   answer("Done");
-  expect(await emit("session_stop")).toMatchObject({ decision: "block" });
+  const retry = await emit("session_stop");
+  expect(retry).toMatchObject({ decision: "block" });
+  await emit("agent_end");
+  expect(packets).toHaveLength(1);
+  if (!retry || typeof retry !== "object" || !("reason" in retry) || typeof retry.reason !== "string") {
+    throw Error("missing correction prompt");
+  }
+  emit("before_agent_start", { prompt: retry.reason });
   edit("8");
   emit("tool_result", {
     toolName: "bash",
@@ -113,20 +128,56 @@ test("a correction, current file and observed test result are checked again afte
   ]);
 });
 
-test("inconclusive and unavailable judges cannot settle by claiming success; bounded calls and explicit incomplete exit", async () => {
+test.each(["print", "json"])("%s replaces an unverified final answer without another turn", async (mode) => {
+  const { emit, answer, messages } = session(
+    async () => {
+      throw Error("offline");
+    },
+    cwd,
+    mode,
+  );
+  emit("before_agent_start", { prompt: "[要検証] verify output" });
+  answer("done");
+  expect(await emit("session_stop")).toMatchObject({ decision: "block" });
+  emit("message_end", { message: { role: "assistant", model: "gpt-example", stopReason: "toolUse", content: [] } });
+  const content = [{ type: "thinking" }, { type: "text", text: "all" }, { type: "text", text: " done" }];
+  const result = await emit("assistant_message", {
+    message: { role: "assistant", model: "gpt-example", stopReason: "stop", content },
+  });
+  expect(result).toEqual({ content: [content[0], { type: "text", text: incomplete }, { type: "text", text: "" }] });
+  answer(incomplete);
+  expect(await emit("session_stop")).toBeUndefined();
+  expect(messages).toEqual([]);
+});
+
+test("failed recheck reports incomplete once without requesting another turn", async () => {
   let calls = 0;
-  const { emit, answer } = session(async () => {
+  const { emit, answer, messages, audit } = session(async () => {
     if (++calls === 1) throw Error("outage");
     return { ...pass, items: [], verdict: "INCONCLUSIVE" };
   });
   emit("before_agent_start", { prompt: "[要検証] compare two designs" });
-  for (const reply of ["done", "all good", `${incomplete} 完了`]) {
+  answer("done");
+  expect(await emit("session_stop")).toMatchObject({
+    decision: "block",
+    reason: expect.not.stringContaining(incomplete),
+  });
+  expect(await emit("session_stop")).toBeUndefined();
+  for (const reply of ["all good", `${incomplete} 完了`, incomplete, incomplete]) {
     answer(reply);
-    expect(await emit("session_stop")).toMatchObject({ decision: "block" });
+    await emit("agent_end");
+    expect(await emit("session_stop")).toBeUndefined();
   }
   expect(calls).toBe(2);
-  answer(incomplete);
-  expect(await emit("session_stop")).toBeUndefined();
+  expect(audit).toMatchObject([{ verdict: "INCONCLUSIVE", attempt: 2 }]);
+  expect(messages).toEqual([
+    { customType: "quality-gate", content: incomplete, display: true, excludeFromContext: true },
+  ]);
+
+  emit("before_agent_start", { prompt: "[要検証] another task" });
+  answer("done");
+  expect(await emit("session_stop")).toMatchObject({ decision: "block" });
+  expect(calls).toBe(3);
 });
 
 test("the stop hook reuses the agent_end review but blocks if the artifact changed after it", async () => {
@@ -143,6 +194,7 @@ test("the stop hook reuses the agent_end review but blocks if the artifact chang
   edit("different");
   expect(await emit("session_stop")).toMatchObject({ decision: "block" });
   expect(calls).toBe(1);
+  answer("saved different");
   await emit("agent_end");
   expect(await emit("session_stop")).toBeUndefined();
   expect(calls).toBe(2);
