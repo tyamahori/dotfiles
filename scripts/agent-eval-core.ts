@@ -2,6 +2,7 @@
 // verdict can be shown with literals. Processes and files stay in agent-eval.ts; what makes a case
 // pass stays in agent-eval-cases.ts.
 import { isDeepStrictEqual } from "node:util";
+import { isMatching, P } from "ts-pattern";
 
 export const CASE_IDS = ["investigation", "bug-fix", "cross-file", "review", "continuation"] as const;
 export type CaseId = (typeof CASE_IDS)[number];
@@ -232,46 +233,33 @@ export const UNKNOWN_IDENTITY: Identity = {
   serviceTier: UNKNOWN,
 };
 
-type RolloutReader = (payload: Row) => Partial<Record<IdentityField, unknown>>;
-
-const ROLLOUT_READERS = new Map<unknown, RolloutReader>([
-  ["session_meta", (payload) => ({ cliVersion: payload.cli_version, provider: payload.model_provider })],
-  [
-    "turn_context",
-    (payload) => ({
-      model: payload.model,
-      effort: payload.effort,
-      approvalPolicy: payload.approval_policy,
-      approvalsReviewer: payload.approvals_reviewer,
-      sandbox: asRow(payload.sandbox_policy).type,
-    }),
-  ],
-  [
-    "event_msg",
-    (payload) =>
-      payload.type === "thread_settings_applied" ? { serviceTier: asRow(payload.thread_settings).service_tier } : {},
-  ],
-]);
-
-function collapse(values: ReadonlySet<string> | undefined): string {
-  if (!values) return UNKNOWN;
-  return values.size === 1 ? ([...values][0] ?? UNKNOWN) : MIXED;
-}
+const hasServiceTier = isMatching({ thread_settings: { service_tier: P.string } });
 
 export function parseRollout(text: string): Identity {
-  const seen = new Map<IdentityField, Set<string>>();
+  const seen: Partial<Identity> = {};
+  function record(field: IdentityField, value: unknown) {
+    const token = isToken(value) ? value : UNKNOWN;
+    const previous = seen[field];
+    seen[field] = previous === undefined || previous === token ? token : MIXED;
+  }
+
   for (const line of text.split("\n")) {
     const row = asRow(parseJson(line));
-    const fields = ROLLOUT_READERS.get(row.type)?.(asRow(row.payload)) ?? {};
-    for (const [field, value] of Object.entries(fields) as [IdentityField, unknown][]) {
-      seen.set(field, (seen.get(field) ?? new Set<string>()).add(isToken(value) ? value : UNKNOWN));
+    const payload = asRow(row.payload);
+    if (row.type === "session_meta") {
+      record("cliVersion", payload.cli_version);
+      record("provider", payload.model_provider);
+    } else if (row.type === "turn_context") {
+      record("model", payload.model);
+      record("effort", payload.effort);
+      record("approvalPolicy", payload.approval_policy);
+      record("approvalsReviewer", payload.approvals_reviewer);
+      record("sandbox", asRow(payload.sandbox_policy).type);
+    } else if (row.type === "event_msg" && payload.type === "thread_settings_applied") {
+      record("serviceTier", hasServiceTier(payload) ? payload.thread_settings.service_tier : UNKNOWN);
     }
   }
-  const identity: Identity = { ...UNKNOWN_IDENTITY };
-  for (const field of IDENTITY_FIELDS) {
-    if (field !== "cli") identity[field] = collapse(seen.get(field));
-  }
-  return identity;
+  return { ...UNKNOWN_IDENTITY, ...seen };
 }
 
 // ---- Run records.

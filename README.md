@@ -20,7 +20,7 @@ cd ~/project/dotfiles
 `scripts/setup` runs the following in order:
 
 1. `scripts/init` — install Homebrew (macOS), Nix, and Devbox
-2. `scripts/devbox` — link `devbox/devbox.json` and `devbox/devbox.lock` into devbox global, install the pinned packages (including `gh` and the Copilot CLI), install Bun from its official distribution, and install lockfile-pinned dependencies for local hooks
+2. `scripts/devbox` — link `devbox/devbox.json` and `devbox/devbox.lock` into devbox global, install the pinned packages (including `gh` and the Copilot CLI), install Bun from its official distribution, and install lockfile-pinned dependencies for scripts and local hooks
 3. `scripts/apps` — macOS: install the repository Brewfile; Linux: install Claude Code from Anthropic's signed apt repository (latest channel), Docker CE from Docker's signed apt repository (adding you to the `docker` group), and Ghostty from the Ubuntu archive when the release ships it (26.04 and later; skipped on the 24.04 VM) (asks for sudo), Codex with npm, OMP with its upstream installer, and `ax` from its upstream release binary. It stops if the Docker snap is installed: remove it first with `sudo snap remove --purge docker` (this deletes the snap's images and volumes), because its AppArmor profile can block dockerd's DNS lookups so every pull fails
 4. `scripts/cli-setup` (macOS) — install the [upstream CLIs](#package-layering); `scripts/pi-setup` (both platforms) — install Pi with Bun
 5. `scripts/python` — install the latest CPython via `uv`, register it as the global `python` / `python3`, and install or upgrade the debugpy and Strix CLI tools
@@ -835,11 +835,15 @@ scripts, from one-offs and JS Eval cells to reusable CLI helpers. Shared
 instructions require loading it before writing or running those scripts;
 `scripts/link` distributes it to the agent skill directories.
 
-The skill preserves a project's runtime and lockfile, disables Bun's automatic
-package installation for standalone scripts, and uses the existing oxlint hook
-plus focused behavioral checks. It distinguishes runtime execution from type
-checking. The detailed procedure is loaded on demand, with no new blocking hook,
-dependency, or scheduled audit. Token/session savings have not yet been measured.
+For nested shapes and combinations of states, dotfiles scripts and standalone
+TypeScript one-offs can share the `ts-pattern` version pinned at the repo root.
+`scripts/devbox` installs it. Worktree tools that honor `.worktreeinclude`
+copy just `ts-pattern`. If the copy is missing or `bun.lock` changes, run
+`bun install --frozen-lockfile --ignore-scripts` at the root.
+Put independent one-offs in `~/dotfiles/.agent-msgs/scratch/` and run them
+with `bun run --no-install` from the directory whose data they use.
+Other projects keep their own runtime and dependencies. Bun runs TypeScript
+without type checking, so use `tsc` to check exhaustiveness.
 
 ### software-design and test-design skills
 

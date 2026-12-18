@@ -185,5 +185,5 @@ bun test scripts/agent-eval.test.ts
 | 用語 | 意味 |
 | --- | --- |
 | variant | 実行の設定。`baseline`は既定、`light`はプロファイルを指定した実行 |
-| 課題の版（`revision`） | 課題のIDと、評価器の4つのファイル（`scripts/agent-eval`、`scripts/agent-eval.ts`、`scripts/agent-eval-core.ts`、`scripts/agent-eval-cases.ts`）のハッシュ。fixture（公開CLIを含む）、判定、計時、実行の処理のどれを変えても変わり、変更前の記録とは比べられなくなる |
+| 課題の版（`revision`） | 課題のID、評価器の4ファイル（`scripts/agent-eval`、`scripts/agent-eval.ts`、`scripts/agent-eval-core.ts`、`scripts/agent-eval-cases.ts`）、依存先を固定した `bun.lock` のハッシュ。評価器や依存先が変わると、変更前の記録とは比べられなくなる |
 | incomplete | 判定まで進めなかった実行。時間切れ、中断、異常終了、最終出力なしや不正な形などが該当し、passにもfailにも数えない。かかった時間は`ms_per_pass`と`total_ms`に入る |

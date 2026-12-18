@@ -3,6 +3,7 @@ import { chmod, mkdir, readdir, readFile, rename, writeFile } from "node:fs/prom
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
+import { isMatching, P } from "ts-pattern";
 import type { runModel, review } from "../omp/lib/quality.ts";
 
 type Runner = typeof runModel;
@@ -102,17 +103,23 @@ function validTimestamp(value: unknown): boolean {
   return typeof value === "string" && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value;
 }
 
+const isSample = isMatching({
+  version: VERSION,
+  at: P.when(validTimestamp),
+  results: P.when((rows): rows is unknown[] => Array.isArray(rows) && rows.length === ids.length),
+});
+const isResult = isMatching({
+  id: P.string,
+  model: P.when(isModel),
+  correct: P.boolean,
+  role: P.string,
+  author: P.string,
+});
+
 function validSample(value: unknown): value is Sample {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const sample = value as Record<string, unknown>;
-  if (!validTimestamp(sample.at)) return false;
-  if (!Array.isArray(sample.results) || typeof sample.version !== "number") return false;
-  if (sample.version !== VERSION) return false;
-  if (sample.results.length !== ids.length) return false;
-  return sample.results.every((item: unknown, index: number) => {
-    if (!item || typeof item !== "object") return false;
-    const row = item as Record<string, unknown>;
-    if (row.id !== ids[index] || typeof row.correct !== "boolean" || !isModel(row.model)) return false;
+  if (Array.isArray(value) || !isSample(value)) return false;
+  return value.results.every((row, index) => {
+    if (!isResult(row) || row.id !== ids[index]) return false;
     if (index < tasks.length) return row.role === "default" && row.author === "";
     return isModel(row.author) && row.role === judgeRole(row.author);
   });

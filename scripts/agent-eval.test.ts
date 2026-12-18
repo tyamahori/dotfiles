@@ -708,12 +708,13 @@ describe("the time a run records", () => {
 });
 
 describe("the evaluation revision", () => {
-  const SOURCES = ["agent-eval", "agent-eval.ts", "agent-eval-core.ts", "agent-eval-cases.ts"];
+  const SOURCES = ["agent-eval", "agent-eval.ts", "agent-eval-core.ts", "agent-eval-cases.ts", "../bun.lock"];
 
   // A real run from a private copy of the evaluator. A failed turn is enough: every record has a revision.
   function revisionOf(edited?: string): string {
-    const copy = join(base, `copy${harnessCount++}`);
-    mkdirSync(copy);
+    const copy = join(base, `copy${harnessCount++}`, "scripts");
+    mkdirSync(copy, { recursive: true });
+    symlinkSync(join(import.meta.dir, "../node_modules"), join(copy, "../node_modules"));
     for (const name of SOURCES) copyFileSync(join(import.meta.dir, name), join(copy, name));
     if (edited) appendFileSync(join(copy, edited), "\n// an edit\n");
     const h = harness("exit 7");
@@ -1407,6 +1408,13 @@ describe("reading the CLI's session record", () => {
 
   test("takes identity from the record's own fields", () => {
     expect(parseRollout(text(rows))).toEqual({ ...IDENTITY, effort: "medium" });
+  });
+
+  test("only settings events count a missing tier, and a later value cannot erase the conflict", () => {
+    const other = { type: "event_msg", payload: { type: "message" } };
+    const missing = { type: "event_msg", payload: { type: "thread_settings_applied" } };
+    expect(parseRollout(text([...rows, other])).serviceTier).toBe("default");
+    expect(parseRollout(text([...rows, missing, ...rows])).serviceTier).toBe("mixed");
   });
 
   test("ignores what the agent wrote about itself", () => {

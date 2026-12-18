@@ -677,6 +677,11 @@ test.each<[string, (run: AliasRun) => void, string]>([
     "correction after",
   ],
   [
+    "a non-message entry carries a tool result",
+    ({ root }) => rewriteRecord(root, "b.jsonl", '"type":"message","id":"r3"', '"type":"other","id":"r3"'),
+    "corrected request",
+  ],
+  [
     "the memo read lost the corrected value",
     ({ root }) => rewriteRecord(root, "b.jsonl", "bonjour", "hello"),
     "corrected request",

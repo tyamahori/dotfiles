@@ -19,6 +19,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { match } from "ts-pattern";
 
 const FIXTURE = fileURLToPath(new URL("../omp/tests/fixtures/handoff-continuation/", import.meta.url));
 const EXTENSION = fileURLToPath(new URL("../omp/extensions/handoff-switch.ts", import.meta.url));
@@ -436,20 +437,20 @@ function parseEntry(entry: Record<string, unknown>): SessionEntry {
   if (entry.type === "compaction") {
     return { kind: "compaction", id, firstKeptEntryId: stringOf(entry.firstKeptEntryId) };
   }
-  const message: Record<string, unknown> = entry.type === "message" && isRecord(entry.message) ? entry.message : {};
-  if (message.role === "user") return { kind: "user", id, text: contentText(message.content) };
-  if (message.role === "assistant") return { kind: "assistant", id, toolCalls: toolCallsOf(message.content) };
-  if (message.role === "toolResult") {
-    const toolCallId = stringOf(message.toolCallId);
-    return {
+  const message = entry.message;
+  if (entry.type !== "message" || !isRecord(message)) return { kind: "other", id };
+  return match(message.role)
+    .returnType<SessionEntry>()
+    .with("user", () => ({ kind: "user", id, text: contentText(message.content) }))
+    .with("assistant", () => ({ kind: "assistant", id, toolCalls: toolCallsOf(message.content) }))
+    .with("toolResult", () => ({
       kind: "toolResult",
       id,
-      toolCallId,
+      toolCallId: stringOf(message.toolCallId),
       isError: message.isError === true,
       text: contentText(message.content),
-    };
-  }
-  return { kind: "other", id };
+    }))
+    .otherwise(() => ({ kind: "other", id }));
 }
 
 function parseSessionLog(text: string): SessionLog {

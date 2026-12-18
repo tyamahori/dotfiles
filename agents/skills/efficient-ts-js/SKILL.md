@@ -27,19 +27,16 @@ writing such code.
 | Standalone JS/TS file on this machine | `bun run --no-install ./script.ts` (or `.js`); Bun is owned by `scripts/devbox`. |
 | Script that must run on Node | Use the target Node version and project module mode; `.mjs` makes standalone ESM explicit. |
 
-Use JS when types add nothing; use TS for reusable structured transformations.
-Do not scaffold a package, tsconfig, build step or test framework for a
-stdlib-only one-off. Put scratch files under the repository's
-`.agent-msgs/scratch/`; keep a file only when it is a requested deliverable.
-Multiline or quote-heavy code belongs in Eval or a file, not nested shell
-quotes. Pass data through argv, stdin or env; never interpolate it into code.
+Use JS when types add nothing, TS for reusable transformations. No scaffolding
+for stdlib one-offs. Use Eval or files for multiline code. Pass data via argv,
+stdin or env, never interpolation.
 
-Bun may auto-install unresolved imports when no node_modules is present.
-`--no-install` disables that behavior; it is not a network sandbox. Reuse
-installed dependencies. If a dependency is genuinely needed, use the project's
-manager and lockfile, or an explicitly approved isolated scratch package.
-Do not retry a missing import through unpinned `npx`/`bunx`, global installs,
-or version-tag imports that silently fetch packages.
+Use the repo's `.agent-msgs/scratch/`. For independent throwaway TS needing
+`ts-pattern`, use `~/dotfiles/.agent-msgs/scratch/` to resolve the locked
+package from any cwd without changing other projects. `--no-install` blocks
+Bun auto-install, not network access. Reuse installed packages or the project
+lockfile. Get approval for isolated scratch packages. No global installs,
+unpinned `npx`/`bunx` or version-tag fetches.
 
 ## Native APIs, explicit failure
 
@@ -51,13 +48,13 @@ These APIs are for programs being built, not substitutes for harness tools.
   Treat external JSON as `unknown` in TS; validate its needed shape before
   effects. `as SomeType` does not validate data. Reuse an existing schema library
   when the project has one; do not build a general validator for one payload.
-- Types: the project's type conventions come first. Model alternatives as a
-  discriminated union and end its `switch` with a `never` check so a new case
-  fails to compile. Derive types from the schema or an existing type instead
-  of restating them; use `satisfies` to check a literal without widening it.
-  Narrow by control flow (`switch`, `in`, `typeof`/`instanceof`, a type
-  guard) before reaching for `as`. A type guard checks every field its name
-  claims; a guard that lies is worse than `as`, because the name says safe.
+- In dotfiles and non-versioned TS one-offs, prefer `ts-pattern` for nested
+  shapes or combinations when it cuts repetition and clarifies cases.
+  Use `.exhaustive()` for closed unions, `.otherwise()` for real defaults.
+  Keep simple guards, lookups or `switch` + `never`. Measure hot loops first.
+- Types: follow project conventions. Derive types from schemas or existing
+  types. Use discriminated unions, `satisfies` for literals and narrowing
+  before `as`. A type guard must check every field it claims.
 - HTTP in a real script: native `fetch`, a finite `AbortSignal.timeout(...)`,
   `response.ok`, then payload validation. HTTP errors do not reject fetch.
 - Subprocesses: argv-based `execFileSync` for short bounded calls, or the

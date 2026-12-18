@@ -72,7 +72,7 @@ const CLOSE_GRACE_MS = 2_000;
 const TREE_OVERFLOW = "<too-many-files>";
 // Everything that can change a verdict or a time, the fixtures' public CLIs included. Two runs compare only
 // when all of it matches.
-const EVALUATOR_SOURCES = ["agent-eval", "agent-eval.ts", "agent-eval-core.ts", "agent-eval-cases.ts"];
+const EVALUATOR_SOURCES = ["agent-eval", "agent-eval.ts", "agent-eval-core.ts", "agent-eval-cases.ts", "../bun.lock"];
 const SYSTEM_PATH = "/usr/bin:/bin";
 // The check runs with the agent's workspace as its working directory, where a bunfig.toml could
 // preload code ahead of the public CLI. An explicit empty config replaces it (measured on Bun 1.4.4).

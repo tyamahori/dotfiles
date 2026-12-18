@@ -87,6 +87,16 @@ test("different models, roles, versions and incomplete runs do not establish bas
   });
 });
 
+test("one malformed result invalidates the entire baseline, even when it is not the changed task", async () => {
+  const old = await sample("2026-12-01T00:00:00Z");
+  const now = await sample("2026-12-08T00:00:00Z", ["wrong", "BLUE,GREEN", "Au"]);
+  for (const bad of [null, { correct: 1 }, { model: "bad model" }, { id: "fact" }, { role: "slow" }, { author: "" }]) {
+    const results: unknown[] = old.results.slice();
+    results[3] = bad && { ...old.results[3], ...bad };
+    expect(compare(now, [{ ...old, results } as Sample]).missing).toContain("correction");
+  }
+});
+
 test("a judge model change invalidates only judge baselines", async () => {
   const old = await sample("2026-12-01T00:00:00Z");
   const now = await sample("2026-12-15T00:00:00Z", undefined, undefined, "anthropic/new-reviewer");

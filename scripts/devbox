@@ -42,7 +42,7 @@ if [ ! -x "$HOME/.bun/bin/bun" ]; then
 	BUN_INSTALL="$HOME/.bun" SHELL=/bin/sh bash "$installer"
 fi
 
-# Hook-local Node dependencies are locked with the dotfiles and installed only
-# after bun is available from the global toolchain above.
+# Install the locked script and hook dependencies once, not at runtime.
+bun install --frozen-lockfile --ignore-scripts --cwd "$repo_root"
 bun install --frozen-lockfile --cwd "$script_dir/../tools/japanese-prose-lint"
 bun install --frozen-lockfile --cwd "$script_dir/../tools/dclint"

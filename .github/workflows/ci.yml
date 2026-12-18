@@ -56,6 +56,7 @@ jobs:
           echo "$bin" >>"$GITHUB_PATH"
           # Same version devbox.lock resolves locally; pipx puts it in ~/.local/bin.
           pipx install semgrep==1.179.0
+          bun install --frozen-lockfile --ignore-scripts
           bun install --frozen-lockfile --cwd tools/dclint
 
       # The security scans the pre-commit hooks apply to staged changes, run
