@@ -118,7 +118,9 @@ function overlaps(briefs: Brief[], root: string): string[] {
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
   });
-  const tracked = listed.status === 0 ? listed.stdout.split("\0").filter((path) => path !== "") : [];
+  // An empty list would pass every pair of globs, so a failed listing stops the batch.
+  if (listed.status !== 0) throw new UsageError(`cannot list the files at HEAD: ${listed.stderr.trim()}`);
+  const tracked = listed.stdout.split("\0").filter((path) => path !== "");
   const found: string[] = [];
   for (const [index, a] of briefs.entries()) {
     for (const b of briefs.slice(index + 1)) {
@@ -160,13 +162,19 @@ function prepare(root: string, brief: Brief, worktree: string): string | undefin
 async function runAgent(settings: Settings, brief: Brief, worktree: string, log: string): Promise<string> {
   const tail = promptTail(settings.timeoutMinutes);
   const argv = settings.agent.map((part) => (part === "{prompt}" ? brief.body + tail : part));
-  const child = Bun.spawn(argv, {
-    cwd: worktree,
-    // An explicit stdin, so a CLI that reads it cannot wait forever.
-    stdin: "ignore",
-    stdout: Bun.file(log),
-    stderr: Bun.file(`${log}.err`),
-  });
+  let child: ReturnType<typeof Bun.spawn>;
+  try {
+    child = Bun.spawn(argv, {
+      cwd: worktree,
+      // An explicit stdin, so a CLI that reads it cannot wait forever.
+      stdin: "ignore",
+      stdout: Bun.file(log),
+      stderr: Bun.file(`${log}.err`),
+    });
+  } catch (error) {
+    // A missing CLI must not take the other briefs, or the summary, down with it.
+    return `agent could not start: ${error instanceof Error ? error.message : String(error)}`;
+  }
   const timer = setTimeout(() => child.kill(), settings.timeoutMinutes * 60_000);
   const exit = await child.exited;
   clearTimeout(timer);

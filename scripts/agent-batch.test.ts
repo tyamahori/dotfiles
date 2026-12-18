@@ -236,3 +236,23 @@ test("a brief alone runs whatever its scope, and its own globs may overlap", () 
   );
   expect(p.batch("--agent-cmd", `${worker} {prompt}`, twice).status).toBe(0);
 });
+
+test("an agent command that cannot start leaves the brief unmet and the summary intact", () => {
+  const p = project("missing-agent");
+  const r = p.batch("--agent-cmd", "no-such-agent-binary {prompt}", p.brief("lost", RED));
+  expect(r.status).toBe(1);
+  expect(r.out).toMatch(/\| lost \| unmet \| .*agent could not start/);
+});
+
+test("overlap is not judged from an empty list when HEAD cannot be read", () => {
+  const root = join(dir, "no-commit");
+  mkdirSync(root);
+  Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: root, env });
+  const briefs = project("no-commit-briefs");
+  const r = Bun.spawnSync(
+    [cli, "--agent-cmd", `${idler} {prompt}`, briefs.brief("a", ...own("a.txt")), briefs.brief("b", ...own("b.txt"))],
+    { cwd: root, env },
+  );
+  expect(r.exitCode).toBe(2);
+  expect(r.stderr.toString()).toContain("cannot list the files at HEAD");
+});
