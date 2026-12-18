@@ -465,11 +465,39 @@ test("playwright-cli close-all/kill-all are denied even after a session option; 
     }
   }
   for (const command of [
-    "playwright-cli close",
     "playwright-cli -s=checkout close",
     "playwright-cli list",
     "playwright-cli -s=checkout open http://localhost:3000",
     "echo 'playwright-cli close-all'",
+  ]) {
+    expect(denyCommand(command, "claude")).toBeUndefined();
+  }
+});
+
+test("playwright-cli page commands need a named session", () => {
+  for (const client of ["claude", "codex", "omp", "agy"] as const) {
+    for (const command of [
+      "playwright-cli open http://localhost:3000",
+      "playwright-cli snapshot",
+      "playwright-cli click e12",
+      "playwright-cli screenshot --filename=.agent-msgs/screenshots/a.png",
+      "playwright-cli close",
+      "PLAYWRIGHT_MCP_OUTPUT_DIR=/tmp/x playwright-cli video-start a.webm",
+      "playwright-cli -s=a open http://localhost:3000 && playwright-cli snapshot",
+    ]) {
+      expect(denyCommand(command, client)).toContain("-s=<task>");
+    }
+  }
+  for (const command of [
+    "playwright-cli -s=checkout open http://localhost:3000",
+    "playwright-cli -s checkout snapshot",
+    "playwright-cli --session=checkout click e12",
+    "PLAYWRIGHT_MCP_OUTPUT_DIR=/tmp/x playwright-cli -s=checkout screenshot --filename=a.png",
+    "playwright-cli open --help",
+    "playwright-cli --help",
+    "playwright-cli --version",
+    "playwright-cli list",
+    "echo 'playwright-cli open http://localhost:3000'",
   ]) {
     expect(denyCommand(command, "claude")).toBeUndefined();
   }
