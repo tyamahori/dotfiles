@@ -34,7 +34,6 @@ if [[ ! -o login ]] && (( ${path[(I)/usr/bin]} )); then
       /opt/homebrew/bin(N-/)
       /usr/local/bin(N-/)
       "${(@)path[idx,-1]}"
-      $HOME/.kiri/bin(N-/)
     )
   }
 fi
