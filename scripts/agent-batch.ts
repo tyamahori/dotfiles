@@ -15,7 +15,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
-type Brief = {
+export type Brief = {
   slug: string;
   goal: string;
   checks: string[];
@@ -83,6 +83,50 @@ export function parseBrief(path: string): Brief {
     guard: meta.guard === true,
     body: match[2].trim(),
   };
+}
+
+const GLOB_SYNTAX = /[*?[\]{}!]/;
+
+/**
+ * Why two briefs could touch the same file, if they could. Both branches would pass and then
+ * conflict at merge, so the batch refuses before any agent starts. The matcher is the one
+ * `done-contract verify` applies to changed files (Bun.Glob), over the files at HEAD. Globs are
+ * not intersected in general: a file neither brief names and HEAD does not hold goes unseen.
+ */
+export function scopeOverlap(a: Brief, b: Brief, tracked: string[]): string | undefined {
+  const open = [a, b].find((brief) => brief.scope.length === 0);
+  if (open) return `${open.slug} declares no scope, so it may touch any file`;
+  const same = a.scope.find((pattern) => b.scope.includes(pattern));
+  if (same) return `both list ${same}`;
+  const within = (brief: Brief) => {
+    const globs = brief.scope.map((pattern) => new Bun.Glob(pattern));
+    return (path: string) => globs.some((glob) => glob.match(path));
+  };
+  const inA = within(a);
+  const inB = within(b);
+  // A path written out in a scope may be a file the brief creates, so HEAD need not hold it.
+  const named = [...a.scope, ...b.scope].filter((pattern) => !GLOB_SYNTAX.test(pattern));
+  const shared = [...named, ...tracked].find((path) => inA(path) && inB(path));
+  return shared === undefined ? undefined : `both may touch ${shared}`;
+}
+
+function overlaps(briefs: Brief[], root: string): string[] {
+  if (briefs.length < 2) return [];
+  // -z keeps non-ASCII names unquoted; --full-tree lists from the root whatever the cwd.
+  const listed = spawnSync("git", ["ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD"], {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  const tracked = listed.status === 0 ? listed.stdout.split("\0").filter((path) => path !== "") : [];
+  const found: string[] = [];
+  for (const [index, a] of briefs.entries()) {
+    for (const b of briefs.slice(index + 1)) {
+      const why = scopeOverlap(a, b, tracked);
+      if (why) found.push(`${a.slug} and ${b.slug} overlap: ${why}`);
+    }
+  }
+  return found;
 }
 
 function run(command: string, args: string[], cwd: string): { ok: boolean; output: string } {
@@ -213,7 +257,8 @@ A brief is a Markdown file named <slug>.md:
 Run it from the repository's main checkout, on the commit the work should start from. Each brief
 gets the branch batch/<slug> in a worktree next to the repository. The verdict per brief is
 \`done-contract verify\` run by this script after the agent exits. Defaults: --agent claude,
---jobs 3, --timeout-minutes 60. Exits 1 when any brief is not met.`;
+--jobs 3, --timeout-minutes 60. Exits 1 when any brief is not met. Two briefs that could touch the same
+file (overlapping scope, or no scope at all) are refused before any agent starts, with exit 2.`;
 
 function numberFlag(flags: Map<string, string>, name: string, fallback: number): number {
   const value = Number(flags.get(name) ?? fallback);
@@ -244,7 +289,14 @@ async function main(args: string[]): Promise<number> {
   if (missing) throw new UsageError(`no such brief: ${missing}`);
   const top = run("git", ["rev-parse", "--show-toplevel"], process.cwd());
   if (!top.ok) throw new UsageError("agent-batch runs inside a Git repository");
-  for (const brief of briefs) parseBrief(brief);
+  const clashes = overlaps(briefs.map(parseBrief), top.output);
+  if (clashes.length > 0) {
+    throw new UsageError(
+      [...clashes, "Narrow the scopes so no two briefs share a file, or run those briefs one after the other."].join(
+        "\n",
+      ),
+    );
+  }
 
   const settings: Settings = {
     root: top.output,
