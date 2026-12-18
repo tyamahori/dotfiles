@@ -279,7 +279,7 @@ ai-seo pack/coreyhaines31/marketingskills:2955b0755c3094a7
 analytics pack/coreyhaines31/marketingskills:14d9f7ab84cb3713
 api-security-testing global/usestrix/strix:7db45ddcf6da5153
 application-security-testing global/usestrix/strix:d9dfa262d58bf77a
-archify global/tt-a1i/archify:3e4791c8115a9276
+archify global/tt-a1i/archify:f88449cd0f3ea3d0
 aso pack/coreyhaines31/marketingskills:5212b6d4aba84400
 attribution pack/coreyhaines31/marketingskills:680dc3d47c0cbe05
 browser-verify repo:a95331580b8d4592
