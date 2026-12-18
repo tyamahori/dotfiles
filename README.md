@@ -1158,6 +1158,12 @@ git add -- <files you chose>
 # restart stale sessions; commit devbox/devbox.lock afterwards
 update-tools
 
+# macOS: compare disk usage with the last scan. Keep the last 30 snapshots
+# under ~/.local/state/mac-clean. Only --interactive can prune caches.
+mac-clean
+mac-clean --history
+mac-clean --interactive  # confirm each uv, pnpm, Bun or npm operation separately
+
 # Write disk usage reports to ~/Desktop. A failed scan leaves both previous reports intact.
 ./scripts/clean
 ```
