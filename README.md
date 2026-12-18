@@ -1226,7 +1226,12 @@ This command does not schedule updates or upgrade installed tools.
 1. Homebrew formulae and casks (`--greedy`) with install cleanup deferred, or
    `omp update`, verified `ax` binary update, and an apt `claude-code` upgrade
    notice on Linux.
-2. `devbox global update`.
+2. `scripts/update-toolchains` updates Devbox itself (`devbox version update`,
+   which may ask for sudo for the launcher), npm and npx, uv-managed Python
+   patch releases, .NET global tools, and existing Go installs of `git-wt`
+   and `runn`. It only replaces Go binaries with a matching package path
+   and an embedded module checksum, leaving local builds alone.
+   `devbox global update` then updates packages in the global profile.
 3. `scripts/agent-tools`: installs newly declared agent tooling and, in an
    interactive terminal, updates herdr plugins after herdr's own preview.
    On macOS it refreshes the [Google Workspace CLI skill](https://developers.google.com/workspace/guides/workspace-cli#update)
@@ -1310,6 +1315,10 @@ duplicate silently shadows the brew copy and forks behavior.
   platform in `devbox/devbox.lock`. Default for anything a project or CI also
   pins. Add or remove with `devbox global add/rm` (the files are symlinked, so
   the repo copies change); restrict OS-specific packages with `--platform`.
+- **npm and npx** (`scripts/update-toolchains`) — Node comes with a read-only
+  npm in the Nix store. When it lags, `update-tools` installs `npm@latest`
+  into `~/.npm-global`, ahead of that bundled copy on PATH. Open a new shell
+  or run `rehash` if your shell still has the old path cached.
 - **Official Bun** (`scripts/devbox`) — install to `~/.bun/bin` from
   `https://bun.com/install` so security updates do not wait for nixpkgs.
   `update-tools` updates it with `bun upgrade`. Do not add Bun back

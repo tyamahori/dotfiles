@@ -1,0 +1,81 @@
+#!/bin/bash
+# Update the toolchains themselves before update-tools refreshes their packages.
+# Do not pick up a project's package sources, SDK selection or Python version.
+here=$(dirname "$(realpath "$0")")
+cd "$HOME" || exit 1
+# shellcheck source=scripts/update-jobs.sh
+source "$here/update-jobs.sh" || exit 1
+has() { command -v "$1" >/dev/null 2>&1; }
+
+# Jetify's launcher may need the terminal to request sudo.
+if has devbox; then
+	timed devbox version update || fail $? "devbox version update"
+fi
+
+# Node's bundled npm lives in the read-only Nix store. The shell already
+# prefers this user prefix for both npm and npx.
+update_npm() {
+	local current latest
+	current=$(npm --version)
+	latest=$(npm view npm@latest version)
+	if [[ $current != "$latest" ]]; then
+		npm install -g --prefix "$HOME/.npm-global" --ignore-scripts npm@latest
+	fi
+}
+
+# Local builds can carry a Git version but lack a downloaded module's checksum.
+update_go() {
+	local pkg=$1 exe="$HOME/go/bin/${1##*/}"
+	[[ -x $exe && ! -L $exe ]] || return 0
+	go version -m "$exe" | awk -v pkg="$pkg" '
+		$1 == "path" && $2 == pkg { found = 1 }
+		$1 == "mod" && $4 ~ /^h1:/ { downloaded = 1 }
+		END { exit !(found && downloaded) }
+	' || return 0
+	GOBIN="$HOME/go/bin" go install "$pkg@latest"
+}
+
+steps=()
+set -m
+if has npm; then
+	steps+=(npm-cli)
+	(
+		set +m
+		job npm-cli
+		update_npm
+	) &
+fi
+if has uv; then
+	steps+=(uv-python)
+	(
+		set +m
+		job uv-python
+		uv python upgrade
+	) &
+fi
+if has dotnet && [[ -d $HOME/.dotnet/tools/.store ]]; then
+	steps+=(dotnet)
+	(
+		set +m
+		job dotnet
+		dotnet tool update --global --all
+	) &
+fi
+if has go && [[ -d $HOME/go/bin ]]; then
+	steps+=(git-wt runn)
+	(
+		set +m
+		(
+			job git-wt
+			update_go github.com/k1LoW/git-wt
+		)
+		(
+			job runn
+			update_go github.com/k1LoW/runn/cmd/runn
+		)
+	) &
+fi
+set +m
+finish_lanes "${steps[@]}"
+show_times
+exit "${status:?}"

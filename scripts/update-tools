@@ -85,6 +85,10 @@ elif ! $macos; then
 	fi
 fi
 
+# Pick up npm and npx from the user prefix even with a minimal PATH.
+export PATH="$HOME/.npm-global/bin:$PATH"
+run "$here/update-toolchains"
+
 # Devbox resolves the local semgrep flake relative to the caller's directory
 # and may still write an absolute path into its lock entry (README).
 nix_gc=true

@@ -32,6 +32,7 @@ function sandbox() {
   mkdirSync(join(home, ".bun/bin"), { recursive: true });
   copyFileSync(resolve(import.meta.dir, "update-tools"), join(scripts, "update-tools"));
   copyFileSync(resolve(import.meta.dir, "update-jobs.sh"), join(scripts, "update-jobs.sh"));
+  copyFileSync(resolve(import.meta.dir, "update-toolchains"), join(scripts, "update-toolchains"));
   copyFileSync(resolve(import.meta.dir, "pi-setup"), join(scripts, "pi-setup"));
   copyFileSync(resolve(import.meta.dir, "tool-restart-apply.command"), join(scripts, "tool-restart-apply.command"));
   for (const name of ["skill-sync", "skill-catalog", "tool-release-review", "agent-tools", "omp-apply"])
@@ -193,6 +194,101 @@ test("hook state older than a week is removed and newer state is kept", () => {
   }).toEqual({ oldSession: false, newSession: true, oldCount: false, newCount: true });
 });
 
+test("npm and npx switch from the bundled copy to the user prefix and stay current on rerun", () => {
+  const { home, bin, run } = sandbox();
+  stub(
+    join(bin, "npm"),
+    `case "$*" in
+  --version) echo 11.0.0 ;;
+  "view npm@latest version") echo 12.0.0 ;;
+  "install -g --prefix $HOME/.npm-global --ignore-scripts npm@latest")
+    mkdir -p "$HOME/.npm-global/bin"
+    cp "$HOME/new-npm" "$HOME/.npm-global/bin/npm"
+    cp "$HOME/new-npm" "$HOME/.npm-global/bin/npx"
+    echo installed >>"$HOME/npm.log" ;;
+  *) exit 8 ;;
+esac`,
+  );
+  stub(
+    join(home, "new-npm"),
+    `case "$*" in
+  --version|"view npm@latest version") echo 12.0.0 ;;
+  "update -g"|"-y skills@latest update -g -y") echo "\${0##*/}" >>"$HOME/npm.log" ;;
+  *) exit 9 ;;
+esac`,
+  );
+  for (const os of ["Darwin", "Linux"]) {
+    expect(run(os, "none").exitCode).toBe(0);
+  }
+  expect(readFileSync(join(home, "npm.log"), "utf8")).toBe("installed\nnpx\nnpm\nnpx\nnpm\n");
+});
+
+test("an npm lookup failure preserves the existing CLI and still updates global packages", () => {
+  const { home, bin, run } = sandbox();
+  stub(
+    join(bin, "npm"),
+    `case "$1" in
+  --version) echo 11.0.0 ;;
+  view) exit 5 ;;
+  update) touch "$HOME/updated" ;;
+  install) touch "$HOME/replaced" ;;
+esac`,
+  );
+  expect(run("Darwin", "none").exitCode).toBe(5);
+  expect(existsSync(join(home, "updated"))).toBe(true);
+  expect(existsSync(join(home, "replaced"))).toBe(false);
+});
+
+test("a failed Devbox self-update still updates global packages and reports the first failure", () => {
+  const { home, bin, run } = sandbox();
+  stub(
+    join(bin, "devbox"),
+    `case "$*" in
+  "version update") exit 6 ;;
+  "global path") echo "$HOME" ;;
+  "global update") touch "$HOME/packages"; exit 7 ;;
+esac`,
+  );
+  expect(run("Linux", "none").exitCode).toBe(6);
+  expect(existsSync(join(home, "packages"))).toBe(true);
+});
+
+test("updates managed Python, .NET and known Go tools, leaving a namesake alone", () => {
+  const { home, bin, run } = sandbox();
+  mkdirSync(join(home, ".dotnet/tools/.store"), { recursive: true });
+  mkdirSync(join(home, "go/bin"), { recursive: true });
+  for (const name of ["git-wt", "runn"]) stub(join(home, "go/bin", name), "exit 0");
+  stub(join(bin, "dotnet"), 'echo "$*" >"$HOME/dotnet.log"');
+  stub(join(bin, "uv"), 'echo "$*" >>"$HOME/uv.log"');
+  stub(
+    join(bin, "go"),
+    `case "$*" in
+  "version -m $HOME/go/bin/git-wt") echo "path github.com/k1LoW/git-wt"; echo "mod github.com/k1LoW/git-wt v0.2.0 h1:abc" ;;
+  "version -m $HOME/go/bin/runn") echo "path example.org/runn"; echo "mod example.org/runn v1.0.0 h1:def" ;;
+  install*) echo "$GOBIN $*" >>"$HOME/go.log" ;;
+esac`,
+  );
+  expect(run("Darwin", "none").exitCode).toBe(0);
+  expect(readFileSync(join(home, "uv.log"), "utf8")).toBe("python upgrade\ntool upgrade --all\n");
+  expect(readFileSync(join(home, "dotnet.log"), "utf8")).toBe("tool update --global --all\n");
+  expect(readFileSync(join(home, "go.log"), "utf8")).toBe(`${home}/go/bin install github.com/k1LoW/git-wt@latest\n`);
+});
+
+test("a local Go build with a Git version but no module checksum is not overwritten", () => {
+  const { home, bin, run } = sandbox();
+  mkdirSync(join(home, "go/bin"), { recursive: true });
+  stub(join(home, "go/bin/runn"), "exit 0");
+  stub(
+    join(bin, "go"),
+    `case "$1" in
+  version) echo "path github.com/k1LoW/runn/cmd/runn"; echo "mod github.com/k1LoW/runn v1.0.0+dirty" ;;
+  install) touch "$HOME/overwritten" ;;
+esac`,
+  );
+  expect(run("Linux", "none").exitCode).toBe(0);
+  expect(existsSync(join(home, "overwritten"))).toBe(false);
+});
+
 test("devbox global update writing an absolute semgrep path gets the relative one back", () => {
   const { home, bin, run } = sandbox();
   mkdirSync(join(home, "global"));
@@ -207,7 +303,8 @@ test("devbox global update writing an absolute semgrep path gets the relative on
   };
   stub(
     join(bin, "devbox"),
-    `[ "$2" = path ] && { echo "$HOME/global"; exit 0; }
+    `[ "$1" = version ] && exit 0
+[ "$2" = path ] && { echo "$HOME/global"; exit 0; }
 [ "$PWD" = "$HOME/global" ] || exit 9
 echo '${JSON.stringify(rewritten)}' >"$HOME/devbox/devbox.lock"`,
   );
@@ -242,9 +339,9 @@ test.each([
   const rooting = `nix-store --realise --add-root ${root} ${realpathSync(generation)}`;
   const log = readFileSync(join(home, "nix.log"), "utf8").trim().split("\n");
   if (fail === "none") {
-    expect(log).toEqual([rooting, "devbox global update", "nix-collect-garbage -d"]);
+    expect(log).toEqual(["devbox version update", rooting, "devbox global update", "nix-collect-garbage -d"]);
   } else {
-    expect(log).toEqual([rooting, "devbox global update"]);
+    expect(log).toEqual(["devbox version update", rooting, "devbox global update"]);
     expect(result.stderr.toString()).toContain("skipping nix-collect-garbage");
   }
 });
@@ -267,13 +364,15 @@ touch "$HOME/pi-done"`,
   stub(join(home, "scripts/python"), 'echo python-start; echo ready >"$HOME/python-ready"; exit 8');
   stub(
     join(bin, "uv"),
-    `echo uv-start
+    `[[ $1 == python ]] && exit 0
+echo uv-start
 read -r line <"$HOME/bun-ready"
 touch "$HOME/uv-done"`,
   );
   stub(
     join(bin, "npm"),
-    `read -r line <"$HOME/python-ready"
+    `[[ $1 == update ]] || { echo 12.0.0; exit 0; }
+read -r line <"$HOME/python-ready"
 echo npm-start
 echo ready >"$HOME/npm-ready"
 touch "$HOME/npm-done"`,
