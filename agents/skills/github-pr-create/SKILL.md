@@ -78,7 +78,7 @@ PR の作成時と毎回の本文更新時に、投稿先と承認範囲を確�
 
 投稿せず検査するには対象 checkout で `bun ~/dotfiles/scripts/pr-template-check.ts 本文.md` を使う。
 
-本文は先にファイルに保存する。承認を得たら、保存とは別のツール呼び出しで `gh pr create --draft --body-file 本文.md` か `gh pr edit <PR番号> --body-file 本文.md` を実行する。
+本文は先にファイルに保存する。承認を得たら、保存とは別のツール呼び出しで `gh pr create --draft --body-file 本文.md` か `gh pr edit <PR番号> --body-file 本文.md` を実行する。`--body-file` には保存済みのファイルのパスを直接書く。シェル変数や標準入力（`-`）では投稿前に本文を検査できない。
 
 投稿・更新後は `browser-verify` に従い、PR 本文と変更した Markdown で図・表・画像が正しく表示されるか GitHub 上で確認する。PR 作成後と追加 push 後は `github-pr-respond` で最新 head の CI を完了まで追い、レビューと未解決スレッドも確認する。
 
