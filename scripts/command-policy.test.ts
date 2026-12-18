@@ -582,3 +582,23 @@ test("gh pr create --dry-run is denied because it can still push", () => {
   expect(denyCommand("gh pr new -d --dry-run", "omp")).toContain("pr-template-check");
   expect(denyCommand("gh release create v1 --dry-run", "claude")).toBeUndefined();
 });
+
+test("an agent posts a review as a comment, never as an approval or a change request", () => {
+  for (const client of ["claude", "codex", "omp", "agy"] as const) {
+    for (const command of [
+      "gh pr review 12 --approve",
+      "gh pr review --request-changes --body-file review.md",
+      "gh pr review 12 --approve --body ok && echo done",
+    ]) {
+      expect(denyCommand(command, client)).toContain("--comment");
+    }
+  }
+  for (const command of [
+    "gh pr review 12 --comment --body-file review.md",
+    "gh pr create --draft --body-file body.md -a me -r you",
+    "gh pr view 12 --json reviewDecision",
+    "echo 'gh pr review --approve'",
+  ]) {
+    expect(denyCommand(command, "claude")).toBeUndefined();
+  }
+});

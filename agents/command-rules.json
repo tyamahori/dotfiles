@@ -219,6 +219,16 @@
       "reason": "`playwright-cli close-all` and `kill-all` are blocked: they close every browser session on the machine, including other agents' and the user's. Close only the session you opened: `playwright-cli -s=<name> close` (`playwright-cli list` shows the names). If your own session is stuck, report it to the user instead of killing all daemons."
     },
     {
+      "id": "gh-pr-review-verdict",
+      "matcher": "command",
+      "commands": [
+        { "executables": ["gh"], "subcommand": "pr", "anyArgPattern": "^--(?:approve|request-changes)$" }
+      ],
+      "clients": ["claude", "codex", "omp", "agy"],
+      "replacement": { "type": "native-tool" },
+      "reason": "`gh pr review --approve` and `--request-changes` are blocked: whether a PR may merge is the person's decision. Post the review with `--comment`."
+    },
+    {
       "id": "playwright-session",
       "matcher": "command",
       "commands": [
