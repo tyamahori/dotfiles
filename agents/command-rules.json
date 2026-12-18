@@ -219,12 +219,55 @@
       "reason": "`playwright-cli close-all` and `kill-all` are blocked: they close every browser session on the machine, including other agents' and the user's. Close only the session you opened: `playwright-cli -s=<name> close` (`playwright-cli list` shows the names). If your own session is stuck, report it to the user instead of killing all daemons."
     },
     {
+      "id": "gh-pr-review-verdict",
+      "matcher": "command",
+      "commands": [
+        { "executables": ["gh"], "subcommand": "pr", "anyArgPattern": "^--(?:approve|request-changes)$" }
+      ],
+      "clients": ["claude", "codex", "omp", "agy"],
+      "replacement": { "type": "native-tool" },
+      "reason": "`gh pr review --approve` and `--request-changes` are blocked: whether a PR may merge is the person's decision. Post the review with `--comment`."
+    },
+    {
+      "id": "playwright-session",
+      "matcher": "command",
+      "commands": [
+        {
+          "executables": ["playwright-cli"],
+          "anyArgPattern": "^(?:open|goto|snapshot|click|fill|type|press|screenshot|close|video-start|video-stop|video-show-actions)$",
+          "noArgPattern": "^(?:-s(?:=.*)?|--session(?:=.*)?|--help|-h)$"
+        }
+      ],
+      "clients": ["claude", "codex", "omp", "agy"],
+      "replacement": { "type": "native-tool" },
+      "reason": "`playwright-cli` without a named session uses the shared default session, which another agent or task may be driving. Name one per task and pass it on every command: `playwright-cli -s=<task> open <url>` … `playwright-cli -s=<task> close`."
+    },
+    {
       "id": "biome-directory",
       "matcher": "command",
       "commands": [{ "executables": ["biome"], "anyArgPattern": "^(?:\\.{1,2}|.*/)$" }],
       "clients": ["claude", "codex", "omp", "agy"],
       "replacement": { "type": "native-tool" },
       "reason": "Biome on `.` or a directory is blocked: it follows symlinks out of the repository and rewrites what it finds there. Pass the files explicitly: `biome format --write a.ts b.ts` (list them with `git diff --name-only` or `git ls-files '*.ts'`)."
+    },
+    {
+      "id": "gh-pr-dry-run",
+      "matcher": "command",
+      "commands": [{ "executables": ["gh"], "subcommand": "pr", "anyArgPattern": "^--dry-run$" }],
+      "clients": ["claude", "codex", "omp", "agy"],
+      "replacement": { "type": "native-tool" },
+      "reason": "`gh pr create --dry-run` is blocked: it can still push the branch. To check a PR body without posting, run `bun ~/dotfiles/scripts/pr-template-check.ts <body.md>` in the target checkout."
+    },
+    {
+      "id": "unattended-cli-stdin",
+      "matcher": "command",
+      "commands": [
+        { "executables": ["claude", "agy"], "anyArgPattern": "^(?:-p|--print)$", "requireNoStdin": true },
+        { "executables": ["codex"], "anyArgPattern": "^exec$", "requireNoStdin": true }
+      ],
+      "clients": ["claude", "codex", "omp", "agy"],
+      "replacement": { "type": "native-tool" },
+      "reason": "Unattended `codex exec`, `claude -p`, and `agy -p` wait on an inherited stdin and can hang. Give the call an explicit stdin: append `</dev/null`, pipe the prompt in, or pass it with `< file` or a heredoc."
     }
   ]
 }

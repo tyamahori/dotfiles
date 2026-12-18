@@ -2,7 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { promptTail } from "./agent-batch.ts";
+import { type Brief, promptTail, scopeOverlap } from "./agent-batch.ts";
 
 const cli = resolve(import.meta.dir, "agent-batch");
 const dir = mkdtempSync(join(tmpdir(), "agent-batch-"));
@@ -24,9 +24,17 @@ function agent(name: string, script: string): string {
   chmodSync(path, 0o755);
   return path;
 }
+// The worker edits the file its prompt names ("Make <file> say done.").
 const worker = agent(
   "worker",
-  'printf "%s\\n" "$1" >prompt.seen\necho done >src/app.txt\ngit add src/app.txt\ngit -c core.hooksPath=/dev/null commit -q -m work',
+  [
+    'printf "%s\\n" "$1" >prompt.seen',
+    String.raw`file=$(printf '%s\n' "$1" | sed -n 's/^Make \(.*\) say done\.$/\1/p')`,
+    'mkdir -p "$(dirname "$file")"',
+    'echo done >"$file"',
+    'git add -- "$file"',
+    "git -c core.hooksPath=/dev/null commit -q -m work",
+  ].join("\n"),
 );
 const idler = agent("idler", "echo 'I am finished'");
 
@@ -57,11 +65,16 @@ function project(name: string) {
 }
 
 const RED = "goal: app says done\nchecks:\n  - grep -q done src/app.txt\nscope:\n  - src/**";
+/** A brief for one file of its own, so it shares nothing with RED or with another `own`. */
+const own = (file: string): [string, string] => [
+  `goal: ${file} says done\nchecks:\n  - grep -q done ${file}\nscope:\n  - ${file}`,
+  `Make ${file} say done.`,
+];
 
 test("each brief gets its own branch and worktree, and the verdict is the runner's verification", () => {
   const p = project("two");
   const a = p.brief("first", RED);
-  const b = p.brief("second", RED);
+  const b = p.brief("second", ...own("lib/second.txt"));
   const r = p.batch("--agent-cmd", `${worker} {prompt}`, "--jobs", "2", a, b);
 
   expect(r.status).toBe(0);
@@ -69,7 +82,7 @@ test("each brief gets its own branch and worktree, and the verdict is the runner
   expect(r.out).toMatch(/\| first \| met \|/);
   // The work is on the batch branches; the checkout the person is using is untouched.
   expect(p.git("show", "batch/first:src/app.txt")).toBe("done");
-  expect(p.git("show", "batch/second:src/app.txt")).toBe("done");
+  expect(p.git("show", "batch/second:lib/second.txt")).toBe("done");
   expect(readFileSync(join(p.root, "src/app.txt"), "utf8")).toBe("todo\n");
   expect(p.git("status", "--porcelain")).toBe("");
   // The agent received the brief's body, the time budget, and the standing instructions.
@@ -99,7 +112,7 @@ test("an agent that reports success without doing the work is recorded as unmet"
 
 test("a brief whose checks already pass is not started, and the others still run", () => {
   const p = project("weak");
-  const weak = p.brief("weak", "goal: g\nchecks:\n  - 'true'");
+  const weak = p.brief("weak", "goal: g\nchecks:\n  - 'true'\nscope:\n  - lib/**");
   const good = p.brief("good", RED);
   const r = p.batch("--agent-cmd", `${worker} {prompt}`, weak, good);
   expect(r.status).toBe(1);
@@ -139,4 +152,107 @@ test("an agent that outlives the time limit is stopped and the brief stays unmet
   const r = p.batch("--agent-cmd", `${sleeper} {prompt}`, "--timeout-minutes", "0.01", p.brief("slow", RED));
   expect(r.status).toBe(1);
   expect(r.out).toMatch(/\| slow \| unmet \| .*time limit/);
+});
+
+// Two briefs that can touch one file both pass and then conflict at merge.
+
+const scoped = (slug: string, ...scope: string[]): Brief => ({
+  slug,
+  goal: "g",
+  checks: ["false"],
+  evidence: [],
+  scope,
+  guard: false,
+  body: "b",
+});
+const HEAD_FILES = ["src/app.txt", "src/a/one.txt", "src/sub/x.txt", "docs/日本語 メモ.md", ".env.example"];
+
+test.each([
+  ["the same glob", ["src/**"], ["src/**"]],
+  ["a glob and a file at HEAD it matches", ["src/**"], ["src/app.txt"]],
+  ["different globs that share a file at HEAD", ["src/*.txt"], ["**/app.txt"]],
+  ["brace alternatives", ["src/{a,b}/one.txt"], ["src/a/**"]],
+  ["a dotfile", [".env*"], ["**/.env.example"]],
+  ["a non-ASCII name with a space", ["docs/日本語*"], ["docs/*メモ.md"]],
+  ["a file one brief creates, matched by the other's glob", ["src/new-a.ts"], ["src/new-*.ts"]],
+  ["the same new file", ["gen/out.json"], ["gen/out.json"]],
+  ["no scope on one side", [], ["lib/**"]],
+])("scopes overlap: %s", (_name, a, b) => {
+  expect(scopeOverlap(scoped("a", ...a), scoped("b", ...b), HEAD_FILES)).toBeString();
+  expect(scopeOverlap(scoped("b", ...b), scoped("a", ...a), HEAD_FILES)).toBeString();
+});
+
+test.each([
+  ["separate directories", ["src/a/**"], ["src/sub/**"]],
+  ["a single star stays in its directory", ["src/*"], ["src/sub/**"]],
+  ["a new file outside the other's glob", ["gen/out.json"], ["src/**"]],
+])("scopes do not overlap: %s", (_name, a, b) => {
+  expect(scopeOverlap(scoped("a", ...a), scoped("b", ...b), HEAD_FILES)).toBeUndefined();
+});
+
+test("overlapping briefs are refused before any agent starts, naming each pair", () => {
+  const p = project("overlap");
+  mkdirSync(join(p.root, "docs"));
+  writeFileSync(join(p.root, "docs/日本語 メモ.md"), "todo\n");
+  p.git("add", "-A");
+  p.git("commit", "-q", "-m", "docs");
+  const launched = join(dir, "overlap.launched");
+  const marker = agent("marker", `echo x >>${launched}`);
+  const refused = (...briefs: string[]) => {
+    const r = p.batch("--agent-cmd", `${marker} {prompt}`, ...briefs);
+    expect(r.status).toBe(2);
+    expect(p.git("branch", "--list", "batch/*")).toBe("");
+    expect(() => readFileSync(launched)).toThrow();
+    return r.err;
+  };
+
+  const first = p.brief("first", ...own("lib/first.txt"));
+  const err = refused(first, p.brief("second", RED), p.brief("third", ...own("src/app.txt")));
+  expect(err).toContain("second and third overlap: both may touch src/app.txt");
+  expect(err).not.toContain("first and");
+
+  // -z listing: Git would otherwise quote this name and no glob would match it.
+  const ja = (slug: string, glob: string) => p.brief(slug, `goal: g\nchecks:\n  - 'false'\nscope:\n  - "${glob}"`);
+  expect(refused(ja("ja-one", "docs/日本語*"), ja("ja-two", "docs/*メモ.md"))).toContain("ja-one and ja-two overlap");
+
+  // Without a scope a brief may touch anything, so it cannot share a batch.
+  expect(refused(first, p.brief("open", "goal: g\nchecks:\n  - 'false'"))).toContain("open declares no scope");
+
+  // Worktrees start from HEAD, so a file dropped from the index alone still counts.
+  p.git("rm", "-q", "--cached", "src/app.txt");
+  const glob = (slug: string, pattern: string) =>
+    p.brief(slug, `goal: g\nchecks:\n  - 'false'\nscope:\n  - "${pattern}"`);
+  expect(refused(glob("star", "src/*"), glob("deep", "**/app.txt"))).toContain("star and deep overlap");
+});
+
+test("a brief alone runs whatever its scope, and its own globs may overlap", () => {
+  const p = project("alone");
+  const unscoped = p.brief("unscoped", "goal: g\nchecks:\n  - grep -q done src/app.txt");
+  expect(p.batch("--agent-cmd", `${worker} {prompt}`, unscoped).status).toBe(0);
+  const twice = p.brief(
+    "twice",
+    "goal: g\nchecks:\n  - grep -q done lib/a.txt\nscope:\n  - lib/**\n  - lib/a.txt",
+    "Make lib/a.txt say done.",
+  );
+  expect(p.batch("--agent-cmd", `${worker} {prompt}`, twice).status).toBe(0);
+});
+
+test("an agent command that cannot start leaves the brief unmet and the summary intact", () => {
+  const p = project("missing-agent");
+  const r = p.batch("--agent-cmd", "no-such-agent-binary {prompt}", p.brief("lost", RED));
+  expect(r.status).toBe(1);
+  expect(r.out).toMatch(/\| lost \| unmet \| .*agent could not start/);
+});
+
+test("overlap is not judged from an empty list when HEAD cannot be read", () => {
+  const root = join(dir, "no-commit");
+  mkdirSync(root);
+  Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: root, env });
+  const briefs = project("no-commit-briefs");
+  const r = Bun.spawnSync(
+    [cli, "--agent-cmd", `${idler} {prompt}`, briefs.brief("a", ...own("a.txt")), briefs.brief("b", ...own("b.txt"))],
+    { cwd: root, env },
+  );
+  expect(r.exitCode).toBe(2);
+  expect(r.stderr.toString()).toContain("cannot list the files at HEAD");
 });

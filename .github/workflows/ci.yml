@@ -40,8 +40,8 @@ jobs:
           curl -fsSLo "$RUNNER_TEMP/sqruff.tgz" https://github.com/quarylabs/sqruff/releases/download/v0.44.0/sqruff-linux-x86_64-musl.tar.gz
           echo "3d0dd223770e99fb17199c16327bdf15bf238261a001815aa172f140817d7e9a  $RUNNER_TEMP/sqruff.tgz" | sha256sum -c -
           tar xzf "$RUNNER_TEMP/sqruff.tgz" -C "$bin"
-          curl -fsSLo "$bin/biome" https://github.com/biomejs/biome/releases/download/%40biomejs%2Fbiome%402.6.8/biome-linux-x64
-          echo "fc1cb7c6664d6fa315144f58bd03096ee5d035e641538840a80262d59203d5dd  $bin/biome" | sha256sum -c -
+          curl -fsSLo "$bin/biome" https://github.com/biomejs/biome/releases/download/%40biomejs%2Fbiome%402.6.10/biome-linux-x64
+          echo "9a81ccc455f1705939cd3220f8b5bc77cd726e2ab81cb7e9e60ecf1b1421bfc6  $bin/biome" | sha256sum -c -
           chmod +x "$bin/biome"
           curl -fsSLo "$RUNNER_TEMP/oxlint.tgz" https://github.com/oxc-project/oxc/releases/download/oxlint_v1.97.0/oxlint-x86_64-unknown-linux-gnu.tar.gz
           echo "4bec99880b5826776df4e1bf46f51c80258bd4807281e4bd6a0dba4212dbcef2  $RUNNER_TEMP/oxlint.tgz" | sha256sum -c -

@@ -493,7 +493,7 @@ documents is in [`docs/design-skills.md`](docs/design-skills.md).
 
 ### Japanese prose review
 
-Claude Code, Codex, and OMP run the same Japanese prose review around file
+Claude Code, Codex, OMP, and Antigravity run the same Japanese prose review around file
 edits. The runtime-specific adapters capture the file's pre-edit findings and
 call `scripts/japanese-prose-lint` when the agent tries to finish. Only findings
 introduced by that agent are reported. The first report asks the agent to
@@ -603,7 +603,7 @@ Global skills that were removed on purpose (Cloudflare vendor packs,
 Claude Code caps its skill listing at `contextWindow × 4 × 0.01` characters
 (8k on a 200k window) and drops whole descriptions past that cap in priority
 order; `claude/settings.json` raises `skillListingBudgetFraction` to `0.03125`
-(1/32: exact in binary, so every JSON writer prints the same text) and sets 61
+(1/32: exact in binary, so every JSON writer prints the same text) and sets the
 rarely invoked global skills (marketing, Strix, `claude-api`, `mcp-builder`) to
 `name-only` plus `freee-api-skill` to `off`, keeping `/skill` invocation
 available without carrying their full descriptions on every 1M-window turn.
@@ -639,7 +639,7 @@ rules from `~/.claude/settings.local.json`), which
 `~/.gemini/antigravity-cli/settings.json` without touching machine-local keys
 (`trustedWorkspaces`, `model`, `gcp`) or user-added `/permissions` entries.
 `scripts/link` also links `antigravity/skills.json` to `~/.gemini/config/skills.json`
-to exclude disabled, bulk manual-only, and OMP/Codex-only skills (kept in sync with
+to exclude disabled, retired, bulk manual-only, and OMP/Codex-only skills (kept in sync with
 `agents/skill-policy.json` by `scripts/skill-policy.test.ts` across Claude's
 `skillOverrides`, OMP's `ignoredSkills`/`manualSkills`, Codex's `[[skills.config]]`,
 and Antigravity's `skills.json`) so Antigravity's 20,000-token shared
@@ -1059,8 +1059,10 @@ itself mutual review.
   reviews use `.agent-msgs/<flow>` as the ledger and must pass
   `review-flow.py require-closed --dir .agent-msgs/<flow>`.
 
-The omp-herdr-collab scripts exit unless `HERDR_ENV=1`, so Herdr sessions are
-never operated from outside.
+The omp-herdr-collab scripts that act on panes (`spawn.sh`, `send.sh`,
+`despawn.sh`, `pi-opinion.py`) exit unless `HERDR_ENV=1`, so Herdr sessions are
+never operated from outside. `inbox.sh` and `review-flow.py` only read and
+validate the ledger files and carry no such guard.
 
 Sources of truth (this section is only the human entry point): the review
 contract, tags/templates, lifecycle, validator, and Herdr transport live in

@@ -70,7 +70,7 @@
 
 ## 新しいマシンでの導入は自動
 
-3ホストとも dotfiles の適用で入ります。手動のインストールコマンドは不要です。
+4ホストとも dotfiles の適用で入ります。手動のインストールコマンドは不要です。
 
 - **OMP**: `scripts/omp-plugins`（`./scripts/setup` と `omp-apply` が呼ぶ）が marketplace 登録とインストールを再現します。
 - **Codex**: `scripts/agent-tools`（`./scripts/setup` が呼ぶ）が未インストールのときだけ marketplace 登録とインストールを実行します。

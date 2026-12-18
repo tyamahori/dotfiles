@@ -465,11 +465,39 @@ test("playwright-cli close-all/kill-all are denied even after a session option; 
     }
   }
   for (const command of [
-    "playwright-cli close",
     "playwright-cli -s=checkout close",
     "playwright-cli list",
     "playwright-cli -s=checkout open http://localhost:3000",
     "echo 'playwright-cli close-all'",
+  ]) {
+    expect(denyCommand(command, "claude")).toBeUndefined();
+  }
+});
+
+test("playwright-cli page commands need a named session", () => {
+  for (const client of ["claude", "codex", "omp", "agy"] as const) {
+    for (const command of [
+      "playwright-cli open http://localhost:3000",
+      "playwright-cli snapshot",
+      "playwright-cli click e12",
+      "playwright-cli screenshot --filename=.agent-msgs/screenshots/a.png",
+      "playwright-cli close",
+      "PLAYWRIGHT_MCP_OUTPUT_DIR=/tmp/x playwright-cli video-start a.webm",
+      "playwright-cli -s=a open http://localhost:3000 && playwright-cli snapshot",
+    ]) {
+      expect(denyCommand(command, client)).toContain("-s=<task>");
+    }
+  }
+  for (const command of [
+    "playwright-cli -s=checkout open http://localhost:3000",
+    "playwright-cli -s checkout snapshot",
+    "playwright-cli --session=checkout click e12",
+    "PLAYWRIGHT_MCP_OUTPUT_DIR=/tmp/x playwright-cli -s=checkout screenshot --filename=a.png",
+    "playwright-cli open --help",
+    "playwright-cli --help",
+    "playwright-cli --version",
+    "playwright-cli list",
+    "echo 'playwright-cli open http://localhost:3000'",
   ]) {
     expect(denyCommand(command, "claude")).toBeUndefined();
   }
@@ -509,4 +537,68 @@ test("system package installs are denied like other ad hoc global installs", () 
 test("agents may not launch hunk's watch session", () => {
   expect(denyCommand("hunk diff --watch", "omp")).toBeDefined();
   expect(denyCommand("hunk session list", "omp")).toBeUndefined();
+});
+
+test("unattended agent CLIs need an explicit stdin", () => {
+  for (const command of [
+    'claude -p "summarize"',
+    'claude --model m --print "x"',
+    'codex exec "fix it"',
+    'codex --model m exec "x"',
+    'agy -p "x"',
+    "claude -p", // would read the prompt from the inherited stdin
+    'claude -p "x" > out.txt 2>&1', // output redirections feed nothing
+    'claude -p "x" 3</dev/null', // another descriptor is not stdin
+    'claude -p "a" </dev/null && claude -p "b"', // each call needs its own
+    'true </dev/null; codex exec "x"',
+    'claude -p "x" | tee log.txt',
+    'claude -p "what does < mean"',
+  ]) {
+    expect(denyCommand(command, "claude")).toContain("</dev/null");
+  }
+  for (const command of [
+    'claude -p "x" </dev/null',
+    'claude -p "x" 0</dev/null > out.txt 2>&1',
+    "claude -p < prompt.md",
+    "git diff | claude -p review",
+    "git diff |\n codex exec -",
+    "codex exec - <<EOF\nfix\nEOF",
+    'claude -p <<< "hello"',
+    "claude",
+    "claude --permission-mode plan",
+    "codex resume --last",
+    "echo 'claude -p x; codex exec y'",
+  ]) {
+    expect(denyCommand(command, "claude")).toBeUndefined();
+  }
+  for (const client of ["codex", "omp", "agy"] as const) expect(denyCommand("agy -p x", client)).toBeDefined();
+  expect(denyCommand("claude -p x", "copilot")).toBeUndefined();
+});
+
+test("gh pr create --dry-run is denied because it can still push", () => {
+  expect(denyCommand("gh pr create --draft --dry-run --title t --body-file b.md", "claude")).toContain(
+    "pr-template-check",
+  );
+  expect(denyCommand("gh pr new -d --dry-run", "omp")).toContain("pr-template-check");
+  expect(denyCommand("gh release create v1 --dry-run", "claude")).toBeUndefined();
+});
+
+test("an agent posts a review as a comment, never as an approval or a change request", () => {
+  for (const client of ["claude", "codex", "omp", "agy"] as const) {
+    for (const command of [
+      "gh pr review 12 --approve",
+      "gh pr review --request-changes --body-file review.md",
+      "gh pr review 12 --approve --body ok && echo done",
+    ]) {
+      expect(denyCommand(command, client)).toContain("--comment");
+    }
+  }
+  for (const command of [
+    "gh pr review 12 --comment --body-file review.md",
+    "gh pr create --draft --body-file body.md -a me -r you",
+    "gh pr view 12 --json reviewDecision",
+    "echo 'gh pr review --approve'",
+  ]) {
+    expect(denyCommand(command, "claude")).toBeUndefined();
+  }
 });

@@ -11,7 +11,7 @@ const TEMPLATES = [
   "docs/pull_request_template.md",
   "docs/PULL_REQUEST_TEMPLATE.md",
 ];
-const TOPICS = {
+export const TOPICS = {
   summary: ["概要", "変更概要", "summary", "overview"],
   impact: ["影響範囲", "影響", "impact", "scope"],
   verification: ["検証結果", "検証サマリー", "動作確認", "test plan", "testing", "verification"],
