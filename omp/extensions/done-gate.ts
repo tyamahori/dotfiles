@@ -18,7 +18,7 @@ type ExtensionApi = {
 
 // コマンド位置（行頭か ; & | ( の直後）の呼び出しだけを見る。status や引数中の文字列は印にしない。
 // 正規表現 1 本で書くとパス部分の照合がバックトラックで二乗時間になるので、区切ってから語で見る。
-function owningCall(command: string): boolean {
+export function owningCall(command: string): boolean {
   return command.split(/[;&|(\n]/).some((part) => {
     const [program, subcommand] = part.trim().split(/\s+/);
     return program?.split("/").pop() === "done-contract" && /^(?:new|add|verify)\b/.test(subcommand ?? "");

@@ -115,8 +115,9 @@ export function worktree(root: string, base: string): Worktree {
   return { state: digest.digest("hex"), changed };
 }
 
-export function load(root: string): Contract | undefined {
-  const file = join(root, CONTRACT_PATH);
+export function load(root: string, archivedId?: string): Contract | undefined {
+  if (archivedId !== undefined && !/^dc-[a-f0-9]{8}$/.test(archivedId)) throw Error("Invalid archive id");
+  const file = archivedId ? join(root, ARCHIVE_DIR, `${archivedId}.json`) : join(root, CONTRACT_PATH);
   if (!existsSync(file)) return undefined;
   return JSON.parse(readFileSync(file, "utf8")) as Contract;
 }

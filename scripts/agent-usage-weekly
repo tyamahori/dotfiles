@@ -10,13 +10,17 @@ set -euo pipefail
 # The profile bin is addressed directly instead of `devbox global shellenv`:
 # under launchd that needs nix on PATH and fails otherwise, silently leaving
 # the ccusage sections of the report empty.
-export PATH="$HOME/.local/share/devbox/global/default/.devbox/nix/profile/default/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+export PATH="$HOME/.local/share/devbox/global/default/.devbox/nix/profile/default/bin:$HOME/.local/bin:$HOME/.bun/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 
 DAYS=7
 CHURN_WARN=25 # 8/16 の churn 50% 事件後、14% まで改善した実測に合わせた早期警戒線
 STATE_DIR="$HOME/.local/state/agent-usage"
 mkdir -p "$STATE_DIR"
 REPORT="$STATE_DIR/weekly-$(date +%Y-%m-%d).md"
+
+# Keep the usage report independent of model availability.
+quality_status=0
+bun run --config=/dev/null --no-install --no-env-file "$HOME/dotfiles/scripts/omp-quality-weekly.ts" </dev/null || quality_status=$?
 
 snapshot_status=0
 bash "$HOME/dotfiles/agents/skills/agent-usage-review/scripts/snapshot.sh" --days "$DAYS" >"$REPORT" || snapshot_status=$?
@@ -42,3 +46,4 @@ if [ -n "$churn" ] && [ "$churn" -gt "$CHURN_WARN" ]; then
 	body="警告: セッション交代を推奨 — $body"
 fi
 osascript -e "display notification \"$body\" with title \"agent-usage 週次\""
+exit "$quality_status"

@@ -1,0 +1,100 @@
+import { expect, test } from "bun:test";
+import { assess, response, review } from "../lib/quality.ts";
+
+const gpt = "openai-codex/gpt-example";
+const claude = "anthropic/claude-example";
+const packet = {
+  requests: ["Set the value to 7", "Make it 8 instead"],
+  answer: "Changed it.",
+  evidence: ["value = 8"],
+};
+const first = { request: 1, requirement: "set the value", verdict: "PASS", evidence: "value = 8" };
+const second = { ...first, request: 2, requirement: "use 8" };
+const text = JSON.stringify({ items: [first, second] });
+
+test("each correction must be covered with real evidence, and every item must pass", () => {
+  expect(assess(text, packet).verdict).toBe("PASS");
+  expect(assess(text, { ...packet, answer: "value = 8", evidence: ["value = 7"] }).verdict).toBe("INCONCLUSIVE");
+  for (const verdict of ["FAIL", "INCONCLUSIVE"]) {
+    expect(assess(JSON.stringify({ items: [first, { ...second, verdict }] }), packet).verdict).toBe(verdict);
+  }
+  for (const items of [
+    [],
+    [first],
+    [first, first],
+    [null],
+    [first, { ...second, request: 0 }],
+    [first, { ...second, evidence: "imaginary" }],
+    [first, { ...second, verdict: "ok" }],
+  ]) {
+    expect(() => assess(JSON.stringify({ items }), packet)).toThrow();
+  }
+  expect(() => assess("not JSON", packet)).toThrow();
+  expect(() => assess(JSON.stringify({ verdict: "FAIL", items: [first, second] }), packet)).toThrow();
+});
+
+test("only a different known family can judge; a silent fallback cannot approve itself", async () => {
+  for (const [author, reviewer, expected] of [
+    [gpt, claude, "advisor"],
+    [claude, gpt, "slow"],
+  ]) {
+    const result = await review(packet, [author], async (role, _, data) => {
+      expect(role).toBe(expected);
+      expect(JSON.parse(data)).toEqual(packet);
+      return { model: reviewer, text };
+    });
+    expect(result.verdict).toBe("PASS");
+  }
+  await expect(review(packet, [gpt], async () => ({ model: "gpt-other", text }))).rejects.toThrow("same model family");
+});
+
+test("missing authors, mixed families, missing answer and restricted evidence never leave the process", async () => {
+  let sent = false;
+  const run = async () => {
+    sent = true;
+    return { model: claude, text };
+  };
+  for (const authors of [[], ["unknown"], [gpt, claude]]) await expect(review(packet, authors, run)).rejects.toThrow();
+  for (const answer of ["", "x".repeat(160001), "password=not-for-disclosure"]) {
+    await expect(review({ ...packet, answer }, [gpt], run)).rejects.toThrow();
+  }
+  for (const file of ['config.json:\n{"password": "example"}', JSON.stringify({ tail: '{"api_key":"example"}' })]) {
+    await expect(review({ ...packet, evidence: [file] }, [gpt], run)).rejects.toThrow("restricted");
+  }
+  expect(sent).toBe(false);
+});
+
+test("withhold credential-bearing source lines while preserving independently verifiable work", async () => {
+  const evidence = ["example.ts:\nconst password='fixture-value';\nvalue = 8"];
+  const result = await review({ ...packet, evidence }, [gpt], async (_, __, prompt) => {
+    expect(prompt).not.toContain("fixture-value");
+    expect(prompt).toContain("credential line withheld");
+    expect(prompt).toContain("value = 8");
+    return { model: claude, text };
+  });
+  expect(result.verdict).toBe("PASS");
+});
+
+test("ordinary variable references aren't credential values", async () => {
+  const evidence = [...packet.evidence, "const token = tokens[at];"];
+  const result = await review({ ...packet, evidence }, [gpt], async () => ({ model: claude, text }));
+  expect(result.verdict).toBe("PASS");
+});
+
+test("runtime identity and normal completion come from the actual response, never from the requested role", () => {
+  const message = {
+    role: "assistant",
+    provider: "anthropic",
+    model: "claude-example",
+    stopReason: "stop",
+    content: [
+      { type: "thinking", text: "hidden" },
+      { type: "text", text },
+    ],
+  };
+  const line = JSON.stringify({ type: "message_end", message });
+  expect(response(`{}\n${line}`, claude)).toEqual({ model: claude, text });
+  expect(() => response(line, gpt)).toThrow();
+  expect(() => response(line.replace('"stop"', '"length"'), claude)).toThrow();
+  expect(() => response("{}", claude)).toThrow();
+});
