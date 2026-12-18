@@ -493,7 +493,7 @@ documents is in [`docs/design-skills.md`](docs/design-skills.md).
 
 ### Japanese prose review
 
-Claude Code, Codex, and OMP run the same Japanese prose review around file
+Claude Code, Codex, OMP, and Antigravity run the same Japanese prose review around file
 edits. The runtime-specific adapters capture the file's pre-edit findings and
 call `scripts/japanese-prose-lint` when the agent tries to finish. Only findings
 introduced by that agent are reported. The first report asks the agent to
