@@ -268,6 +268,47 @@
       "clients": ["claude", "codex", "omp", "agy"],
       "replacement": { "type": "native-tool" },
       "reason": "Unattended `codex exec`, `claude -p`, and `agy -p` wait on an inherited stdin and can hang. Give the call an explicit stdin: append `</dev/null`, pipe the prompt in, or pass it with `< file` or a heredoc."
+    },
+    {
+      "id": "docker-context-use",
+      "matcher": "command",
+      "commands": [
+        { "executables": ["docker"], "subcommand": "context use", "globalValueFlags": "^(?:--config|-c|--context|-H|--host|-l|--log-level|--tlscacert|--tlscert|--tlskey)$" }
+      ],
+      "clients": ["claude", "codex", "omp", "agy"],
+      "replacement": { "type": "native-tool" },
+      "reason": "`docker context use` is blocked: it rewrites the user's default Docker context for every shell and tool. Target one operation instead: `docker --context <name> …`, or `DOCKER_CONTEXT=<name>` for a single command. If the default itself must change, ask the user to run it."
+    },
+    {
+      "id": "orb-reset",
+      "matcher": "command",
+      "commands": [
+        { "executables": ["orb", "orbctl"], "nextArgPattern": "^reset$" }
+      ],
+      "clients": ["claude", "codex", "omp", "agy"],
+      "replacement": { "type": "native-tool" },
+      "reason": "`orb reset` is blocked: it deletes every OrbStack container, image, volume, and machine. Diagnose first with `orb logs docker` and `docker system df -v`, remove only the named resource, and if a full reset is still needed, give the user the evidence and ask them to run it."
+    },
+    {
+      "id": "ctx7-interactive-setup",
+      "matcher": "command",
+      "commands": [
+        { "executables": ["ctx7"], "subcommand": "setup", "globalValueFlags": "^--base-url$" },
+        { "executables": ["ctx7"], "subcommand": "login", "globalValueFlags": "^--base-url$" }
+      ],
+      "clients": ["claude", "codex", "omp", "agy"],
+      "replacement": { "type": "native-tool" },
+      "reason": "`ctx7 setup` and `ctx7 login` are blocked: they are interactive and register MCP servers or store keys. Query without them: `CTX7_TELEMETRY_DISABLED=1 ctx7 --base-url https://context7.com docs <library-id> '<question>'`. On an auth or rate-limit error, say so and read the official documentation directly."
+    },
+    {
+      "id": "jbcontext-setup-agent",
+      "matcher": "command",
+      "commands": [
+        { "executables": ["jbcontext"], "nextArgPattern": "^setup-agent$" }
+      ],
+      "clients": ["claude", "codex", "omp", "agy"],
+      "replacement": { "type": "native-tool" },
+      "reason": "`jbcontext setup-agent` is blocked: it rewrites `agents/global-instructions.md`, `claude/settings.json`, and `codex/hooks.json` and re-registers the MCP server and hooks that this setup removed. Use `jbcontext search \"…\"` directly; there is nothing to set up."
     }
   ]
 }

@@ -9,7 +9,12 @@ type CommandMatch = {
   // build has no Grep/Glob tool (grep and find in its Bash are its embedded
   // search, verified 2.1.332), so denying them there leaves no way to search.
   clients?: Client[];
+  // One word, or a path of them (`context use`).
   subcommand?: string;
+  // Global options whose next word is their value (`docker --context x`,
+  // `ctx7 --base-url <url>`). With it, the subcommand is looked for after the
+  // executable's leading options; without it, right after the executable.
+  globalValueFlags?: string;
   nextArgPattern?: string;
   anyArgPattern?: string;
   // The shell expands a glob operand (`.env*`, `.e?v`) before the command
@@ -54,8 +59,18 @@ type RuleTable = { rules: Rule[] };
 const rules = (ruleTable as RuleTable).rules.map((rule) => ({
   ...rule,
   commands: rule.commands.map(
-    ({ nextArgPattern, anyArgPattern, noArgPattern, operandPattern, valueFlags, patternFlags, ...match }) => ({
+    ({
+      nextArgPattern,
+      anyArgPattern,
+      noArgPattern,
+      operandPattern,
+      valueFlags,
+      patternFlags,
+      globalValueFlags,
+      ...match
+    }) => ({
       ...match,
+      globalValueFlags: globalValueFlags ? new RegExp(globalValueFlags) : undefined,
       nextArgPattern: nextArgPattern ? new RegExp(nextArgPattern) : undefined,
       anyArgPattern: anyArgPattern ? new RegExp(anyArgPattern) : undefined,
       noArgPattern: noArgPattern ? new RegExp(noArgPattern) : undefined,
@@ -439,36 +454,21 @@ function executableName(word = ""): string {
 
 // git's global options that take the next word as their value; every other
 // leading option (`-P`, `--no-pager`, `-C<path>`, `--git-dir=<path>`) stands
-// alone. Other tools keep the subcommand right after the executable: their
-// value-taking options (`uv --directory <dir>`) differ per tool.
-const GIT_VALUE_OPTIONS = new Set([
-  "-C",
-  "-c",
-  "--exec-path",
-  "--git-dir",
-  "--work-tree",
-  "--namespace",
-  "--config-env",
-  "--super-prefix",
-]);
+// alone. Other tools differ per tool (`uv --directory <dir>`), so a rule names
+// theirs in `globalValueFlags`; without it the subcommand must come right
+// after the executable.
+const GIT_VALUE_OPTIONS = /^(?:-C|-c|--exec-path|--git-dir|--work-tree|--namespace|--config-env|--super-prefix)$/;
 
-function subcommandMatches(words: string[], index: number, subcommand: string): boolean {
-  if (executableName(words[index]) !== "git") return words[index + 1] === subcommand;
+function subcommandMatches(words: string[], index: number, subcommand: string, valueFlags?: RegExp): boolean {
+  const path = subcommand.split(" ");
+  const valueOptions = executableName(words[index]) === "git" ? GIT_VALUE_OPTIONS : valueFlags;
   let cursor = index + 1;
-  while (cursor < words.length) {
+  while (valueOptions && words[cursor]?.startsWith("-")) {
     const option = words[cursor];
-    if (option === "--") return words[cursor + 1] === subcommand;
-    if (GIT_VALUE_OPTIONS.has(option)) {
-      cursor += 2;
-      continue;
-    }
-    if (option.startsWith("-")) {
-      cursor += 1;
-      continue;
-    }
-    return option === subcommand;
+    cursor += option !== "--" && valueOptions.test(option) ? 2 : 1;
+    if (option === "--") break;
   }
-  return false;
+  return path.every((word, offset) => words[cursor + offset] === word);
 }
 
 function isSimpleWebFetch(args: string[]): boolean {
@@ -597,7 +597,7 @@ export function denyCommand(command: string, client: Client): string | undefined
       return commands.some(
         (match) =>
           match.executables.includes(executable) &&
-          (!match.subcommand || subcommandMatches(words, index, match.subcommand)) &&
+          (!match.subcommand || subcommandMatches(words, index, match.subcommand, match.globalValueFlags)) &&
           (!match.nextArgPattern || match.nextArgPattern.test(words[index + 1] ?? "")) &&
           (!match.anyArgPattern ||
             words
