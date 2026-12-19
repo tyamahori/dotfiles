@@ -111,6 +111,7 @@ global_skills=(
 	"web-app-penetration-testing usestrix/strix"
 	"portless vercel-labs/portless"
 	"oauth vercel-labs/portless"
+	"mole tw93/Mole"
 )
 for entry in "${global_skills[@]}"; do
 	read -r -a skill <<<"$entry"

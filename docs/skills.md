@@ -13,6 +13,11 @@ dotfiles で導入するスキルを、このリポジトリで OMP を起動し
 | 名前で呼ぶもの | [手動専用](#手動専用)・[マーケティング](#マーケティング)・[Strix](#strix) |
 | 一覧と手元の表示が違うとき | [CLI ごとの違い](#cli-ごとの違い)・[導入元と確認方法](#導入元と確認方法)・[導入宣言外のスキル](#導入宣言外のスキル) |
 
+## 新しく追加したスキル
+
+| スキル | 選び方 | 配布元の説明 |
+| --- | --- | --- |
+| `mole` | 自動候補 | Drive the Mole CLI \(\`mo\`\) on macOS or Windows: find what uses disk space, preview and run cleanup, uninstall apps, and read system health and cleanup history. Use before running any \`mo\` command. Not for editing Mole source code. |
 <!-- skill-catalog -->
 
 ## 設計と実装
@@ -336,6 +341,7 @@ marketing-plan pack/coreyhaines31/marketingskills:7ca189e2df14f776
 marketing-psychology pack/coreyhaines31/marketingskills:b3ad4d96190a0c43
 mcp-builder global/anthropics/skills:aedc394b83ca8b27
 model-migration-review repo:cb5f2db43c29fa9c
+mole global/tw93/Mole:e094a2e5db5dfaf3
 natural-japanese repo:6edbf5816c522fce
 nondesigner-design repo:8d85ed0a13c7bee5
 oauth global/vercel-labs/portless:b1fd7e3f4383e7d9
