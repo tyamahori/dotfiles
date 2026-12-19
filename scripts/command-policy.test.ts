@@ -602,3 +602,61 @@ test("an agent posts a review as a comment, never as an approval or a change req
     expect(denyCommand(command, "claude")).toBeUndefined();
   }
 });
+
+test("a subcommand path is found after the executable's value-taking global options", () => {
+  for (const command of [
+    "docker context use orbstack",
+    "/usr/local/bin/docker context use orbstack",
+    "DOCKER_HOST=unix:///tmp/x.sock command docker context use orbstack",
+    "docker -D --log-level debug context use orbstack",
+    "docker --context orbstack context use default",
+    "if docker context ls | grep -q orbstack; then docker context use orbstack; fi",
+  ]) {
+    expect(denyCommand(command, "claude")).toContain("docker --context <name>");
+  }
+  for (const command of [
+    "docker context ls",
+    "docker context use --help",
+    "docker context inspect orbstack",
+    "docker --context orbstack ps",
+    "docker --context use ps",
+    "DOCKER_CONTEXT=orbstack docker compose up -d",
+    "docker run --rm alpine echo context use",
+    "docker run --rm alpine sh -c 'docker context use x'",
+    "echo 'docker context use orbstack'",
+  ]) {
+    expect(denyCommand(command, "claude")).toBeUndefined();
+  }
+  expect(denyCommand("docker context use orbstack", "copilot")).toBeUndefined();
+});
+
+test("setup commands that rewrite user or repository state are denied, their read-only siblings are not", () => {
+  for (const [command, hint] of [
+    ["orb reset", "orb logs docker"],
+    ["yes | /opt/homebrew/bin/orbctl reset", "orb logs docker"],
+    ["ctx7 setup --claude", "ctx7 --base-url https://context7.com docs"],
+    [
+      "CTX7_TELEMETRY_DISABLED=1 ctx7 --base-url https://context7.com login",
+      "ctx7 --base-url https://context7.com docs",
+    ],
+    ["echo start; jbcontext setup-agent claude", "jbcontext search"],
+  ]) {
+    for (const client of ["claude", "codex", "omp", "agy"] as const) {
+      expect(denyCommand(command, client)).toContain(hint);
+    }
+  }
+  for (const command of [
+    "orb logs docker",
+    "orb reset --help",
+    "orb -m devvm git reset --hard HEAD",
+    "ctx7 --help",
+    "ctx7 login -h",
+    "jbcontext setup-agent --help",
+    "CTX7_TELEMETRY_DISABLED=1 ctx7 --base-url https://context7.com docs /vercel/next.js login",
+    "ctx7 library better-auth setup",
+    "jbcontext search setup-agent",
+    "jbcontext config get skip-agents-on-upgrade",
+  ]) {
+    expect(denyCommand(command, "codex")).toBeUndefined();
+  }
+});

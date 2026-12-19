@@ -24,6 +24,9 @@ function setupRepo() {
     copyFileSync(join(hooks, hook), join(repo, "git/hooks", hook));
     chmodSync(join(repo, "git/hooks", hook), 0o755);
   }
+  mkdirSync(join(repo, "scripts"));
+  copyFileSync(resolve(hooks, "../../scripts/model-pins"), join(repo, "scripts/model-pins"));
+  chmodSync(join(repo, "scripts/model-pins"), 0o755);
   // The machine-global checks have their own tests; here they only need to pass.
   writeFileSync(join(repo, "git/global-hooks/pre-commit"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   const sh = (cmd: string) =>
@@ -81,4 +84,59 @@ test.each<[string, boolean]>([
 
   expect(result.exitCode).toBe(0);
   expect(result.stderr.toString().includes("restart running OMP sessions")).toBe(notified);
+});
+
+// The pins are whatever `scripts/model-pins show` lists; a line regex on the
+// diff used to miss advisorModel and the fallback chains.
+test.each<[string, string, string, string | undefined]>([
+  [
+    "claude/settings.json",
+    '{"model": "a", "advisorModel": "b"}\n',
+    '{"model": "a", "advisorModel": "c"}\n',
+    "+claude\tadvisorModel\tc",
+  ],
+  ["claude/settings.json", '{"model": "a", "theme": "x"}\n', '{"model": "a", "theme": "y"}\n', undefined],
+  [
+    "codex/config.toml",
+    'model = "a"\n\n[profiles.x]\nmodel = "b"\n',
+    'model = "a"\n\n[profiles.x]\nmodel = "c"\n',
+    undefined,
+  ],
+  [
+    "omp/config.yml",
+    "modelRoles:\n  slow: p/a\nretry:\n  fallbackChains:\n    p/a:\n      - p/b\n",
+    "modelRoles:\n  slow: p/a\nretry:\n  fallbackChains:\n    p/a:\n      - p/c\n",
+    "+omp\tretry.fallbackChains.p/a\tp/c",
+  ],
+])("a staged change to %s warns only when a model pin changed (%#)", (path, before, after, warned) => {
+  const { sh, write } = setupRepo();
+  write("claude/settings.json", path === "claude/settings.json" ? before : '{"model": "a"}\n');
+  write("codex/config.toml", path === "codex/config.toml" ? before : 'model = "a"\n');
+  write("omp/config.yml", path === "omp/config.yml" ? before : "modelRoles:\n  slow: p/a\n");
+  sh("git add -A && git commit -q -m base --no-verify");
+  writeFileSync(join(dir!, "repo", path), after);
+  sh(`git add -- ${path}`);
+
+  const result = sh("git commit -q -m change -m why");
+
+  expect(result.exitCode).toBe(0);
+  const stderr = result.stderr.toString();
+  expect(stderr.includes("model pin changed without a journal entry")).toBe(warned !== undefined);
+  if (warned) expect(stderr).toContain(warned);
+});
+
+test("a model pin change committed with its journal entry does not warn", () => {
+  const { sh, write } = setupRepo();
+  write("claude/settings.json", '{"model": "a"}\n');
+  write("codex/config.toml", 'model = "a"\n');
+  write("omp/config.yml", "modelRoles:\n  slow: p/a\n");
+  sh("git add -A && git commit -q -m base --no-verify");
+  writeFileSync(join(dir!, "repo/claude/settings.json"), '{"model": "b"}\n');
+  write("agents/skills/model-migration-review/journal.md", "reviewed\n");
+  sh("git add -A");
+
+  const result = sh("git commit -q -m change -m why");
+
+  expect(result.exitCode).toBe(0);
+  expect(result.stderr.toString()).not.toContain("model pin changed");
 });

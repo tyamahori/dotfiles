@@ -24,8 +24,7 @@ docker buildx ls
 Inspect `DOCKER_HOST`, `DOCKER_CONTEXT`, `COMPOSE_FILE`, and
 `COMPOSE_PROJECT_NAME` without dumping the whole environment. `DOCKER_CONTEXT`
 overrides `DOCKER_HOST` and the saved context; explicit CLI flags take
-precedence. Use `docker --context <name> …` for an operation rather than
-silently changing the user's default with `docker context use`.
+precedence. Use `docker --context <name> …` for an operation.
 
 On macOS, OrbStack's engine normally uses the `orbstack` context. A project's
 `devvm` runs its own Docker Engine **inside the Linux machine**; do not run
@@ -204,7 +203,7 @@ malicious code. Do not promise a hard sandbox from machine isolation.
 
 Inspect `docker system df -v` and the intended builder's `docker buildx du`
 before proposing disk cleanup. Never default to global `prune`, `down -v`,
-`orb reset`, or engine restarts. `orb logs docker` diagnoses engine problems;
+or engine restarts. `orb logs docker` diagnoses engine problems;
 `orb debug <container>` can inspect minimal/read-only containers without
 adding tools to their image, but requires OrbStack Pro.
 

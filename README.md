@@ -520,7 +520,7 @@ same binary during setup and updates. Open a new agent session to discover
 Most third-party skills are installed with `npx -y skills@latest add <owner/repo> -g`
 into `~/.agents/skills/` and tracked by `~/.agents/.skill-lock.json`;
 the machine-wide ones are declared in `global_skills` in `scripts/agent-tools`, and
-`npx -y skills@latest update -g` keeps them current (`@latest` stops npx from
+`npx -y skills@latest update -g -y` keeps them current (`@latest` stops npx from
 running any other `skills` binary on PATH). A skill is
 vendored into `agents/skills/<name>/` instead when the repo depends on its
 files (the prose lint above calls `natural-japanese/scripts/lint.py`), it
