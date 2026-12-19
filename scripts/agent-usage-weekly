@@ -23,7 +23,7 @@ quality_status=0
 bun run --config=/dev/null --no-install --no-env-file "$HOME/dotfiles/scripts/omp-quality-weekly.ts" </dev/null || quality_status=$?
 
 snapshot_status=0
-bash "$HOME/dotfiles/agents/skills/agent-usage-review/scripts/snapshot.sh" --days "$DAYS" >"$REPORT" || snapshot_status=$?
+bash "$HOME/dotfiles/agents/skills/agent-usage-review/scripts/snapshot.sh" --evaluate-feedback --days "$DAYS" >"$REPORT" || snapshot_status=$?
 if [ "$snapshot_status" -ne 0 ]; then
 	echo "agent-usage-weekly: snapshot failed (exit $snapshot_status)" >&2
 	osascript -e 'display notification "利用量の計測に失敗しました。~/.local/state/agent-usage/launchd.log を確認してください。" with title "agent-usage 週次"' ||

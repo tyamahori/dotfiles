@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
 # agent-usage-review の計測スナップショット。合計は ccusage、警告フラグ診断は raw JSONL。
-# 出力は markdown 一枚。使い方: snapshot.sh [--days N]  (default 7)
+# 出力は markdown 一枚。通常は保存済みの評価だけを読む。
 set -u
+
+feedback_arg=""
+if [[ "${1:-}" == "--evaluate-feedback" ]]; then
+	feedback_arg="--evaluate"
+	shift
+fi
 
 case "$#" in
 	0) DAYS=7 ;;
@@ -510,6 +516,7 @@ fi
 
 if [ "$OMP_STATS_USABLE" -eq 0 ] || [ ! -f "$OMP_STATS" ] || ! command -v sqlite3 >/dev/null 2>&1; then
 	echo '- **利用・長大セッション・cache churn・tool error:** 取得不能（stats.db がない、または sync/freshness guard failed）。'
+	echo '- **OMP の回答後の反応:** 取得不能（統計を参照できないため）。'
 else
 	echo "### モデル × agent type"
 	echo
@@ -534,6 +541,15 @@ else
 		printf '%s\n' "$OMP_MODELS"
 	else
 		echo "(対象期間に完了記録なし)"
+	fi
+
+	echo
+	echo "### OMP の回答後の反応"
+	echo
+	if ! command -v uv >/dev/null 2>&1; then
+		echo "- 取得不能（uv がない）。"
+	elif ! uv run --script "$SCRIPT_DIR/model-feedback.py" --since-ms "$CUTOFF_MS" ${feedback_arg:+"$feedback_arg"} 2>/dev/null; then
+		echo "- 取得不能（反応の集計に失敗）。"
 	fi
 
 	echo

@@ -1,6 +1,8 @@
 # One isolated attempt. Do not redeem capacity, start another advisor or change providers.
 advisor:
   enabled: false
+features:
+  unexpectedStopDetection: none
 retry:
   modelFallback: false
   usageAwareFallback: false

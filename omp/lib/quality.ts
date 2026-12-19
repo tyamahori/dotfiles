@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 
 export type Packet = { requests: string[]; answer: string; evidence: string[] };
-type Role = "default" | "advisor" | "slow";
+type Role = "default" | "advisor" | "slow" | "smol" | "task";
 type Verdict = "PASS" | "FAIL" | "INCONCLUSIVE";
 type Item = { request: number; requirement: string; verdict: Verdict; evidence: string };
 export type Judgment = { model: string; verdict: Verdict; items: Item[] };
@@ -50,6 +50,8 @@ export function response(stdout: string, model: string) {
 export async function runModel(role: Role, system: string, prompt: string) {
   const config = Bun.YAML.parse(await Bun.file(join(import.meta.dir, "../config.yml")).text());
   const model = config.modelRoles[role].split(",")[0];
+  if (role === "smol" && !model.startsWith("anthropic/claude-haiku-")) throw Error("unexpected feedback route");
+  if (role === "task" && !model.startsWith("openai-codex/gpt-")) throw Error("unexpected feedback route");
   subscription(model);
   // Larger reviews span agent_end and session_stop, each with its own 30-second host budget.
   const seconds = Buffer.byteLength(prompt) > 32000 ? 42 : 18;
@@ -132,7 +134,7 @@ function family(model: string) {
   throw Error("unknown author");
 }
 
-function safePrompt(packet: Packet) {
+export function safePrompt(packet: Packet) {
   if (!packet.requests.length || !packet.requests.every(nonempty) || !nonempty(packet.answer))
     throw Error("missing inputs");
   const secret =

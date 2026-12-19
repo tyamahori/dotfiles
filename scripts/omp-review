@@ -44,7 +44,14 @@ if ! [[ $days =~ ^[1-9][0-9]*$ ]]; then
 	exit 2
 fi
 
-prompt="/skill:agent-usage-review 過去${days}日のOMP改善レビューを開始してください。計測、前回比較、根拠付き提案、項目別のユーザー承認、承認済み変更の適用、実動確認、journal記録まで、スキルの手順に従って進めてください。提案はユーザーの項目別承認前に適用しないでください。"
+# Keep private excerpts in the caller's terminal, outside the OMP session.
+if [[ -t 0 && -t 1 && -f $HOME/.local/state/agent-usage-review/model-feedback.sqlite3 ]] && command -v omp >/dev/null; then
+	root=$(dirname "$(dirname "$(realpath "${BASH_SOURCE[0]}")")")
+	uv run --script "$root/agents/skills/agent-usage-review/scripts/model-feedback.py" --offer terminal ||
+		echo '本人照合をスキップしてレビューを続けます。' >&2
+fi
+
+prompt="/skill:agent-usage-review 過去${days}日のOMP改善レビューを開始してください。本人照合は起動側で扱うため再実行しないでください。計測、前回比較、根拠付き提案、項目別のユーザー承認、承認済み変更の適用、実動確認、journal記録まで、スキルの手順に従って進めてください。提案はユーザーの項目別承認前に適用しないでください。"
 
 # No --print/--continue/--resume flags: retain the caller's cwd in a fresh TUI.
 exec omp --allow-home "$prompt"

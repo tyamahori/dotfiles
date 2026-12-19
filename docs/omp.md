@@ -584,6 +584,8 @@ omp-review --days 7
 ```
 
 `omp-review` は Claude Code と OMP の利用量、resume、cache hit、compaction、subagent、tool error などを計測します。
+週次のモデル評価に未照合の会話があれば、計測前に端末で確認を求めます。チャットで「usage review」と頼んだ場合は Mac のダイアログが開きます。
+表示を許可すると、最大3件について自分の判定をモデルの判定と比べられます。集計では自分の判定を優先します。スキップしてもレビューは続き、本人照合でモデルの利用枠は消費しません。
 提案は項目別に承認してから適用され、結果は review journal へ記録されます。
 
 月曜 10:00 に launchd(`com.tyamahori.omp-learning-weekly`)が

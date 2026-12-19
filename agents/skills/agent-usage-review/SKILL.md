@@ -29,7 +29,15 @@ journal はローカル専用である。
 
 ## 1. 計測
 
-`omp-review` から受け取った日数で snapshot を作る。
+チャットで本人から直接レビューを頼まれた場合だけ、計測前に次を一度実行する。`omp-review` は起動前に端末で本人照合を案内するので、起動側で扱うと指定された場合や無人実行では行わない。
+
+```bash
+uv run --script ~/dotfiles/agents/skills/agent-usage-review/scripts/model-feedback.py --offer dialog
+```
+
+未照合の会話があれば Mac 上で表示の許可を求める。照合コマンドのタイムアウトは 720 秒に設定し、終了を待ってから計測する。スキップや失敗でも計測を続ける。エージェントから `--compare`、`--offer terminal`、`--evaluate` を実行しない。会話本文をツール出力やチャット、journal に出さない。
+
+指定された日数（省略時は 7 日）で snapshot を作る。
 
 ```bash
 bash ~/dotfiles/agents/skills/agent-usage-review/scripts/snapshot.sh --days N
