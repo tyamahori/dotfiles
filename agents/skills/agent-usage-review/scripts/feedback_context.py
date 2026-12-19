@@ -1,3 +1,8 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12"
+# dependencies = []
+# ///
 """Pick short, contiguous main turns. Never serialize session records or tool output."""
 
 import hashlib
