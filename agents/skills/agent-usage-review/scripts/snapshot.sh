@@ -229,6 +229,31 @@ if [ -z "$CCUSAGE_SESSION" ] || ! printf '%s\n' "$CCUSAGE_SESSION" | jq -r '
 fi
 
 echo
+agy_generations() (
+	local db=$1 count tmp
+	local sql='select count(*) from gen_metadata'
+	if count=$(sqlite3 -init /dev/null -readonly "$db" "$sql" 2>&1); then
+		[[ "$count" =~ ^[0-9]+$ ]] || return 1
+		printf '%s\n' "$count"
+		return
+	fi
+
+	# macOS の sqlite3 は終了済みの WAL を補助ファイルなしで開けないことがある。
+	# immutable は更新中の WAL を無視するため、元 DB には指定しない。
+	[[ $count == *'(14)'* && ! -e $db-wal && ! -e $db-shm && ! -e $db-journal ]] || return 1
+	umask 077
+	tmp=$(mktemp -d) || return 1
+	trap 'rm -f "$tmp/session.db"; rmdir "$tmp"' EXIT
+	cd "$tmp" || return 1
+	if [[ $OSTYPE == darwin* ]]; then
+		cp -c "$db" session.db || return 1
+	else
+		cp "$db" session.db || return 1
+	fi
+	[[ ! -e $db-wal && ! -e $db-shm && ! -e $db-journal ]] || return 1
+	sqlite3 -init /dev/null -readonly 'file:session.db?immutable=1' "$sql"
+)
+
 echo "## agy (Antigravity) セッション"
 echo "# ccusage は単価未登録の model を \$0 と数えるため、コスト上位に出ない。トークン順に並べ、1 生成あたり ${AGY_TOKENS_PER_GEN_LIMIT} トークン超を文脈肥大の疑いとして数える"
 echo
@@ -242,7 +267,7 @@ else
 			if [[ "$id" =~ ^[a-zA-Z0-9_-]+$ ]]; then
 				for db in "$HOME"/.gemini/{antigravity-cli,antigravity}/conversations/"$id.db"; do
 					[ -f "$db" ] || continue
-					gens="$(sqlite3 -readonly "$db" 'select count(*) from gen_metadata' 2>/dev/null)" || gens="-"
+					gens="$(agy_generations "$db" 2>/dev/null)" || gens="-"
 					break
 				done
 			fi

@@ -214,7 +214,7 @@ test("snapshot marks the ccusage sections unavailable when ccusage prints nothin
   }
 }, 60_000);
 
-test("snapshot lists agy sessions by tokens with generations from each conversation DB", () => {
+test("snapshot counts closed and active WAL generations for agy and distinguishes missing data", () => {
   const scratch = resolve(root, ".agent-msgs/scratch");
   mkdirSync(scratch, { recursive: true });
   const home = mkdtempSync(resolve(scratch, "usage-snapshot-"));
@@ -222,15 +222,22 @@ test("snapshot lists agy sessions by tokens with generations from each conversat
     const conversations = resolve(home, ".gemini", store, "conversations");
     mkdirSync(conversations, { recursive: true });
     const db = new Database(resolve(conversations, `${id}.db`));
+    if (id === "bloated" || id === "active") db.run("pragma journal_mode=wal");
     db.run("create table gen_metadata (idx integer primary key, data blob)");
     for (let i = 0; i < generations; i++) db.run("insert into gen_metadata (idx) values (?)", [i]);
-    db.close();
+    return db;
   };
-  conversation("bloated", 2); // 400k tokens over 2 generations
-  conversation("lean", 4); // 200k tokens over 4 generations
-  conversation("lean", 1, "antigravity"); // Same ID: prefer the CLI count.
-  conversation("desktop", 2, "antigravity");
-  conversation("empty", 0);
+  const closed = resolve(home, ".gemini/antigravity-cli/conversations/bloated.db");
+  const bloated = conversation("bloated", 2);
+  // Bun can leave both sidecars behind on close. Flush the rows before removing them.
+  bloated.run("pragma wal_checkpoint(truncate)");
+  bloated.close();
+  rmSync(`${closed}-wal`, { force: true });
+  rmSync(`${closed}-shm`, { force: true });
+  conversation("lean", 4).close();
+  conversation("lean", 1, "antigravity").close(); // Same ID: prefer the CLI count.
+  conversation("desktop", 2, "antigravity").close();
+  conversation("empty", 0).close();
   writeFileSync(resolve(home, ".gemini/antigravity-cli/conversations/broken.db"), "invalid");
   // "missing" has no DB: its generations stay unknown.
   const sessions = {
@@ -238,6 +245,7 @@ test("snapshot lists agy sessions by tokens with generations from each conversat
       { agent: "antigravity", period: "lean", totalTokens: 200_000, totalCost: 0 },
       { agent: "claude", period: "c", totalTokens: 900_000, totalCost: 5 },
       { agent: "antigravity", period: "bloated", totalTokens: 400_000, totalCost: 0 },
+      { agent: "antigravity", period: "active", totalTokens: 450_000, totalCost: 0 },
       { agent: "antigravity", period: "missing", totalTokens: 50_000, totalCost: 0 },
       { agent: "antigravity", period: "desktop", totalTokens: 350_000, totalCost: 0 },
       { agent: "antigravity", period: "empty", totalTokens: 20_000, totalCost: 0 },
@@ -252,19 +260,26 @@ test("snapshot lists agy sessions by tokens with generations from each conversat
     mode: 0o755,
   });
 
+  const temp = resolve(home, "tmp");
+  mkdirSync(temp);
+  const original = readFileSync(closed);
+  const active = conversation("active", 3); // Committed in the WAL, exactly at the threshold.
   try {
     const run = spawnSync(Bun.which("bash")!, [snapshot, "--days", "7"], {
-      env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, LC_ALL: "C" },
+      env: { HOME: home, TMPDIR: temp, PATH: `${bin}:/usr/bin:/bin`, LC_ALL: "C" },
       encoding: "utf8",
     });
     expect(run.status).toBe(0);
+    expect(readFileSync(closed)).toEqual(original);
+    expect([...new Bun.Glob("**/session.db").scanSync(temp)]).toEqual([]);
     // Drop the criteria comment and the blank line under it.
     const body = run.stdout.split("## agy (Antigravity) セッション")[1].split("\n## ")[0].trim().split("\n").slice(2);
     expect(body).toEqual([
       "sessions\tknown_generations\ttotal_tokens\tover_per_gen_limit\tunknown_sessions",
-      "6\t8\t1030000\t2\t2",
+      "7\t11\t1480000\t2\t2",
       "",
       "session\tgenerations\ttotal_tokens\ttokens_per_gen",
+      "active\t3\t450000\t150000",
       "bloated\t2\t400000\t200000",
       "desktop\t2\t350000\t175000",
       "lean\t4\t200000\t50000",
@@ -273,6 +288,7 @@ test("snapshot lists agy sessions by tokens with generations from each conversat
       "broken\t-\t10000\t-",
     ]);
   } finally {
+    active.close();
     rmSync(home, { recursive: true, force: true });
   }
 }, 60_000);
