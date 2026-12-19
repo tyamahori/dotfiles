@@ -273,7 +273,7 @@
       "id": "docker-context-use",
       "matcher": "command",
       "commands": [
-        { "executables": ["docker"], "subcommand": "context use", "globalValueFlags": "^(?:--config|-c|--context|-H|--host|-l|--log-level|--tlscacert|--tlscert|--tlskey)$" }
+        { "executables": ["docker"], "subcommand": "context use", "globalValueFlags": "^(?:--config|-c|--context|-H|--host|-l|--log-level|--tlscacert|--tlscert|--tlskey)$", "noArgPattern": "^(?:-h|--help)$" }
       ],
       "clients": ["claude", "codex", "omp", "agy"],
       "replacement": { "type": "native-tool" },
@@ -283,7 +283,7 @@
       "id": "orb-reset",
       "matcher": "command",
       "commands": [
-        { "executables": ["orb", "orbctl"], "nextArgPattern": "^reset$" }
+        { "executables": ["orb", "orbctl"], "nextArgPattern": "^reset$", "noArgPattern": "^(?:-h|--help)$" }
       ],
       "clients": ["claude", "codex", "omp", "agy"],
       "replacement": { "type": "native-tool" },
@@ -293,8 +293,8 @@
       "id": "ctx7-interactive-setup",
       "matcher": "command",
       "commands": [
-        { "executables": ["ctx7"], "subcommand": "setup", "globalValueFlags": "^--base-url$" },
-        { "executables": ["ctx7"], "subcommand": "login", "globalValueFlags": "^--base-url$" }
+        { "executables": ["ctx7"], "subcommand": "setup", "globalValueFlags": "^--base-url$", "noArgPattern": "^(?:-h|--help)$" },
+        { "executables": ["ctx7"], "subcommand": "login", "globalValueFlags": "^--base-url$", "noArgPattern": "^(?:-h|--help)$" }
       ],
       "clients": ["claude", "codex", "omp", "agy"],
       "replacement": { "type": "native-tool" },
@@ -304,7 +304,7 @@
       "id": "jbcontext-setup-agent",
       "matcher": "command",
       "commands": [
-        { "executables": ["jbcontext"], "nextArgPattern": "^setup-agent$" }
+        { "executables": ["jbcontext"], "nextArgPattern": "^setup-agent$", "noArgPattern": "^(?:-h|--help)$" }
       ],
       "clients": ["claude", "codex", "omp", "agy"],
       "replacement": { "type": "native-tool" },

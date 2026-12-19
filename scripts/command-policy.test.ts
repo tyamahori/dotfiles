@@ -616,6 +616,7 @@ test("a subcommand path is found after the executable's value-taking global opti
   }
   for (const command of [
     "docker context ls",
+    "docker context use --help",
     "docker context inspect orbstack",
     "docker --context orbstack ps",
     "docker --context use ps",
@@ -646,8 +647,11 @@ test("setup commands that rewrite user or repository state are denied, their rea
   }
   for (const command of [
     "orb logs docker",
+    "orb reset --help",
     "orb -m devvm git reset --hard HEAD",
     "ctx7 --help",
+    "ctx7 login -h",
+    "jbcontext setup-agent --help",
     "CTX7_TELEMETRY_DISABLED=1 ctx7 --base-url https://context7.com docs /vercel/next.js login",
     "ctx7 library better-auth setup",
     "jbcontext search setup-agent",
