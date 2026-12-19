@@ -176,3 +176,9 @@ test("docs/skills.md has one row for each authored skill", () => {
   );
   expect(rows.toSorted()).toEqual(readdirSync(join(root, "agents/skills")).toSorted());
 });
+
+test("README quotes the global skills update exactly as update-tools runs it", () => {
+  const quoted = [...read("README.md").matchAll(/`(npx -y skills@latest update[^`]*)`/g)].map((match) => match[1]);
+  expect(quoted.length).toBeGreaterThan(0);
+  expect(quoted.filter((command) => !read("scripts/update-tools").includes(`run ${command}\n`))).toEqual([]);
+});
