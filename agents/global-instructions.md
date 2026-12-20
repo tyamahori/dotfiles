@@ -146,7 +146,7 @@ then end the turn (measured).
 ## Web content
 
 Prefer the host's native search, read, and browser tools; find unknown URLs
-by web search, never by fetching search-engine pages. Use `ax` for CLI
+by web search. Use `ax` for CLI
 page/doc/table extraction (`~/.agents/skills/ax/SKILL.md` if present, else
 `ax --help`), `xh` for API requests, OS `curl` for transport/TLS diagnosis.
 Don't rewrite working scripts just to change clients.
