@@ -25,7 +25,7 @@ cd ~/project/dotfiles
 4. `scripts/cli-setup` (macOS) — install the [upstream CLIs](#package-layering); `scripts/pi-setup` (both platforms) — install Pi with Bun
 5. `scripts/python` — install the latest CPython via `uv`, register it as the global `python` / `python3`, and install or upgrade the debugpy and Strix CLI tools
 6. `scripts/link` — local placement only: create the stable `~/dotfiles` alias, symlink dotfiles, shared instructions, runtime adapters, and OMP configuration, set this repo's `core.hooksPath`, and load launchd jobs (macOS). It also writes files derived from what is installed: the herdr skill and agent-state hook scripts (from the `herdr` binary), and the Codex `skills.config` entry; on Linux it removes the Ghostty GL wrapper and desktop entry that older links generated. It never touches the network, so it is safe to rerun after any pull
-7. `scripts/agent-tools` — refresh the bundled [Sentry CLI](#sentry-cli-macos) and Google Workspace CLI skills on macOS and install missing Playwright tooling, Plannotator, the `global_skills` set, and the Codex ponytail plugin
+7. `scripts/agent-tools` — refresh the bundled [Sentry CLI](#sentry-cli-macos) and Google Workspace CLI skills on macOS and install missing Playwright tooling, Plannotator, OpenHack, the `global_skills` set, and the Codex ponytail plugin
 8. `scripts/omp-plugins` — install the declared OMP plugin set (`omp plugin install`)
 
 Spotlight indexing is no longer disabled by setup; run `scripts/disable-spotlight`
@@ -551,6 +551,15 @@ Docker and LLM provider credentials; the managed cloud requires an account.
 Only scan targets you own or have explicit permission to test.
 `update-tools` also calls `scripts/python`, so one update covers debugpy
 and Strix through the same installation script.
+
+`scripts/agent-tools` also installs [OpenHack](https://github.com/openhackai/OpenHack)
+into `~/.local/bin/openhack` on macOS and Linux via its official installer, and
+`update-tools` keeps it current with `openhack update` (which verifies both
+SHA-256 and OpenHack's Ed25519 release signature). Source scans can reuse an
+existing Claude Code or Codex login or use API keys; pentests require Docker
+and an OpenAI, Morph, or OpenAI-compatible endpoint. Scan history and settings
+stay local in `~/.openhack`. Only scan or pentest targets you are authorized to
+test.
 
 `security-audit` (`cloudflare/security-audit-skill`) is global too. Agents
 use its guidance mode for the independent review that `software-design`'s
@@ -1260,7 +1269,8 @@ This command does not schedule updates or upgrade installed tools.
    `skill-sync --check` for vendored skills run in the background.
    Global skills wait for all of them.
 5. The Plannotator CLI, when its version is behind the latest GitHub release,
-   through its installer with `--verify-attestation`.
+   through its installer with `--verify-attestation`, and OpenHack through
+   `openhack update`.
 6. Three updates run in parallel: `bun upgrade` followed by `scripts/pi-setup`
    (Pi CLI), `scripts/python` followed by `uv tool upgrade --all`, and
    `npm update -g`. `omp-apply` waits for all three.
@@ -1284,7 +1294,7 @@ This command does not schedule updates or upgrade installed tools.
    afterwards. Devbox owns the Nix packages, so the default Nix profile stays
    empty and needs no `nix profile upgrade`.
 10. Reports any AI CLI (claude, codex, omp, pi, herdr, grok, cursor-agent,
-   kiro-cli, copilot, plannotator, and others) that has a second, different
+   kiro-cli, copilot, plannotator, openhack, and others) that has a second, different
    copy on PATH: the first one runs and the updated one never does. Remove
    the copy the owning layer does not manage.
 

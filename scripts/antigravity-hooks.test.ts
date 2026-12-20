@@ -853,6 +853,7 @@ test("scripts/agent-tools installs ponytail for agy once, refuses executable plu
   writeFileSync(join(repo, "scripts/skill-catalog"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   writeFileSync(join(bin, "uname"), "#!/bin/sh\necho Linux\n", { mode: 0o755 });
   writeFileSync(join(bin, "plannotator"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  writeFileSync(join(bin, "openhack"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   writeFileSync(join(bin, "npx"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   writeFileSync(join(bin, "codex"), "#!/bin/sh\necho 'ponytail@ponytail installed'\n", { mode: 0o755 });
   writeFileSync(join(bin, "herdr"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });

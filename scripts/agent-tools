@@ -63,6 +63,21 @@ if ! command -v plannotator >/dev/null 2>&1 || [[ ! -e $HOME/.agents/skills/plan
 	rm -f "$installer"
 fi
 
+# OpenHack: standalone local AI security scanner and pentest harness (macOS and
+# Linux). Its installer verifies the release SHA-256 and places openhack plus
+# openhack-licenses in ~/.local/bin without modifying shell profiles;
+# update-tools keeps it current via `openhack update` (SHA-256 + Ed25519).
+if ! command -v openhack >/dev/null 2>&1 && [[ ! -x $HOME/.local/bin/openhack ]]; then
+	openhack_tmp="${TMPDIR:-/tmp}"
+	openhack_installer="$(mktemp "${openhack_tmp%/}/openhack-installer.XXXXXX")"
+	trap 'rm -f "${openhack_installer:-}"' EXIT
+	curl -fsSL --proto '=https' --proto-redir '=https' https://install.openhack.com -o "$openhack_installer"
+	sh "$openhack_installer" --install-dir "$HOME/.local/bin"
+	rm -f "$openhack_installer"
+	openhack_installer=""
+	trap - EXIT
+fi
+
 # Marketing skill pack (CRO, copywriting, SEO, growth): the whole repository
 # is meant to be installed together (product-marketing is the shared-context
 # foundation every other skill in the set checks first), so it is bootstrapped
