@@ -54,7 +54,6 @@ dotfiles で導入するスキルを、このリポジトリで OMP を起動し
 | `ponytail-review` | 自動 | 変更の正しさ、過剰な実装、テストの不足をレビューする |
 | `security-audit` | 自動 | 認証や外部入力を扱う変更などで安全性を確認する。全面監査は依頼時のみ |
 | [copilot-preflight](../agents/skills/copilot-preflight/SKILL.md) | 自動 | Copilot にレビューを頼む前に、繰り返し指摘される問題を確認する |
-| [github-pr-create](../agents/skills/github-pr-create/SKILL.md) | 自動 | PR を作る、本文を更新する、マージできるか判断する |
 | [github-pr-review](../agents/skills/github-pr-review/SKILL.md) | 自動 | GitHub にレビューを投稿するとき、対象の版と既存スレッドを確認する |
 | [github-pr-respond](../agents/skills/github-pr-respond/SKILL.md) | 自動 | 自分の PR の CI やコメントを追い、承認後に修正・返信する |
 | `hunk-review` | 自動 | Hunk のレビュー中に差分を移動し、行や文字範囲にコメントを付ける |
@@ -321,7 +320,6 @@ find-skills global/vercel-labs/skills:5e594086dd0c69f8
 fix-security-vulnerabilities-with-strix global/usestrix/strix:d486432b113335f6
 free-tools pack/coreyhaines31/marketingskills:8bd35bf874505654
 frontend-design global/anthropics/skills:f6aca329665c9761
-github-pr-create repo:c6879bb754cc9a26
 github-pr-respond repo:cb977debd83fcbff
 github-pr-review repo:7726327a70791b73
 humanizer repo:621cb772d655b786

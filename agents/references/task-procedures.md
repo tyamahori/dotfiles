@@ -1,7 +1,7 @@
 # On-demand task procedures
 
-Read only the section required by `agents/global-instructions.md`,
-`github-pr-create` or `omp/APPEND_SYSTEM.md`. No host loads this file
+Read only the section required by `agents/global-instructions.md` or
+`omp/APPEND_SYSTEM.md`. No host loads this file
 automatically. Its rules bind like the always-loaded ones.
 `docs/software-engineering.md` defines what belongs here.
 
@@ -36,10 +36,10 @@ observations from inferences. Don't add a review round.
   the parent PR branch for a stacked PR (declare it as the PR base).
 - Before the first push of a stacked branch, including one an earlier session
   created, run `git config branch.<branch>.gh-merge-base <parent>`.
-- Before drafting or updating a PR body or assessing merge readiness, read
-  `github-pr-create` (`~/dotfiles/agents/skills/github-pr-create/SKILL.md`).
-  Preserve the repo template, fill gaps from the global template, and report
-  actual checks and remaining risks against the current head.
+- When drafting or updating a PR body or assessing merge readiness, preserve
+  the repo template, fill gaps from the global template
+  (`~/dotfiles/agents/references/pr-template.md`), and report actual checks
+  and remaining risks against the current head.
 - `--attach` on `gh pr create|edit|comment` and `gh issue create|edit|comment`
   uploads a local image or video into the body; use it for screenshots instead
   of browser uploads or external hosting.

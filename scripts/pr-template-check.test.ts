@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { missingTemplateHeadings, TOPICS, templateReason } from "./pr-template-check";
@@ -49,7 +49,7 @@ test("requires both the verification summary and evidence even without a templat
   expect(check("## Summary\nKeep filter")).toContain("マージ判断");
   expect(check(body.replace("## Test plan", "Test plan"))).toEqual(["検証結果"]);
   expect(check(body.replace("### Evidence", "Evidence"))).toEqual(["検証詳細"]);
-  const template = join(import.meta.dir, "../agents/skills/github-pr-create/references/template.md");
+  const template = join(import.meta.dir, "../agents/references/pr-template.md");
   const missing = missingTemplateHeadings(`gh pr create -d -F '${template}'`, repo);
   expect(missing).toContain("検証詳細");
   expect(missing).toContain("マージ判断");
@@ -194,9 +194,9 @@ console.log(JSON.stringify(missingTemplateHeadings("gh pr create --draft --body-
   expect(JSON.parse(child.stdout.toString())).toEqual([]);
 });
 
-test("the skill lists exactly the topic names the hook accepts in `<!-- pr:… -->`", () => {
-  const skill = readFileSync(join(import.meta.dir, "../agents/skills/github-pr-create/SKILL.md"), "utf8");
-  const sentence = /使える名前は(.*?)。/.exec(skill)?.[1] ?? "";
-  const listed = [...sentence.matchAll(/`(\w+)`/g)].map((match) => match[1]);
-  expect(listed.toSorted()).toEqual(Object.keys(TOPICS).toSorted());
+test("the denial names the global template and every topic a heading can map to", () => {
+  const reason = templateReason(["検証詳細"]);
+  const template = /~\/dotfiles\/(\S+\.md)/.exec(reason)?.[1] ?? "";
+  expect(existsSync(join(import.meta.dir, "..", template))).toBe(true);
+  for (const topic of Object.keys(TOPICS)) expect(reason).toContain(topic);
 });

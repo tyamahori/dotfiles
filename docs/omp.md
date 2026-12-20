@@ -894,7 +894,7 @@ jq -r '.rules[] | [.id, (.clients | join(",")), (.reason // (.reasons | to_entri
 
 **PR 本文と検証証拠**
 
-[github-pr-create](../agents/skills/github-pr-create/SKILL.md) はプロジェクトの `verify-*` を優先し、実際に確認した結果から本文を書きます。リポジトリの様式を保ち、不足する観点だけを[標準テンプレート](../agents/skills/github-pr-create/references/template.md)から補います。テンプレートがなければ標準を使います。冒頭で影響、検証結果、未確認事項、対象コミットとマージ判断を伝え、再現手順や証拠は折りたたみます。
+PR 本文はリポジトリの様式を保ち、不足する観点だけを[標準テンプレート](../agents/references/pr-template.md)から補います。テンプレートがなければ標準を使います。冒頭で影響、検証結果、未確認事項、対象コミットとマージ判断を伝え、再現手順や証拠は折りたたみます。必須の節が欠けた本文は `gh pr create` と `gh pr edit` の時点で hook が拒否し、拒否の理由がテンプレートの場所を案内します。
 
 投稿せずに検査するには、対象リポジトリで次を実行します。
 
