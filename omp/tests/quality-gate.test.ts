@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { installQuality } from "../extensions/quality-gate.ts";
-import type { Packet, review } from "../lib/quality.ts";
+import { type Packet, review } from "../lib/quality.ts";
 
 let cwd: string;
 beforeEach(() => {
@@ -61,7 +61,7 @@ test.each(["clean", "delegated", "broken", "ignored", "new-ignore", "replaced", 
     else if (state !== "nonrepo") execFileSync("/usr/bin/git", ["init", "-q"], { cwd: other });
     if (state === "ignored") writeFileSync(join(other, ".gitignore"), "new/\n");
     const packets: Packet[] = [];
-    const { emit, answer } = session(async (packet) => {
+    const { emit, answer, audit } = session(async (packet) => {
       packets.push(packet);
       return { ...pass, items: [] };
     }, work);
@@ -85,6 +85,11 @@ test.each(["clean", "delegated", "broken", "ignored", "new-ignore", "replaced", 
     } else {
       expect(decision).toMatchObject({ decision: "block", reason: expect.stringContaining("INCONCLUSIVE") });
       expect(packets).toHaveLength(0);
+    }
+    if (state === "nonrepo") {
+      expect(audit).toEqual([
+        { attempt: 1, verdict: "INCONCLUSIVE", stage: "evidence", reason: "external_unverified" },
+      ]);
     }
   },
 );
@@ -169,7 +174,10 @@ test("failed recheck reports incomplete once without requesting another turn", a
     expect(await emit("session_stop")).toBeUndefined();
   }
   expect(calls).toBe(2);
-  expect(audit).toMatchObject([{ verdict: "INCONCLUSIVE", attempt: 2 }]);
+  expect(audit).toMatchObject([
+    { verdict: "INCONCLUSIVE", attempt: 1, stage: "judge", reason: "unavailable" },
+    { verdict: "INCONCLUSIVE", attempt: 2 },
+  ]);
   expect(messages).toEqual([
     { customType: "quality-gate", content: incomplete, display: true, excludeFromContext: true },
   ]);
@@ -178,6 +186,61 @@ test("failed recheck reports incomplete once without requesting another turn", a
   answer("done");
   expect(await emit("session_stop")).toMatchObject({ decision: "block" });
   expect(calls).toBe(3);
+});
+
+test.each(["PASS", "FAIL"] as const)(
+  "only the replacement answer's %s is binding",
+  async (verdict: "PASS" | "FAIL") => {
+    const answers: string[] = [];
+    const { emit, answer, audit } = session(async (packet) => {
+      answers.push(packet.answer);
+      if (packet.answer === "draft") return { ...pass, verdict: verdict === "PASS" ? "FAIL" : "PASS", items: [] };
+      return { ...pass, verdict, items: [] };
+    });
+    emit("before_agent_start", { prompt: "[要検証] check answer" });
+    answer("draft");
+    const preparing = emit("agent_end");
+    answer("final");
+    await preparing;
+    await emit("agent_end");
+    const result = await emit("session_stop");
+    expect(answers).toEqual(["draft", "final"]);
+    if (verdict === "FAIL") expect(result).toMatchObject({ decision: "block" });
+    else expect(result).toBeUndefined();
+    expect(audit).toMatchObject([
+      { stage: "binding", reason: "answer_changed", attempt: 1 },
+      { verdict, attempt: 1 },
+    ]);
+  },
+);
+
+test("another answer change during the fresh judgment blocks without looping", async () => {
+  const answers: string[] = [];
+  const { emit, answer, audit } = session(async (packet) => {
+    answers.push(packet.answer);
+    if (packet.answer === "second") answer("third");
+    return { ...pass, items: [] };
+  });
+  emit("before_agent_start", { prompt: "[要検証] check answer" });
+  answer("first");
+  await emit("agent_end");
+  answer("second");
+  expect(await emit("session_stop")).toMatchObject({ decision: "block" });
+  expect(answers).toEqual(["first", "second"]);
+  expect(audit.at(-1)).toMatchObject({ verdict: "INCONCLUSIVE", stage: "binding", reason: "answer_changed" });
+});
+
+test("invalid assessments are distinguishable from model failures without recording model output", async () => {
+  const { emit, answer, audit } = session((packet, authors) =>
+    review(packet, authors, async () => ({ model: "claude-example", text: "private response" })),
+  );
+  emit("before_agent_start", { prompt: "[要検証] check answer" });
+  answer("done");
+  await emit("agent_end");
+  const result = await emit("session_stop");
+  expect(result).toMatchObject({ decision: "block" });
+  expect(JSON.stringify(result)).not.toContain("private response");
+  expect(audit).toEqual([{ verdict: "INCONCLUSIVE", attempt: 1, stage: "judge", reason: "invalid_assessment" }]);
 });
 
 test("the stop hook reuses the agent_end review but blocks if the artifact changed after it", async () => {
@@ -192,6 +255,7 @@ test("the stop hook reuses the agent_end review but blocks if the artifact chang
   await emit("agent_end");
   expect(calls).toBe(1);
   edit("different");
+  answer("different answer too");
   expect(await emit("session_stop")).toMatchObject({ decision: "block" });
   expect(calls).toBe(1);
   answer("saved different");

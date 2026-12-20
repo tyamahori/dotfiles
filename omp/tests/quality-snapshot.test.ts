@@ -114,6 +114,61 @@ test("an explicit edit outside cwd must start with a clean, verified Git file", 
   expect(() => changes(cwd, dirty, snapshot(cwd), [file])).toThrow("outside cwd");
 });
 
+test("only a standalone Codex compaction percentage leaves a non-Git home", () => {
+  const home = realpathSync(dir);
+  const cwd = join(home, "work");
+  mkdirSync(cwd);
+  const parent = join(home, ".codex");
+  mkdirSync(parent);
+  const file = join(parent, "config.toml");
+  const key = "model_post_turn_compact_threshold_percent";
+  const privateText = 'model = "private"\n[projects."private path"]\ntrust_level = "trusted"\n';
+  // Bun caches homedir at startup. Keep the real home out of both reads and writes.
+  const driver = `
+    import { changes, rememberExternal, snapshot } from ${JSON.stringify(join(import.meta.dir, "../lib/quality-snapshot.ts"))};
+    import { writeFileSync, symlinkSync, unlinkSync } from "node:fs";
+    const { cwd, file, text, link } = await Bun.stdin.json();
+    const before = snapshot(cwd);
+    rememberExternal(cwd, before, [file]);
+    if (link) {
+      unlinkSync(file);
+      symlinkSync(link, file);
+    } else writeFileSync(file, text);
+    let records;
+    try { records = changes(cwd, before, snapshot(cwd), [file]); }
+    catch { records = null; }
+    console.log(JSON.stringify({ baseline: [...before.values()], records }));
+  `;
+  function inspect(original: string, text: string, link?: string) {
+    writeFileSync(file, original);
+    const output = execFileSync(process.execPath, ["-e", driver], {
+      env: { HOME: home, PATH: process.env.PATH },
+      input: JSON.stringify({ cwd, file, text, link }),
+      encoding: "utf8",
+    });
+    expect(output).not.toContain("private");
+    return JSON.parse(output).records;
+  }
+  const first = `${key} = 62\n${privateText}`;
+  const next = `${key} = 50\n${privateText}`;
+  expect(inspect(privateText, first)).toEqual([`~/.codex/config.toml: ${key} = 62 (was unset)`]);
+  expect(inspect(first, next)).toEqual([`~/.codex/config.toml: ${key} = 50 (was 62)`]);
+  for (const text of [
+    first,
+    next.replace("trusted", "untrusted"),
+    `${privateText}${key} = 50\n`,
+    `${key} = "private"\n${privateText}`,
+    `${key} = 101\n${privateText}`,
+    `${key} = 50\n${key} = 51\n${privateText}`,
+    privateText,
+  ]) {
+    expect(inspect(first, text)).toBeNull();
+  }
+  const other = join(home, "other");
+  writeFileSync(other, next);
+  expect(inspect(first, next, other)).toBeNull();
+});
+
 test("uses edited paths in non-repositories and rejects missing evidence", () => {
   const before = snapshot(dir);
   writeFileSync(join(dir, "file.txt"), "text\n");

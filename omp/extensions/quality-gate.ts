@@ -1,6 +1,6 @@
 import { load, toplevel, unmet, worktree } from "../../scripts/done-contract.ts";
 import { changes, rememberExternal, snapshot } from "../lib/quality-snapshot.ts";
-import { type Judgment, type Packet, review } from "../lib/quality.ts";
+import { type Judgment, type Packet, QualityFailure, review } from "../lib/quality.ts";
 import { type HasUiNotify, safeNotify } from "../lib/ui";
 import { owningCall } from "./done-gate.ts";
 import { editedPaths } from "./lint-on-edit.ts";
@@ -37,7 +37,7 @@ type Task = {
   settled: boolean;
   unavailable: boolean;
   contract?: { id?: string; parked?: boolean };
-  inspection?: { packet: Packet; authors: string[]; result: Promise<Judgment | undefined> };
+  inspection?: { packet: Packet; authors: string[]; result: Promise<Judgment | QualityFailure> };
 };
 
 function begin(cwd: string, prompt: string, previous?: Task): Task {
@@ -131,11 +131,17 @@ function contractEvidence(cwd: string, id?: string) {
 }
 
 function evidence(task: Task) {
-  if (!task.before) throw Error("missing baseline");
+  if (!task.before) throw new QualityFailure("evidence/baseline_missing");
   const files = changes(task.cwd, task.before, snapshot(task.cwd), [...task.edited]);
   if (!task.contract && !files.length && !task.requests.some((text) => explicit.test(text))) return;
-  if (task.unavailable) throw Error("unavailable attachment");
-  if (task.contract) files.push(contractEvidence(task.cwd, task.contract.id));
+  if (task.unavailable) throw new QualityFailure("evidence/attachment_unavailable");
+  if (task.contract) {
+    try {
+      files.push(contractEvidence(task.cwd, task.contract.id));
+    } catch {
+      throw new QualityFailure("evidence/contract_unverified");
+    }
+  }
   return [...files, ...task.observations];
 }
 
@@ -161,18 +167,19 @@ function pending(task: Task, ctx: Context) {
   return true;
 }
 
-function inspect(task: Task, judge: typeof review) {
-  const records = evidence(task);
-  if (!records) return;
+function inspect(task: Task, judge: typeof review, records: string[]) {
   const packet = { requests: [...task.requests], answer: task.answer, evidence: records };
   const authors = [...task.authors];
-  return { packet, authors, result: judge(packet, authors).catch(() => undefined) };
+  const result = judge(packet, authors).catch((error: unknown) =>
+    error instanceof QualityFailure ? error : new QualityFailure("judge/unavailable"),
+  );
+  return { packet, authors, result };
 }
 
 // Never let the host time out and silently skip a refusal.
-async function waitForJudge(result: Promise<Judgment | undefined>) {
-  const { promise, resolve } = Promise.withResolvers<undefined>();
-  const timer = setTimeout(() => resolve(undefined), 23000);
+async function waitForJudge(result: Promise<Judgment | QualityFailure>, remaining = 23000) {
+  const { promise, resolve } = Promise.withResolvers<QualityFailure>();
+  const timer = setTimeout(() => resolve(new QualityFailure("judge/timeout")), remaining);
   try {
     return await Promise.race([result, promise]);
   } finally {
@@ -183,18 +190,57 @@ async function waitForJudge(result: Promise<Judgment | undefined>) {
 async function prepare(task: Task, judge: typeof review) {
   if (task.inspection || task.attempts >= 2 || task.contract?.parked || task.answer === incomplete) return;
   try {
-    task.inspection = inspect(task, judge);
-    if (task.inspection) await waitForJudge(task.inspection.result);
+    const records = evidence(task);
+    if (!records) return;
+    task.inspection = inspect(task, judge, records);
+    await waitForJudge(task.inspection.result);
   } catch {
     // session_stop makes the binding decision, including when evidence cannot be read.
   }
 }
 
-async function checkedResult(task: Task, inspection: NonNullable<Task["inspection"]>) {
-  const result = await waitForJudge(inspection.result);
-  if (!result || inspection.authors.length !== task.authors.size) throw Error("missing or stale judgment");
-  const current = { requests: task.requests, answer: task.answer, evidence: evidence(task) };
-  if (JSON.stringify(inspection.packet) !== JSON.stringify(current)) throw Error("stale review");
+function currentEvidence(task: Task, { packet, authors }: NonNullable<Task["inspection"]>) {
+  const records = evidence(task);
+  if (
+    !records ||
+    authors.length !== task.authors.size ||
+    JSON.stringify(packet.requests) !== JSON.stringify(task.requests) ||
+    JSON.stringify(packet.evidence) !== JSON.stringify(records)
+  ) {
+    throw new QualityFailure("binding/inputs_changed");
+  }
+  return records;
+}
+
+async function checkedResult(task: Task, judge: typeof review, pi: Api) {
+  const deadline = performance.now() + 23000;
+  const prepared = task.inspection;
+  task.inspection = undefined;
+  let records: string[] | undefined;
+  if (prepared) {
+    const result = prepared.packet.answer === task.answer ? await waitForJudge(prepared.result) : undefined;
+    records = currentEvidence(task, prepared);
+    if (result && prepared.packet.answer === task.answer) {
+      if (result instanceof QualityFailure) throw result;
+      return result;
+    }
+    // Smart stop retries can replace the answer after agent_end. Never reuse that verdict.
+    pi.appendEntry?.("quality-gate", { attempt: task.attempts, stage: "binding", reason: "answer_changed" });
+  } else {
+    records = evidence(task);
+    if (!records) return;
+  }
+
+  return judgeCurrent(task, judge, records, deadline - performance.now());
+}
+
+async function judgeCurrent(task: Task, judge: typeof review, records: string[], remaining: number) {
+  if (remaining <= 0) throw new QualityFailure("judge/timeout");
+  const fresh = inspect(task, judge, records);
+  const result = await waitForJudge(fresh.result, remaining);
+  if (result instanceof QualityFailure) throw result;
+  currentEvidence(task, fresh);
+  if (fresh.packet.answer !== task.answer) throw new QualityFailure("binding/answer_changed");
   return result;
 }
 
@@ -202,10 +248,9 @@ async function stop(task: Task, ctx: Context, judge: typeof review, pi: Api) {
   if (task.settled || pending(task, ctx)) return;
   task.attempts++;
   try {
-    const inspection = task.inspection ?? inspect(task, judge);
-    task.inspection = undefined;
-    if (inspection) {
-      const { model, verdict, items } = await checkedResult(task, inspection);
+    const result = await checkedResult(task, judge, pi);
+    if (result) {
+      const { model, verdict, items } = result;
       pi.appendEntry?.("quality-gate", {
         model,
         verdict,
@@ -219,8 +264,11 @@ async function stop(task: Task, ctx: Context, judge: typeof review, pi: Api) {
       safeNotify(ctx, `独立検証: ${model} PASS (${items.length} 項目)`, "info");
     }
     task.settled = true;
-  } catch {
-    return refuse(task, ctx, "INCONCLUSIVE: 成果物・完了条件・独立モデルの応答を確認できません。");
+  } catch (error) {
+    const code = error instanceof QualityFailure ? error.code : "evidence/unreadable";
+    const [stage, reason] = code.split("/");
+    pi.appendEntry?.("quality-gate", { verdict: "INCONCLUSIVE", attempt: task.attempts, stage, reason });
+    return refuse(task, ctx, `INCONCLUSIVE: ${code}`);
   }
 }
 

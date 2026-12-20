@@ -10,6 +10,31 @@ type Role = "default" | "advisor" | "slow" | "smol" | "task";
 type Verdict = "PASS" | "FAIL" | "INCONCLUSIVE";
 type Item = { request: number; requirement: string; verdict: Verdict; evidence: string };
 export type Judgment = { model: string; verdict: Verdict; items: Item[] };
+type FailureCode =
+  | "evidence/external_unverified"
+  | "evidence/baseline_missing"
+  | "evidence/attachment_unavailable"
+  | "evidence/contract_unverified"
+  | "evidence/unreadable"
+  | "input/restricted"
+  | "input/oversized"
+  | "input/missing"
+  | "judge/unavailable"
+  | "judge/timeout"
+  | "judge/invalid_response"
+  | "judge/invalid_assessment"
+  | "judge/no_independent_route"
+  | "binding/inputs_changed"
+  | "binding/answer_changed";
+
+export class QualityFailure extends Error {
+  constructor(
+    readonly code: FailureCode,
+    message: string = code,
+  ) {
+    super(message);
+  }
+}
 const execute = promisify(execFile);
 const overlay = join(import.meta.dir, "../quality.yml");
 const agentDir = join(homedir(), ".omp/agent");
@@ -86,7 +111,12 @@ export async function runModel(role: Role, system: string, prompt: string) {
       env: { HOME: homedir(), PATH: "/opt/homebrew/bin:/usr/bin:/bin", PI_CODING_AGENT_DIR: agentDir },
     });
     job.child.stdin?.on("error", () => job.child.kill("SIGKILL")).end(prompt);
-    return response((await job).stdout, model);
+    const { stdout } = await job;
+    try {
+      return response(stdout, model);
+    } catch {
+      throw new QualityFailure("judge/invalid_response");
+    }
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
@@ -131,20 +161,21 @@ function family(model: string) {
   if (/^(gpt-|o\d|codex)/i.test(name)) return "openai";
   if (/^claude-/i.test(name)) return "anthropic";
   if (/^gemini-/i.test(name)) return "google";
-  throw Error("unknown author");
+  throw new QualityFailure("judge/no_independent_route", "unknown author");
 }
 
 export function safePrompt(packet: Packet) {
   if (!packet.requests.length || !packet.requests.every(nonempty) || !nonempty(packet.answer))
-    throw Error("missing inputs");
+    throw new QualityFailure("input/missing", "missing inputs");
   const secret =
     /-----BEGIN [\w ]*PRIVATE KEY-----|\b(?:sk-[\w-]{16,}|gh[pousr]_\w{20,}|Bearer [\w.-]{12,})|(?:password|passwd|api[_-]?key|(?:access|refresh)[_-]?token)\\?["']?\s*[:=]\s*\S|\b(?:secret|token)\\?["']?\s*[:=]\s*(?:\\?["'`]|[\w./+-]{12,})|^\s*(?:token|secret)\s*=\s*\S/im;
-  if ([...packet.requests, packet.answer].some((value) => secret.test(value))) throw Error("restricted evidence");
+  const restricted = () => new QualityFailure("input/restricted", "restricted evidence");
+  if ([...packet.requests, packet.answer].some((value) => secret.test(value))) throw restricted();
   const evidence = packet.evidence.map((source) => {
     if (!secret.test(source)) return source;
-    if (/-----BEGIN [\w ]*PRIVATE KEY-----/i.test(source)) throw Error("restricted evidence");
+    if (/-----BEGIN [\w ]*PRIVATE KEY-----/i.test(source)) throw restricted();
     const [path, ...lines] = source.split("\n");
-    if (!path.endsWith(":") || secret.test(path)) throw Error("restricted evidence");
+    if (!path.endsWith(":") || secret.test(path)) throw restricted();
     let retained = false;
     const masked = lines.map((line) => {
       if (secret.test(line)) return "[credential line withheld]";
@@ -152,18 +183,18 @@ export function safePrompt(packet: Packet) {
       return line;
     });
     const result = [path, ...masked].join("\n");
-    if (!retained || secret.test(result)) throw Error("restricted evidence");
+    if (!retained || secret.test(result)) throw restricted();
     return result;
   });
   const prompt = JSON.stringify({ ...packet, evidence });
-  if (Buffer.byteLength(prompt) > 160000) throw Error("oversized packet");
+  if (Buffer.byteLength(prompt) > 160000) throw new QualityFailure("input/oversized", "oversized packet");
   return prompt;
 }
 
 function reviewerRole(families: Set<string>) {
-  if (!families.size) throw Error("missing authors");
+  if (!families.size) throw new QualityFailure("judge/no_independent_route", "missing authors");
   if (!families.has("anthropic")) return "advisor";
-  if (families.has("openai")) throw Error("no independent route");
+  if (families.has("openai")) throw new QualityFailure("judge/no_independent_route", "no independent route");
   return "slow";
 }
 
@@ -173,6 +204,10 @@ export async function review(packet: Packet, authors: string[], run = runModel) 
     ? `${system} For overall PASS quote the observed evidence, not just the answer. Withheld lines are not proof; mark requirements depending on them INCONCLUSIVE. Keep each label and quote brief.`
     : system;
   const { model, text } = await run(reviewerRole(families), instructions, safePrompt(packet));
-  if (families.has(family(model))) throw Error("same model family");
-  return { model, ...assess(text, packet) };
+  if (families.has(family(model))) throw new QualityFailure("judge/no_independent_route", "same model family");
+  try {
+    return { model, ...assess(text, packet) };
+  } catch {
+    throw new QualityFailure("judge/invalid_assessment");
+  }
 }

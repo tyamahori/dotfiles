@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
+import { homedir } from "node:os";
+import { QualityFailure } from "./quality.ts";
 
 const ROOT = "\0root";
 const HEAD = "\0head";
@@ -181,13 +183,40 @@ function ignored(root: string, name: string) {
   return git(root, ["check-ignore", "--", `./${name}`], [0, 1]) !== "";
 }
 
+const threshold = "model_post_turn_compact_threshold_percent";
+
+function codexState(path: string) {
+  if (path !== resolve(homedir(), ".codex/config.toml")) throw new QualityFailure("evidence/external_unverified");
+  const text = readText(path);
+  const config = Bun.TOML.parse(text);
+  if (!Object.hasOwn(config, threshold)) return { value: "unset", rest: fingerprint(text) };
+  const value = config[threshold];
+  const line = /^[ \t]*model_post_turn_compact_threshold_percent[ \t]*=[ \t]*(\d{1,3})[ \t]*(?:\r?\n|$)/m;
+  const match = line.exec(text);
+  if (!match || value !== Number(match[1]) || value < 1 || value > 100) {
+    throw new QualityFailure("evidence/external_unverified");
+  }
+  // Hash every other byte locally; a lookalike line inside a TOML string must not count.
+  const rest = text.replace(line, "");
+  if (Object.hasOwn(Bun.TOML.parse(rest), threshold)) throw new QualityFailure("evidence/external_unverified");
+  return { value: String(value), rest: fingerprint(rest) };
+}
+
 function externalBaseline(path: string): string {
   // write creates missing directories only after tool_call.
   let parent = dirname(path);
   while (!lstatSync(parent, { throwIfNoEntry: false })) parent = dirname(parent);
   if (realpathSync(parent) !== parent) return "";
   const root = rootOf(parent);
-  if (!root || !inside(root, path)) return "";
+  if (!root) {
+    const { value, rest } = codexState(path);
+    return `codex\0${value}\0${rest}`;
+  }
+  return gitBaseline(root, path);
+}
+
+function gitBaseline(root: string, path: string) {
+  if (!inside(root, path)) return "";
   const name = relative(root, path);
   if (sensitive(name)) return "";
   if (git(root, ["status", "--porcelain", "--ignored", "--", `:(literal)${name}`])) return "";
@@ -233,12 +262,26 @@ function fileRecord(root: string, name: string, text: string | undefined, head?:
   return `${name}:\n${patch ?? text}`;
 }
 
+function codexRecord(path: string, previous: string, rest: string) {
+  const current = codexState(path);
+  if (current.rest !== rest || current.value === previous || current.value === "unset") {
+    throw new QualityFailure("evidence/external_unverified");
+  }
+  return `~/.codex/config.toml: ${threshold} = ${current.value} (was ${previous})`;
+}
+
 function externalRecord(path: string, baseline?: string) {
-  if (!baseline) throw new Error("Unverified edit outside cwd");
-  const [root, head] = baseline.split("\0");
+  if (!baseline) throw new QualityFailure("evidence/external_unverified", "Unverified edit outside cwd");
+  const [root, head, rest] = baseline.split("\0");
   const parent = dirname(path);
-  if (realpathSync(parent) !== parent || rootOf(parent) !== root) throw new Error("Workspace root changed");
-  const name = relative(root, path);
+  if (realpathSync(parent) !== parent) throw new QualityFailure("evidence/external_unverified");
+  const currentRoot = rootOf(parent);
+  if (root === "codex" && !currentRoot) return codexRecord(path, head, rest);
+  if (currentRoot !== root) throw new Error("Workspace root changed");
+  return externalGitRecord(root, relative(root, path), head);
+}
+
+function externalGitRecord(root: string, name: string, head: string) {
   if (head === "new" && ignored(root, name)) throw new Error("Ignored external file");
   const text = content(root, name);
   const label = `${basename(root)}/${name}`;
