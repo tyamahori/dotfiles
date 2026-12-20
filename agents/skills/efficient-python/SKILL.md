@@ -43,10 +43,12 @@ metadata, so every future caller gets the interpreter and deps in one shot:
 call of it burns a deny round-trip. This was the single largest waste source
 in the audit (~400 calls from one skill).
 
-If `uv` itself is not on PATH (stripped-PATH shells, worktree hooks), restore
-the devbox env with `eval "$(/usr/local/bin/devbox global shellenv)"` — uv is
-installed via devbox global, not in `~/.local/bin` (that holds only the python
-shims). Do not fall back to bare python.
+If `uv` itself is not on PATH (stripped-PATH shells, worktree hooks), prepend
+the devbox profile bin, as `scripts/agent-usage-weekly` does:
+`export PATH="$HOME/.local/share/devbox/global/default/.devbox/nix/profile/default/bin:$PATH"`.
+`devbox global shellenv` needs nix on PATH and fails in exactly these shells.
+uv is installed via devbox global, not in `~/.local/bin` (that holds only the
+python shims). Do not fall back to bare python.
 
 ## Dependencies: --with in the first invocation
 
