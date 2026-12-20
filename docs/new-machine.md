@@ -121,6 +121,7 @@ launchctl disable gui/$(id -u)/com.tyamahori.ollama
 | `~/.jbcontext/` | 本体、config.json、JetBrains AIトークン | 5節 |
 | `~/.omp/agent/agent.db` ほか | OMPの資格情報とセッション履歴 | 再ログイン（履歴は持ち越さない） |
 | `~/.codex/auth.json` など各CLIの資格情報 | エージェントCLIのログイン状態 | 再ログイン |
+| `~/.openhack/` | OpenHack の設定、APIキー、スキャン/ペンテスト履歴 | 初回起動時のプロバイダ設定で再作成 |
 | `git/sensitive-patterns.local` | pre-commitガードの追加パターン | 必要になったら再作成 |
 | `~/.wakeup` | 別プロジェクトのsleepwatcherフック | そのプロジェクト側の手順で再リンク |
 | launchdのdisable状態 | ジョブごとの有効と無効の選択 | 6節 |
@@ -143,6 +144,7 @@ sleepwatcher本体はBrewfileで入るが、サービスの起動は手動：`br
 | skills | `ls ~/.claude/skills` | authored skillsのsymlinkと `archify` / `frontend-design` / `unslop` / `plannotator-*` が見える |
 | Claudeプロファイル | `ls -l ~/.claude-team ~/.claude-personal` | `settings.json`・`CLAUDE.md` が本リポジトリを、`settings.local.json`・`agents`・`commands`・`skills` が `~/.claude` の同名を指す（`claude-team` / `claude-personal` aliasの `CLAUDE_CONFIG_DIR`。ログイン・履歴・pluginはプロファイルごと） |
 | plannotator | `plannotator --version` | バージョンが表示される |
+| openhack | `openhack --version` | バージョンが表示される |
 | archify | `node ~/.agents/skills/archify/bin/archify.mjs doctor` | `Archify is ready.` |
 | Claude plugin | `claude plugin list` | `plannotator@plannotator` が enabled |
 | OMP | `omp plugin list` | `@plannotator/pi-extension` が入っている |

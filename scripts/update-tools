@@ -194,6 +194,13 @@ if [ -x "$HOME/.local/bin/plannotator" ]; then
 	record_time plannotator "$((SECONDS - plannotator_start))"
 fi
 
+# OpenHack's built-in updater checks GitHub Releases, verifies SHA-256 and
+# OpenHack's Ed25519 release signature, refreshes openhack-licenses, and
+# replaces ~/.local/bin/openhack atomically.
+if [ -x "$HOME/.local/bin/openhack" ]; then
+	run "$HOME/.local/bin/openhack" update
+fi
+
 # Each package manager owns one lane. Pi needs the new Bun, and Python
 # installs uv tools before upgrading them. npm can replace Codex on Linux.
 packages=()
@@ -317,7 +324,7 @@ fi
 
 # A copy earlier on PATH wins over the one updated above and never moves.
 path_start=$SECONDS
-for tool in claude codex omp pi herdr grok agy agent cursor-agent kiro-cli portless gemini opensrc ctx7 typescript-language-server copilot qwen plannotator hunk jbcontext ollama; do
+for tool in claude codex omp pi herdr grok agy agent cursor-agent kiro-cli portless gemini opensrc ctx7 typescript-language-server copilot qwen plannotator openhack hunk jbcontext ollama; do
 	found=$(type -ap "$tool")
 	[ -n "$found" ] || continue
 	copies=$(printf '%s\n' "$found" | while IFS= read -r path; do realpath "$path"; done | sort -u | wc -l)

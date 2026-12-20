@@ -479,10 +479,11 @@ test("refreshes the bundled gwscli skill but refuses to overwrite a linked skill
   stub(join(home, "scripts/playwright-setup"), "exit 0");
   stub(join(bin, "brew"), '[ "$1" != --prefix ] || echo "$HOME/.local"');
   stub(join(bin, "npx"), "exit 0");
-  // A ~/.local/bin/plannotator install triggers a separate GitHub release check.
+  // A ~/.local/bin/plannotator or openhack install triggers an upstream update check.
   const tools = join(home, "tools");
   mkdirSync(tools);
   stub(join(tools, "plannotator"), "exit 0");
+  stub(join(tools, "openhack"), "exit 0");
   stub(join(tools, "claude"), `if [[ $2 == list ]]; then echo '[]'; fi`);
   const ide = join(home, "Library/Caches/JetBrains/Example2026.3");
   mkdirSync(ide, { recursive: true });
@@ -612,4 +613,87 @@ esac`,
   writeFileSync(join(home, "curl.log"), "");
   expect(run("Linux", "none").exitCode).toBe(0);
   expect(readFileSync(join(home, "curl.log"), "utf8")).not.toContain("ax-linux-x64");
+});
+
+test("update-tools updates ~/.local/bin/openhack on macOS and Linux and preserves failure status", () => {
+  for (const os of ["Darwin", "Linux"]) {
+    const { home, bin, run } = sandbox();
+    stub(join(bin, "openhack"), 'echo "$*" >>"$HOME/openhack.log"\n[ "$FAIL" = openhack ] && exit 5\nexit 0');
+    stub(join(home, "scripts/omp-apply"), 'touch "$HOME/applied"');
+
+    expect(run(os, "none").exitCode).toBe(0);
+    expect(readFileSync(join(home, "openhack.log"), "utf8")).toBe("update\n");
+
+    rmSync(join(home, "applied"));
+    const failed = run(os, "openhack");
+    expect(failed.exitCode).toBe(5);
+    expect(failed.stderr.toString()).toContain("openhack update failed (exit 5)");
+    expect(existsSync(join(home, "applied"))).toBe(true);
+  }
+});
+
+test("scripts/agent-tools installs openhack once from install.openhack.com and cleans up on failure", () => {
+  const { home, bin } = sandbox();
+  const repo = join(home, "repo");
+  const scripts = join(repo, "scripts");
+  const tmp = join(home, "tmp");
+  mkdirSync(scripts, { recursive: true });
+  mkdirSync(tmp, { recursive: true });
+  copyFileSync(join(import.meta.dir, "agent-tools"), join(scripts, "agent-tools"));
+  stub(join(scripts, "playwright-setup"), "exit 0");
+  stub(join(scripts, "skill-catalog"), "exit 0");
+  stub(join(bin, "uname"), "echo Linux");
+  stub(join(bin, "plannotator"), "exit 0");
+  stub(join(bin, "npx"), "exit 0");
+  stub(join(bin, "codex"), "echo 'ponytail@ponytail installed'");
+  stub(join(bin, "herdr"), "exit 0");
+  mkdirSync(join(home, ".agents/skills/plannotator-review"), { recursive: true });
+  mkdirSync(join(home, ".agents/skills/product-marketing"), { recursive: true });
+  writeFileSync(join(home, ".agents/skills/plannotator-review/SKILL.md"), "ok\n");
+  writeFileSync(join(home, ".agents/skills/product-marketing/SKILL.md"), "ok\n");
+  stub(
+    join(bin, "curl"),
+    `echo "$*" >>"$HOME/curl.log"
+[ "$FAIL" = curl ] && exit 22
+out="\${@: -1}"
+cat >"$out" <<'EOF'
+#!/bin/sh
+echo "install $*" >>"$HOME/openhack-install.log"
+mkdir -p "$2"
+printf '#!/bin/sh\\necho 2.1.1\\n' >"$2/openhack"
+chmod 755 "$2/openhack"
+EOF`,
+  );
+  const env = (fail = "") => ({
+    HOME: home,
+    TMPDIR: tmp,
+    PATH: `${bin}:/usr/bin:/bin`,
+    FAIL: fail,
+  });
+
+  // Failed download exits non-zero and leaves no temporary installer file behind.
+  const failed = Bun.spawnSync(["/bin/bash", join(scripts, "agent-tools")], { env: env("curl") });
+  expect(failed.exitCode).toBe(22);
+  expect(existsSync(join(bin, "openhack"))).toBe(false);
+  const failedTarget = /-o (\S+)/.exec(readFileSync(join(home, "curl.log"), "utf8"))?.[1];
+  expect(failedTarget).toStartWith(`${tmp}/openhack-installer.`);
+  expect(existsSync(failedTarget ?? "")).toBe(false);
+
+  // First install fetches over HTTPS only, installs into ~/.local/bin, and cleans temp file.
+  writeFileSync(join(home, "curl.log"), "");
+  const installed = Bun.spawnSync(["/bin/bash", join(scripts, "agent-tools")], { env: env() });
+  expect(installed.exitCode, installed.stderr.toString()).toBe(0);
+  const installCurl = readFileSync(join(home, "curl.log"), "utf8");
+  expect(installCurl).toContain("--proto =https --proto-redir =https https://install.openhack.com");
+  const installTarget = /-o (\S+)/.exec(installCurl)?.[1];
+  expect(installTarget).toStartWith(`${tmp}/openhack-installer.`);
+  expect(existsSync(installTarget ?? "")).toBe(false);
+  expect(readFileSync(join(home, "openhack-install.log"), "utf8")).toBe(`install --install-dir ${bin}\n`);
+  expect(existsSync(join(bin, "openhack"))).toBe(true);
+
+  // Second run is a no-op once installed.
+  writeFileSync(join(home, "curl.log"), "");
+  const second = Bun.spawnSync(["/bin/bash", join(scripts, "agent-tools")], { env: env() });
+  expect(second.exitCode, second.stderr.toString()).toBe(0);
+  expect(readFileSync(join(home, "curl.log"), "utf8")).toBe("");
 });
