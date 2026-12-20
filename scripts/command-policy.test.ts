@@ -660,3 +660,40 @@ test("setup commands that rewrite user or repository state are denied, their rea
     expect(denyCommand(command, "codex")).toBeUndefined();
   }
 });
+
+test("fetching a search engine's result page is denied, other pages and search APIs are not", () => {
+  for (const command of [
+    "curl -sL 'https://www.google.com/search?q=bun test'",
+    "curl google.co.jp/search?q=x -o out.html",
+    "curl https://www.google.com.br/search?q=x > out.html",
+    "HTTPS_PROXY=http://127.0.0.1:1 /usr/bin/curl HTTPS://WWW.GOOGLE.COM/search",
+    "wget -qO- https://www.bing.com/search?q=x | head -50",
+    "curl 'https://duckduckgo.com/html?kl=jp-jp&q=x'",
+    "ax https://lite.duckduckgo.com/lite/?q=x",
+    "xh GET search.brave.com/search?q=x",
+    "echo start; curl -s https://search.yahoo.co.jp/search?p=x",
+  ]) {
+    for (const client of ["claude", "codex", "omp", "agy"] as const) {
+      expect(denyCommand(command, client)).toContain("web search tool");
+    }
+  }
+  for (const command of [
+    "curl -s https://www.google.com/maps/search/tokyo?hl=ja -o m.html",
+    "curl -s https://www.google.com/searchconsole/about -o s.html",
+    "curl -s 'https://duckduckgo.com/?ia=web' -o d.html",
+    "curl -s 'https://github.com/search?q=x' -o g.html",
+    "curl -s 'https://www.google.com.evil.example/search?q=x' -o e.html",
+    "curl -s 'https://example.com/redirect?u=https://www.google.com/search?q=x' -o e.html",
+    "curl -s 'https://api.search.brave.com/res/v1/web/search?q=x' -H 'X-Subscription-Token: t'",
+    "curl -s 'https://www.googleapis.com/customsearch/v1?q=x&key=k'",
+    "curl -sS -G https://duckduckgo.com/html/ --data-urlencode q=x -o d.html",
+    "xh post api.example.com/v1/items q=google.com/search",
+    "curl --help",
+    "wget -h",
+    "echo https://www.google.com/search?q=x",
+    "gh issue create --title t --body 'see https://www.google.com/search?q=x'",
+  ]) {
+    expect(denyCommand(command, "claude")).toBeUndefined();
+  }
+  expect(denyCommand("curl https://www.google.com/search?q=x", "copilot")).toBeUndefined();
+});
