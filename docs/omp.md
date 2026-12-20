@@ -463,7 +463,7 @@ Anthropic の残りが 20% に達すると `retry.fallbackChains` に従って O
 メインの `openai-codex/gpt-6.3-astra` は Sonnet ではなく Opus へ、advisor と plan の `anthropic/claude-fable-5-2` はメインと同じ Codex 系より先に Opus へ、それぞれ次に Gemini へ退避します。
 Opus と Gemini も使えないときは、本体が退避先の Opus 自身のチェーン（`anthropic/*`）も調べるので、advisor と plan も Codex に進みます。
 Google AI Ultra の Gemini は、Anthropic 系と Codex 系の退避先の最後にも置いています。両方の pool が尽きても作業とレビューが止まらないようにするためです。
-OMP からは Google AI Ultra の月間枠の残量を取得できません。チャットで Ultra が枠切れなどのエラーを返すと、OMP は別枠の agy で同じモデル ID を試します（`google-ai-ultra/*` の退避先 `antigravity-cli/*`）。
+OMP は Google AI Ultra の全モデルで共有する月間枠の残量を取得できます。残りが 20% になった時点で自動的に切り替わるかは未確認です。チャットで Ultra が枠切れなどのエラーを返すと、OMP は別枠の agy で同じモデル ID を試します（`google-ai-ultra/*` の退避先 `antigravity-cli/*`）。
 `xreview` では agy の Gemini 4 Neon も使えなければ Opus に切り替えます。Ultra に未ログインなら最初から Opus を使います。以前 agy で起きたように、エラーを返さずに応答が止まると、自動では切り替わりません。
 `web` は検索専用の退避順に従い、Ultra が使えなければ `web/google` から順に試します。
 契約は Claude だけから4つすべてまでありえるので、Codex がないときの戻り先を `default`・`task`・`slow` の値にカンマ区切りで書いています（`xreview` と同じ「最初に使える候補」の指定）。実測では、資格情報のないモデルを指定された subagent は `retry.fallbackChains` ではなく親セッションのモデル（Opus）で起動し、`advisor` は何も言わずに止まったためです。Codex がなければ `default` は Opus、`task` は Sonnet、`slow`（reviewer 系）は Ultra があれば Gemini 4 Neon、なければ Claude で動きます。`advisor` は Codex を使わず、Fable が使えなければ Opus で動きます。

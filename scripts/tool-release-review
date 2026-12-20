@@ -1,6 +1,6 @@
 #!/bin/bash
-# Release review for herdr / omp / Claude Code / Codex, called at the end of
-# update-tools. Detection compares installed versions with the last
+# Release review for herdr / omp / Claude Code / Codex / agy / Copilot CLI.
+# Called at the end of update-tools. Compare installed versions with the last
 # reviewed ones, so updates made outside update-tools (herdr update, a manual
 # brew upgrade) surface on the next run too.
 #
@@ -31,13 +31,25 @@ chmod 700 "$STATE_DIR"
 # tool the baseline has never seen is recorded without a review: with no
 # earlier version, "everything since 0" would be the last 100 releases.
 versions_json() {
-	local herdr="" omp="" claude="" codex=""
+	local herdr="" omp="" claude="" codex="" agy="" copilot=""
 	command -v herdr >/dev/null 2>&1 && herdr="$(herdr --version | awk '{print $NF}')"
 	command -v omp >/dev/null 2>&1 && omp="$(omp --version | awk -F/ '{print $NF}')"
 	command -v claude >/dev/null 2>&1 && claude="$(claude --version | awk '{print $1}')"
 	command -v codex >/dev/null 2>&1 && codex="$(codex --version | awk '{print $NF}')"
+	if command -v agy >/dev/null 2>&1; then
+		agy="$(agy --version)" || return 1
+		[[ $agy =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "tool-release-review: invalid agy version" >&2; return 1; }
+	fi
+	if command -v copilot >/dev/null 2>&1; then
+		copilot="$(copilot --version)" || return 1
+		# The first line ends in a period, followed by an update hint.
+		copilot="${copilot%%$'\n'*}"
+		[[ $copilot =~ ^GitHub\ Copilot\ CLI\ ([0-9]+\.[0-9]+\.[0-9]+)\.?$ ]] || { echo "tool-release-review: invalid copilot version" >&2; return 1; }
+		copilot="${BASH_REMATCH[1]}"
+	fi
 	jq -cn --arg herdr "$herdr" --arg omp "$omp" --arg claude "$claude" --arg codex "$codex" \
-		'{herdr: $herdr, omp: $omp, claude: $claude, codex: $codex} | with_entries(select(.value != ""))'
+		--arg agy "$agy" --arg copilot "$copilot" \
+		'{herdr: $herdr, omp: $omp, claude: $claude, codex: $codex, agy: $agy, copilot: $copilot} | with_entries(select(.value != ""))'
 }
 
 latest_report() {
@@ -169,23 +181,31 @@ fi
 # Fails rather than writing a placeholder, so a fetch error is retried on the
 # next run instead of being marked as reported.
 release_notes() {
-	local repo=$1 prefix=$2 old=$3 new=$4 tags v
+	local repo=$1 prefix=$2 old=$3 new=$4 tags v body found=false
 	tags="$(gh release list -R "$repo" --exclude-pre-releases -L 100 --json tagName -q '.[].tagName')" || return 1
-	while read -r v; do
+	while IFS= read -r v; do
+		[[ $v == "$prefix"* ]] || continue
 		v="${v#"$prefix"}"
-		[[ -n $v && $v != "$old" ]] || continue
+		[[ $v =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $v != "$old" ]] || continue
 		[[ $(printf '%s\n%s\n' "$old" "$v" | sort -V | head -n 1) == "$old" ]] || continue
 		[[ $(printf '%s\n%s\n' "$v" "$new" | sort -V | head -n 1) == "$v" ]] || continue
-		printf '\n## %s %s\n\n' "$repo" "$prefix$v"
-		gh release view "$prefix$v" -R "$repo" --json body -q .body </dev/null || return 1
+		body="$(gh release view "$prefix$v" -R "$repo" --json body -q .body </dev/null)" || return 1
+		if [[ $body =~ [^[:space:]] ]]; then
+			printf '\n## %s %s\n\n%s\n' "$repo" "$prefix$v" "$body" || return 1
+		else
+			printf '\n## %s %s（GitHub にリリース本文なし）\n' "$repo" "$prefix$v" || return 1
+		fi
+		[[ $v != "$new" ]] || found=true
 	done <<<"$tags"
+	# An installed build may precede its release notes. Retry rather than reporting a partial upgrade.
+	$found || [[ $(printf '%s\n%s\n' "$old" "$new" | sort -V | head -n 1) == "$new" ]]
 }
 
 stamp="$(date +%Y-%m-%d-%H%M%S)-$$"
 report="$STATE_DIR/report-$stamp.md"
 notes="$STATE_DIR/notes-$stamp.md"
 : >"$notes"
-for tool in herdr omp claude codex; do
+for tool in herdr omp claude codex agy copilot; do
 	old="$(jq -r --arg t "$tool" '.[$t] // ""' <<<"$reviewed")"
 	new="$(jq -r --arg t "$tool" '.[$t] // ""' <<<"$current")"
 	[[ -n $new && $old != "$new" ]] || continue
@@ -194,6 +214,8 @@ for tool in herdr omp claude codex; do
 	omp) release_notes can1357/oh-my-pi v "$old" "$new" ;;
 	claude) release_notes anthropics/claude-code v "$old" "$new" ;;
 	codex) release_notes openai/codex rust-v "$old" "$new" ;;
+	agy) release_notes google-antigravity/antigravity-cli "" "$old" "$new" ;;
+	copilot) release_notes github/copilot-cli v "$old" "$new" ;;
 	esac >>"$notes" || {
 		rm -f "$notes"
 		notify "$tool のリリースノートを取得できませんでした。次回の実行で再試行します"
@@ -233,6 +255,8 @@ $integrations
    - omp: omp/config.yml、omp/extensions/
    - claude: claude/settings.json、claude/hooks/
    - codex: codex/config.toml、codex/hooks.json
+   - agy: antigravity/permissions.json、antigravity/skills.json、antigravity/plugins/dotfiles/、scripts/sync-antigravity-settings、scripts/deny-command-hook.ts
+   - copilot: copilot/hooks/dotfiles.json、scripts/deny-command-hook.ts、agents/command-rules.json、devbox/devbox.lock
 3. 項目ごとに次の 3 つに分類する。
    - 必要な対応: 廃止・破壊的変更・挙動変更で、今の設定が実際に影響を受けるもの。
      根拠として、リリースノート原文の該当行の逐語引用と、影響を受ける設定の行を必ず付ける。

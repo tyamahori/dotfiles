@@ -21,7 +21,7 @@
       {
         "hooks": [
           {
-            "command": "\"$HOME/.bun/bin/bun\" \"$HOME/dotfiles/scripts/deny-command-hook.ts\" agy",
+            "command": "/bin/bash \"$HOME/dotfiles/antigravity/hooks/deny-command.sh\"",
             "timeout": 10,
             "type": "command"
           }

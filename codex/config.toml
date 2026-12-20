@@ -12,9 +12,8 @@
 # command when it is missing.
 
 model = "gpt-6.1-terra"
-# Matches the user-layer choice (~/.codex/config.toml) so the canonical pin and
-# the effective value agree. Raised from Terra's official starting effort
-# (medium) to xhigh on 2026-11-06 at the user's request.
+# When overriding the model in ~/.codex/config.toml, set the effort and
+# turn-end percentage there for that model's usable window.
 model_reasoning_effort = "xhigh"
 service_tier = "default"
 # Compact between turns once the context reaches ~160k tokens (35% of Terra's
@@ -76,6 +75,7 @@ enabled = true
 hooks = true
 memories = true
 multi_agent_v2 = true
+omit_skill_descriptions = false
 recommended_plugins = true
 
 [tui]

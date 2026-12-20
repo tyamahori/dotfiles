@@ -168,6 +168,93 @@ test("a tool the baseline has never seen is recorded at its current version with
   }
 });
 
+test("agy and Copilot baseline once, then review only the installed release range with each repo's tags", () => {
+  const { home, state, run } = sandbox(
+    '[ "$1" = --version ] && { echo "2.0.0 (Claude Code)"; exit 0; }\ncat >/dev/null\necho report',
+    '{"claude":"2.0.0"}',
+  );
+  try {
+    stub(home, "agy", "echo 1.5.32");
+    stub(home, "copilot", 'echo "GitHub Copilot CLI 1.0.124."\necho "Run copilot version to check for updates."');
+    expect(run().exitCode).toBe(0);
+    expect(reviewed(state)).toEqual({ claude: "2.0.0", agy: "1.5.32", copilot: "1.0.124" });
+    expect(reports(state, "report-")).toEqual([]);
+
+    stub(home, "agy", "echo 1.6.1");
+    stub(home, "copilot", 'echo "GitHub Copilot CLI 1.0.125."');
+    stub(
+      home,
+      "gh",
+      `case "$2:$4" in
+      list:google-antigravity/antigravity-cli) printf '%s\\n' 1.6.2 1.6.1 v1.6.1 1.6.0 1.5.32 ;;
+      list:github/copilot-cli) printf '%s\\n' v1.0.126 v1.0.125 v1.0.124 ;;
+      view:*) echo "notes of $5 $3" ;;
+      *) exit 1 ;;
+    esac`,
+    );
+    expect(run().exitCode).toBe(0);
+    const [notes] = reports(state, "notes-");
+    expect(readFileSync(join(state, notes), "utf8").match(/notes of .+/g)).toEqual([
+      "notes of google-antigravity/antigravity-cli 1.6.1",
+      "notes of google-antigravity/antigravity-cli 1.6.0",
+      "notes of github/copilot-cli v1.0.125",
+    ]);
+    expect(run("--ack", reports(state, "report-")[0]).exitCode).toBe(0);
+    expect(reviewed(state)).toEqual({ claude: "2.0.0", agy: "1.6.1", copilot: "1.0.125" });
+  } finally {
+    rmSync(home, { force: true, recursive: true });
+  }
+});
+
+test.each([
+  ["agy", "echo 1.6.1; exit 1"],
+  ["copilot", "echo 'unknown version'"],
+])("an unreadable %s version cannot advance the baseline or acknowledge a report", (name, body) => {
+  const { home, state, run } = sandbox(idleClaude, '{"claude":"1.0.0"}');
+  try {
+    stub(home, name, body);
+    const report = saveReport(state);
+    expect(run().exitCode).not.toBe(0);
+    expect(run("--ack", report).exitCode).not.toBe(0);
+    expect(reviewed(state)).toEqual({ claude: "1.0.0" });
+  } finally {
+    rmSync(home, { force: true, recursive: true });
+  }
+});
+
+test("a missing installed agy tag stays retryable, but a published empty body does not block Copilot", () => {
+  const { home, state, run } = sandbox(
+    '[ "$1" = --version ] && { echo "2.0.0 (Claude Code)"; exit 0; }\ncat >/dev/null\necho report',
+    '{"claude":"2.0.0","agy":"1.5.32","copilot":"1.0.124"}',
+  );
+  try {
+    stub(home, "agy", "echo 1.6.1");
+    stub(home, "copilot", 'echo "GitHub Copilot CLI 1.0.125."');
+    stub(home, "gh", 'case "$2" in list) echo 1.6.0 ;; view) echo notes ;; esac');
+    expect(run().exitCode).toBe(1);
+    expect(existsSync(join(state, "reported.json"))).toBe(false);
+    expect(reviewed(state).agy).toBe("1.5.32");
+
+    stub(
+      home,
+      "gh",
+      `case "$2:$4" in
+      list:google-antigravity/antigravity-cli) echo 1.6.1 ;;
+      list:github/copilot-cli) echo v1.0.125 ;;
+      view:*) [ "$3" = 1.6.1 ] || echo "Copilot release notes" ;;
+      *) exit 1 ;;
+    esac`,
+    );
+    expect(run().exitCode).toBe(0);
+    const notes = readFileSync(join(state, reports(state, "notes-")[0]), "utf8");
+    expect(notes).toContain("1.6.1（GitHub にリリース本文なし）");
+    expect(notes).toContain("Copilot release notes");
+    expect(reviewed(state).agy).toBe("1.5.32");
+  } finally {
+    rmSync(home, { force: true, recursive: true });
+  }
+});
+
 test("a tool found again is reviewed from the version kept while it was missing", () => {
   const { home, state, run } = sandbox(
     '[ "$1" = --version ] && { echo "2.0.0 (Claude Code)"; exit 0; }\ncat >/dev/null\necho report',

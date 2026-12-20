@@ -18,7 +18,7 @@ modelRoles:
   xreview: google-ai-ultra/gemini-4-neon,anthropic/claude-opus-5-5
 retry:
   fallbackChains:
-    # Ultra の残量は OMP から見えない(事前判定は素通り)ので、使えないときは実際のエラーで次へ進む。
+    # Ultra の月間枠は agy とは別。OMP は残量を取得できるが、20% での事前切り替えは未確認。
     openai-codex/gpt-6-astra:
       - openai-codex/gpt-6.1-sol
       - google-ai-ultra/gemini-4-neon
@@ -103,6 +103,7 @@ prewalk:
   from: "@plan"
   into: "@task"
 tools:
+  textToolCalls: false
   commandDocs: builtins
   commandNotices: false
   # The idea MCP terminal runs arbitrary shell outside bash.patterns and the
@@ -163,7 +164,19 @@ advisor:
 checkpoint:
   enabled: true
 display:
-  showTokenUsage: true
+  usage:
+    enabled: true
+    items:
+      - turn.time
+      - turn.tokens
+      - turn.cost
+      - request.duration
+      - request.input
+      - request.output
+      - request.cache
+      - request.ttft
+      - request.rate
+      - request.cost
   cacheMissMarker: true
   collapseCompacted: false
 memory:

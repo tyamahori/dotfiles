@@ -577,7 +577,7 @@ if (import.meta.main) {
       process.env.PATH = augmentAgyGuiPath(process.env.PATH ?? "");
       console.log(JSON.stringify(denyCommandHook("agy", await Bun.stdin.text())));
     } catch {
-      console.log(JSON.stringify({ decision: "ask" }));
+      console.log(JSON.stringify({ decision: "deny", reason: "Could not evaluate the tool call." }));
     }
   } else {
     const response = denyCommandHook(client, await Bun.stdin.text());

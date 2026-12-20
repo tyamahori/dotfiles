@@ -168,6 +168,13 @@ test("antigravity permissions allow shared skill symlink targets and scoped CLIs
   const perms = JSON.parse(readFileSync(resolve(repoRoot, "antigravity/permissions.json"), "utf8")) as {
     permissions: { allow: string[]; ask: string[]; deny: string[] };
   };
+  const pluginDir = resolve(repoRoot, "antigravity/plugins/dotfiles");
+  const plugin = JSON.parse(readFileSync(resolve(pluginDir, "plugin.json"), "utf8"));
+  const { mcpServers } = JSON.parse(readFileSync(resolve(pluginDir, "mcp_config.json"), "utf8"));
+  const playwright = Object.keys(mcpServers).find((key) => mcpServers[key].command === "playwright-mcp");
+  expect(playwright).toBeDefined();
+  expect(perms.permissions.ask).toContain(`mcp(${plugin.name}_${playwright}/*)`);
+  expect(perms.permissions.ask).not.toContain("mcp(*)");
   const allow = new Set(perms.permissions.allow);
   for (const required of [
     "read_file(@HOME@/.agents/skills)",

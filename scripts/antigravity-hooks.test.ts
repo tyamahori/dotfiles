@@ -695,6 +695,35 @@ exit 1
   expect(readFileSync(launchdState, "utf8")).toBe(preserved);
 });
 
+test("Antigravity command guard preserves decisions and denies malformed calls", () => {
+  const { home } = sandboxHome();
+  mkdirSync(join(home, ".bun/bin"), { recursive: true });
+  symlinkSync(process.execPath, join(home, ".bun/bin/bun"));
+  const guard = (name: string, args: unknown) =>
+    runHook("deny-command.sh", { cwd: home, toolCall: { name, args } }, { HOME: home }).decision;
+  expect(guard("read_file", { Path: join(home, "notes.md") })).toBe("allow");
+  expect(guard("read_file", { Path: join(home, ".env") })).toBe("deny");
+  expect(guard("mcp_slack_slack_send_message", { message: "hi" })).toBe("deny");
+  expect(guard("run_command", { CommandLine: "git push origin main" })).toBe("ask");
+  expect(guard("run_command", { CommandLine: 123 })).toBe("deny");
+});
+
+test("Antigravity denies missing Bun, broken output, and failed processes even after an allow", () => {
+  const { home } = sandboxHome();
+  const guard = () => runHook("deny-command.sh", {}, { HOME: home });
+  expect(guard().decision).toBe("deny");
+  mkdirSync(join(home, ".bun/bin"), { recursive: true });
+  for (const body of [
+    "exit 0",
+    "echo broken",
+    `echo '{"decision":"allow"}'; exit 1`,
+    `echo '{"decision":"allow"}{}'`,
+  ]) {
+    writeFileSync(join(home, ".bun/bin/bun"), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    expect(guard().decision).toBe("deny");
+  }
+});
+
 test("Antigravity PreToolUse command guard resolves replacement binaries from user toolchains under bare GUI PATH", () => {
   const { root, home } = sandboxHome();
   const work = join(root, "deny-gui-work");

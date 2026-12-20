@@ -229,7 +229,8 @@
       "command(npm publish)",
       "command(pnpm publish)",
       "command(uv publish)",
-      "command(yarn publish)"
+      "command(yarn publish)",
+      "mcp(dotfiles_playwright/*)"
     ],
     "deny": [
       "command(gh repo delete)",

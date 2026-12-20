@@ -575,14 +575,17 @@ scratch repo and save `git diff --cached --binary` as the vendored skill's
 Then rerun `scripts/skill-sync --apply <skill>`.
 
 `scripts/tool-release-review` runs near the end of `update-tools`. When
-the installed herdr, omp, Claude Code, or Codex version differs from the last
-reviewed one, the script fetches the release notes in that range verbatim
+the installed version of herdr, omp, Claude Code, Codex, Antigravity CLI
+(`agy`), or GitHub Copilot CLI differs from the last reviewed one, the
+script fetches the release notes in that range verbatim
 with `gh`, and `claude -p --restricted` (Read/Glob/Grep confined to this repo
 and the state directory; no shell, web, or MCP tools, since the notes are
 untrusted) compares them with this repo's config, writing a report to
 `~/.local/state/tool-release-review/` (mode 0700), sorted into required
-changes, optional features, and checked non-impacts. A failed fetch or an
-empty report is retried on the next run; the review is capped at 15 minutes
+changes, optional features, and checked non-impacts. A published release with
+no body is identified in the notes without blocking other tools. A failed
+fetch, missing upgrade tag, or empty report is retried on the next run;
+the review is capped at 15 minutes
 so `update-tools` cannot hang on it. A macOS notification follows; inside herdr
 a review pane opens unfocused (`TOOL_RELEASE_REVIEW_PANE=off` disables it).
 `--apply` (herdr `prefix+shift+u`) starts Claude on the latest report with the
@@ -670,7 +673,14 @@ at `~/.gemini/config/plugins/dotfiles`); OMP uses extensions in
   workspace's `.claude/settings*.json`, `~/.claude/settings.local.json`, or
   `.codex/rules/*.rules`, and delegating other non-denied calls via `allow` to
   Antigravity's native `permissions` engine and `auto` mode), and OMP loads
-  `omp/extensions/deny-commands.ts`. What each rule denies, for which client, and what it offers
+  `omp/extensions/deny-commands.ts`. Antigravity asks before running Playwright
+  MCP tools. The `mcp(dotfiles_playwright/*)` ask rule takes precedence over
+  individual local allow rules. Remove it from `antigravity/permissions.json`
+  and rerun `scripts/sync-antigravity-settings` to restore those approvals.
+  The command guard returns `deny` if Bun fails to start, runs for
+  more than seven seconds, or returns an invalid decision. This requires the
+  launcher itself to run before Antigravity's ten-second timeout.
+  What each rule denies, for which client, and what it offers
   instead is the rule table itself:
   `jq -r '.rules[] | [.id, (.clients | join(",")), (.reason // (.reasons | to_entries[0].value))] | @tsv' agents/command-rules.json`.
   A rule whose replacement is a command applies only when that executable is
