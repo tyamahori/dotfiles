@@ -136,10 +136,10 @@ test("instructions and authored skills name only repository paths that exist", (
   expect(missing).toEqual([]);
 });
 
-test("a quoted section of a skill is one of that skill's headings", () => {
-  // `skill-name` の「Heading」 in a skill or reviewer prompt: after a rename the
-  // agent searches for a section that is gone. A bold lead-in (`**Name.**`)
-  // counts as a section name.
+test("a quoted section of a skill or procedure file is one of its headings", () => {
+  // `skill-name` の「Heading」, or `path/to/file.md` の「A」「B」, in a skill or
+  // reviewer prompt: after a rename the agent searches for a section that is
+  // gone. A bold lead-in (`**Name.**`) counts as a section name.
   const sources = [
     ...new Bun.Glob("agents/skills/**/*.md").scanSync({ cwd: root }),
     "herdr/agent-launcher/code-review/prompt.md",
@@ -147,25 +147,45 @@ test("a quoted section of a skill is one of that skill's headings", () => {
     "omp/APPEND_SYSTEM.md",
     "docs/software-engineering.md",
   ];
-  const headings = new Map<string, Set<string>>();
-  const headingsOf = (skill: string) => {
-    const path = `agents/skills/${skill}/SKILL.md`;
-    if (!headings.has(skill) && existsSync(join(root, path))) {
-      const titles = [...read(path).matchAll(/^(?:#+\s+(?:\d+\.\s+)?(.+?)|\*\*(.+?)\.\*\*.*)\s*$/gm)].map(
-        (match) => match[1] ?? match[2],
-      );
-      headings.set(skill, new Set(titles));
+  const headings = new Map<string, Set<string> | undefined>();
+  const headingsOf = (cited: string) => {
+    const path = /^[a-z][a-z0-9-]+$/.test(cited)
+      ? `agents/skills/${cited}/SKILL.md`
+      : cited.replace(/^(?:~|\$HOME)\/dotfiles\//, "");
+    if (!headings.has(path)) {
+      const titles =
+        path.endsWith(".md") && existsSync(join(root, path))
+          ? [...read(path).matchAll(/^(?:#+\s+(?:\d+\.\s+)?(.+?)|\*\*(.+?)\.\*\*.*)\s*$/gm)].map(
+              (match) => match[1] ?? match[2],
+            )
+          : undefined;
+      headings.set(path, titles && new Set(titles));
     }
-    return headings.get(skill);
+    return headings.get(path);
   };
   const missing: string[] = [];
+  let checked = 0;
   for (const source of sources) {
-    for (const [, skill, quoted] of read(source).matchAll(/`([a-z][a-z0-9-]+)`\s*の「([^」\n]+)」/g)) {
-      const known = headingsOf(skill);
-      if (known && !known.has(quoted)) missing.push(`${source}: ${skill}「${quoted}」`);
+    for (const [, cited, quotes] of read(source).matchAll(/`([^`\n]+)`\s*の((?:「[^」\n]+」)+)/g)) {
+      const known = headingsOf(cited);
+      if (!known) continue;
+      for (const [, quoted] of quotes.matchAll(/「([^」]+)」/g)) {
+        checked += 1;
+        if (!known.has(quoted)) missing.push(`${source}: ${cited}「${quoted}」`);
+      }
     }
   }
   expect(missing).toEqual([]);
+  // The reviewer prompt cites by path and chains quotes; both forms must stay covered.
+  expect(checked).toBeGreaterThan(12);
+});
+
+test("OMP's delegation note names only roles and agents that omp/config.yml configures", () => {
+  const config = read("omp/config.yml");
+  const named = /configured ((?:`[\w-]+`(?: \/ )?)+) roles/.exec(read("omp/APPEND_SYSTEM.md"))?.[1] ?? "";
+  const roles = [...named.matchAll(/`([\w-]+)`/g)].map((match) => match[1]);
+  expect(roles.length).toBeGreaterThan(0);
+  expect(roles.filter((role) => !new RegExp(`^ {2,4}${role}: `, "m").test(config))).toEqual([]);
 });
 
 test("docs/skills.md has one row for each authored skill", () => {
