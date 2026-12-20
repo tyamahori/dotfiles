@@ -1,6 +1,6 @@
 # OMP delegation
 
-Use configured `task` / `scout` / `sonic` roles for substantial independent
+Use configured `task` / `scout` roles for substantial independent
 work; don't delegate trivial work merely to switch models. Shared ownership
 and isolation rules live in the global instructions.
 
