@@ -150,5 +150,3 @@ mutation($threadId: ID!) {
   返信だけして仕訳一覧に「会話コメント」として載せる。
 - `isOutdated` のスレッドも中身は生きていることがある。指摘が後続コミットで
   解消済みなら、その旨を返信して resolve する。
-- push が `communication with agent failed` で失敗したら 1Password のロック
-  （`scripts/push-agent-hint` フックが同じヒントを出す）。リモート設定をいじらない。
