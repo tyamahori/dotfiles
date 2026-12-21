@@ -324,7 +324,7 @@ fi
 
 # A copy earlier on PATH wins over the one updated above and never moves.
 path_start=$SECONDS
-for tool in claude codex omp pi herdr grok agy agent cursor-agent kiro-cli portless gemini opensrc ctx7 typescript-language-server copilot qwen plannotator openhack hunk jbcontext ollama; do
+for tool in claude codex omp pi herdr grok agy agent cursor-agent kiro-cli portless gemini opensrc ctx7 typescript-language-server copilot qwen plannotator openhack hunk jbcontext; do
 	found=$(type -ap "$tool")
 	[ -n "$found" ] || continue
 	copies=$(printf '%s\n' "$found" | while IFS= read -r path; do realpath "$path"; done | sort -u | wc -l)
