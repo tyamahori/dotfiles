@@ -48,7 +48,9 @@ scripts/model-pins check
 ## 収集
 
 最初に `scripts/model-pins check` の差分を読む。
-差分がない手動レビューでは、現在のピンを `scripts/model-pins show` で記録する。
+差分を表示して終了コード 1 を返したら、レビュー対象がある。読み込みエラーがあればレビューを止め、原因を確認する。
+ピンと基準が変わるまでは `check` を繰り返さず、現在値の確認には `scripts/model-pins show` を使う。
+差分がない手動レビューでも `show` で現在のピンを記録する。
 
 `references/sources.md` から関連する公式資料を選び、既知URLは利用可能な読取ツールで直接取得する。
 独立したまとまった調査だけを委譲し、URL、取得日、要点、取得失敗を受け取る。

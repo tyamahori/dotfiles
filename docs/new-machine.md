@@ -101,13 +101,11 @@ Brave mode（Run shell commands or run configurations without confirmation）は
 
 ## 6. launchdジョブの有効と無効を選ぶ
 
-`scripts/link` はlaunchdジョブを描画してロードするが、明示的なdisable状態は尊重する。
-現行マシンでは `com.tyamahori.ollama` を無効にしている（ollamaは必要なときに `ollama serve` で起動する運用）。
-同じ状態にするには次の2つを実行する。
+`scripts/link` は `launchd/` のジョブを登録する。`launchctl disable` で無効にしたジョブは再実行しても有効にならない。
+旧マシンで無効にしていたジョブは、次のコマンドで確認できる。
 
 ```bash
-launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.tyamahori.ollama.plist
-launchctl disable gui/$(id -u)/com.tyamahori.ollama
+launchctl print-disabled "gui/$(id -u)"
 ```
 
 ## 7. リポジトリが持たない機械ローカル状態

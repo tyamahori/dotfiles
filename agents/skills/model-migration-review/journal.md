@@ -1,6 +1,33 @@
 # model migration journal
 
 新しいサイクルを上に追記。書式は SKILL.md「記録」を参照。
+
+## 2026-12-22 Claude Code・OMP・Pi: Opus と Sonnet を 5.5 から 5.6 に更新
+
+- 同日に [発表](https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6)、
+  [モデル一覧](https://platform.claude.com/docs/en/models/overview)、
+  [Opus](https://platform.claude.com/docs/en/models/opus-5-6/migration-guide) と
+  [Sonnet](https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide) の移行ガイド、
+  [Claude Code 2.1.354 の変更点](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#21354) を確認した。
+- 3件ともユーザーが承認した。Claude Code は既定の Opus とモデル別の effort（Opus は high、Sonnet は medium）を新しい ID に移した。
+  OMP は役割と退避先の順序を変えず、両モデルの ID を更新した。Pi の単発相談は Opus 5.6 を high で使う。
+- 同日に [Opus](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6) と
+  [Sonnet](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6) の指示の書き方、
+  [prompt-audit](https://github.com/anthropics/skills/blob/main/skills/claude-api/shared/prompt-audit.md) と
+  [harness-audit](https://github.com/anthropics/skills/blob/main/skills/claude-api/shared/harness-audit.md) の基準を確認した。
+  関連する常設指示に、5.5 の誤動作だけを防ぐ規則は見つからなかった。同じ失敗の繰り返しを止める規則と、独立レビューを1回に限る規則には実測の根拠があるため残した。
+- `humanizer` は現行版を維持し、呼び出し条件の変更は保留した。
+- 承認を受け、OMP 同梱の `omp://settings.md`（同日確認）に合わせて、役割と退避先の変更が反映される時期を `docs/omp.md` で訂正した。
+  この Skill には、`check` が差分を表示して終了した場合と読み込みに失敗した場合の扱いを追記した。
+- 新しいセッションで Claude Code の `/model` と `/advisor`、OMP の Skill 一覧と役割・退避先の解決結果を確認した。
+  OMP では両モデルから応答があった。Pi は `pi update --models` の実行後に `--offline` でも両方を選べるようになり、単発相談で Opus 5.6 が応答した。
+  障害時の退避は全候補で試していない。
+- 基準との差分16件のうち7件は Claude の既定モデルと OMP の6役だった。残りは前回の基準作成後に監視対象になった `advisorModel`（a4f7727）と退避先の8項目（7a55320）で、既存の設定を含む。
+  9項目も個別に承認を受けた。全24行が承認時と一致したので `scripts/model-pins ack` で基準を更新し、`check` が差分なしで終了コード 0 を返すことを確認した。
+- 1週間後（12/29以降）: `agent-usage-weekly` で移行前後の同じ長さの期間を比べ、利用量、退避、失敗と再試行を確認する。
+  Skill の呼び出し漏れ、誤発火、手戻りの有無も確認する。比較条件がそろわなければ効果は不明とする。
+  Issue #45 で比較したのは Opus 5.5。主担当や effort の変更は、5.6 で同じ課題の品質と負担を比べるまで保留する。
+
 ## 2026-12-13 OMP: default を opus-5-5 → gpt-6.3-astra、advisor を Terra 系 → Fable（次に Opus）に
 
 - 契機: Issue #45 の比較実験（本選・委任の強制版・Astra と Opus それぞれの単独版）の結果から、

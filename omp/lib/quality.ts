@@ -5,7 +5,10 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
-export type Packet = { requests: string[]; answer: string; evidence: string[] };
+export type FileRecord = { kind: "patch" | "full" | "deleted" | "setting"; text: string };
+type EvidenceKind = FileRecord["kind"] | "tool" | "contract" | "previous";
+export type Evidence = { kind: EvidenceKind; text: string };
+export type Packet = { requests: string[]; answer: string; evidence: string[]; kinds?: EvidenceKind[] };
 type Role = "default" | "advisor" | "slow" | "smol" | "task";
 type Verdict = "PASS" | "FAIL" | "INCONCLUSIVE";
 type Item = { request: number; requirement: string; verdict: Verdict; evidence: string };
@@ -27,10 +30,22 @@ type FailureCode =
   | "binding/inputs_changed"
   | "binding/answer_changed";
 
+type InputBytes = {
+  total: number;
+  requests: number;
+  answer: number;
+  files: number;
+  tools: number;
+  other: number;
+  overhead: number;
+  largest: { index: number; kind: EvidenceKind | "other"; bytes: number }[];
+};
+
 export class QualityFailure extends Error {
   constructor(
     readonly code: FailureCode,
     message: string = code,
+    readonly bytes?: InputBytes,
   ) {
     super(message);
   }
@@ -164,30 +179,60 @@ function family(model: string) {
   throw new QualityFailure("judge/no_independent_route", "unknown author");
 }
 
+// Count the encoded values after masking, not characters or the original file sizes.
+function inputBytes(packet: Packet, evidence: string[], total: number): InputBytes {
+  const requests = Buffer.byteLength(JSON.stringify(packet.requests));
+  const answer = Buffer.byteLength(JSON.stringify(packet.answer));
+  let files = 0;
+  let tools = 0;
+  let other = 0;
+  const entries = evidence.map<InputBytes["largest"][number]>((source, i) => {
+    const kind = packet.kinds?.[i] ?? "other";
+    const bytes = Buffer.byteLength(JSON.stringify(source));
+    if (kind === "tool") tools += bytes;
+    else if (kind === "previous" || kind === "contract" || kind === "other") other += bytes;
+    else files += bytes;
+    return { index: i + 1, kind, bytes };
+  });
+  const largest = entries.sort((a, b) => b.bytes - a.bytes).slice(0, 3);
+  const overhead = total - requests - answer - files - tools - other;
+  return { total, requests, answer, files, tools, other, overhead, largest };
+}
+
+export function rejectPrivateKey(text: string) {
+  if (/-----BEGIN [\w ]*PRIVATE KEY-----/i.test(text))
+    throw new QualityFailure("input/restricted", "restricted evidence");
+}
+
 export function safePrompt(packet: Packet) {
   if (!packet.requests.length || !packet.requests.every(nonempty) || !nonempty(packet.answer))
     throw new QualityFailure("input/missing", "missing inputs");
   const secret =
-    /-----BEGIN [\w ]*PRIVATE KEY-----|\b(?:sk-[\w-]{16,}|gh[pousr]_\w{20,}|Bearer [\w.-]{12,})|(?:password|passwd|api[_-]?key|(?:access|refresh)[_-]?token)\\?["']?\s*[:=]\s*\S|\b(?:secret|token)\\?["']?\s*[:=]\s*(?:\\?["'`]|[\w./+-]{12,})|^\s*(?:token|secret)\s*=\s*\S/im;
+    /\b(?:sk-[\w-]{16,}|gh[pousr]_\w{20,}|Bearer [\w.-]{12,})|(?:password|passwd|api[_-]?key|(?:access|refresh)[_-]?token)\\?["']?\s*[:=]\s*\S|\b(?:secret|token)\\?["']?\s*[:=]\s*(?:\\?["'`]|[\w./+-]{12,})|^[+-]?\s*(?:token|secret)\s*=\s*\S/im;
   const restricted = () => new QualityFailure("input/restricted", "restricted evidence");
-  if ([...packet.requests, packet.answer].some((value) => secret.test(value))) throw restricted();
-  const evidence = packet.evidence.map((source) => {
+  for (const value of [...packet.requests, packet.answer]) {
+    rejectPrivateKey(value);
+    if (secret.test(value)) throw restricted();
+  }
+  const evidence = packet.evidence.map((source, i) => {
+    rejectPrivateKey(source);
     if (!secret.test(source)) return source;
-    if (/-----BEGIN [\w ]*PRIVATE KEY-----/i.test(source)) throw restricted();
     const [path, ...lines] = source.split("\n");
     if (!path.endsWith(":") || secret.test(path)) throw restricted();
     let retained = false;
     const masked = lines.map((line) => {
       if (secret.test(line)) return "[credential line withheld]";
-      if (line.trim()) retained = true;
+      if (packet.kinds?.[i] === "patch" ? /^[ +]\s*\S/.test(line) : line.trim()) retained = true;
       return line;
     });
     const result = [path, ...masked].join("\n");
     if (!retained || secret.test(result)) throw restricted();
     return result;
   });
-  const prompt = JSON.stringify({ ...packet, evidence });
-  if (Buffer.byteLength(prompt) > 160000) throw new QualityFailure("input/oversized", "oversized packet");
+  const prompt = JSON.stringify({ requests: packet.requests, answer: packet.answer, evidence });
+  const total = Buffer.byteLength(prompt);
+  if (total > 160000)
+    throw new QualityFailure("input/oversized", "oversized packet", inputBytes(packet, evidence, total));
   return prompt;
 }
 

@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { changes, rememberExternal, snapshot } from "../lib/quality-snapshot";
+import { changes, rememberEdits, snapshot } from "../lib/quality-snapshot";
 
 let dir: string;
 
@@ -43,7 +43,9 @@ test("captures new and already-dirty files without exposing unchanged dirt", () 
   writeFileSync(join(dir, "tracked.txt"), "second dirty\n");
   writeFileSync(join(dir, "new.txt"), "new content\n");
   const records = changes(dir, before, snapshot(dir), []);
-  expect(records.sort()).toEqual(["new.txt:\nnew content\n", "tracked.txt:\nsecond dirty\n"]);
+  expect(records).toHaveLength(2);
+  expect(records).toContainEqual({ kind: "full", text: "new.txt:\nnew content\n" });
+  expect(records).toContainEqual({ kind: "patch", text: expect.stringContaining("-first dirty\n+second dirty") });
 });
 
 test("captures committed changes and suppresses unchanged preexisting dirt", () => {
@@ -55,7 +57,9 @@ test("captures committed changes and suppresses unchanged preexisting dirt", () 
   writeFileSync(join(dir, "new.txt"), "committed during prompt\n");
   git("add", "new.txt");
   git("commit", "-qm", "new file");
-  expect(changes(dir, before, snapshot(dir), [])).toEqual(["new.txt:\ncommitted during prompt\n"]);
+  expect(changes(dir, before, snapshot(dir), [])).toEqual([
+    { kind: "full", text: "new.txt:\ncommitted during prompt\n" },
+  ]);
 });
 
 test("captures an initial commit in an unborn repository", () => {
@@ -64,7 +68,7 @@ test("captures an initial commit in an unborn repository", () => {
   writeFileSync(join(dir, "new.txt"), "first commit\n");
   git("add", "new.txt");
   git("commit", "-qm", "initial");
-  expect(changes(dir, before, snapshot(dir), [])).toEqual(["new.txt:\nfirst commit\n"]);
+  expect(changes(dir, before, snapshot(dir), [])).toEqual([{ kind: "full", text: "new.txt:\nfirst commit\n" }]);
 });
 
 test("returns deleted names and no records for unchanged files", () => {
@@ -72,7 +76,7 @@ test("returns deleted names and no records for unchanged files", () => {
   const before = snapshot(dir);
   expect(changes(dir, before, snapshot(dir), [])).toEqual([]);
   rmSync(join(dir, "tracked.txt"));
-  expect(changes(dir, before, snapshot(dir), [])).toEqual(["tracked.txt: [deleted]"]);
+  expect(changes(dir, before, snapshot(dir), [])).toEqual([{ kind: "deleted", text: "tracked.txt: [deleted]" }]);
 });
 
 test("limits Git discovery to cwd and accepts ignored edited files inside it", () => {
@@ -83,7 +87,9 @@ test("limits Git discovery to cwd and accepts ignored edited files inside it", (
   const before = snapshot(cwd);
   writeFileSync(join(dir, "outside.txt"), "outside\n");
   writeFileSync(join(cwd, "file.ignored"), "inside\n");
-  expect(changes(cwd, before, snapshot(cwd), ["file.ignored"])).toEqual(["sub/file.ignored:\ninside\n"]);
+  expect(changes(cwd, before, snapshot(cwd), ["file.ignored"])).toEqual([
+    { kind: "full", text: "sub/file.ignored:\ninside\n" },
+  ]);
   expect(() => changes(cwd, before, snapshot(cwd), [join(dir, "outside.txt")])).toThrow("outside cwd");
 });
 
@@ -96,8 +102,92 @@ test("a small change in a large tracked document sends only the hunk", () => {
   const before = snapshot(dir);
   writeFileSync(path, `${prefix}new\n`);
   const [record] = changes(dir, before, snapshot(dir), ["tracked.txt"]);
-  expect(record).toContain("-old\n+new");
-  expect(record).not.toContain("unrelated material");
+  expect(record.text).toContain("-old\n+new");
+  expect(record.text).not.toContain("unrelated material");
+});
+
+test.each(["dirty", "untracked", "ignored", "nonrepo"])("keeps the first %s image across edits", (state: string) => {
+  if (state !== "nonrepo") repo();
+  if (state === "ignored") writeFileSync(join(dir, ".gitignore"), "journal.txt\n");
+  const name = state === "dirty" ? "tracked.txt" : "journal.txt";
+  const file = join(dir, name);
+  const middle = "context\n".repeat(10000);
+  const original = `old\n${middle}end`;
+  const final = `new\n${middle}end\n`;
+  writeFileSync(file, original);
+  const before = snapshot(dir);
+  // Git-discovered files may first be changed by a shell command.
+  if (state === "ignored" || state === "nonrepo") rememberEdits(dir, before, [name]);
+  writeFileSync(file, `intermediate\n${middle}end`);
+  rememberEdits(dir, before, [file]);
+  writeFileSync(file, final);
+  const [record] = changes(dir, before, snapshot(dir), [name]);
+  expect(record.kind).toBe("patch");
+  expect(record.text.length).toBeLessThan(500);
+  expect(Bun.diff.applyPatch(original, record.text.slice(name.length + 2))).toBe(final);
+});
+
+test("an exhausted baseline budget falls back to full evidence, not a later edit", () => {
+  const before = snapshot(dir);
+  const block = "界".repeat(43000);
+  for (let i = 0; i < 9; i++) {
+    const name = `file${i}.txt`;
+    writeFileSync(join(dir, name), block);
+    rememberEdits(dir, before, [name]);
+  }
+  const file = "file8.txt";
+  writeFileSync(join(dir, file), "intermediate\n");
+  rememberEdits(dir, before, [file]);
+  writeFileSync(join(dir, file), "final\n");
+  expect(changes(dir, before, snapshot(dir), [file])).toEqual([{ kind: "full", text: `${file}:\nfinal\n` }]);
+});
+
+test("rejects a private key even when the header is outside the patch", () => {
+  const name = "sample.txt";
+  const prefix = ["-----BEGIN", "PRIVATE KEY-----"].join(" ") + "\ncontext\n".repeat(5);
+  writeFileSync(join(dir, name), `${prefix}old\n`);
+  const before = snapshot(dir);
+  rememberEdits(dir, before, [name]);
+  writeFileSync(join(dir, name), `${prefix}new\n`);
+  expect(() => changes(dir, before, snapshot(dir), [name])).toThrow("restricted evidence");
+});
+
+test.each(["before", "after"])("checks the full %s side of a Git patch for private keys", (side: string) => {
+  repo();
+  const file = join(dir, "tracked.txt");
+  const header = ["-----BEGIN", "PRIVATE KEY-----"].join(" ");
+  const context = "\ncontext\n".repeat(5);
+  writeFileSync(file, `${side === "before" ? header : "label"}${context}old\n`);
+  git("commit", "-qam", "fixture");
+  const before = snapshot(dir);
+  writeFileSync(file, `${side === "after" ? header : "label"}${context}new\n`);
+  expect(() => changes(dir, before, snapshot(dir), [])).toThrow("restricted evidence");
+});
+
+test("explicit edits under the status exclusion use the first local image", () => {
+  repo();
+  mkdirSync(join(dir, ".agent-msgs"));
+  const name = ".agent-msgs/note.txt";
+  const file = join(dir, name);
+  writeFileSync(file, "old\n");
+  const before = snapshot(dir);
+  rememberEdits(dir, before, [name]);
+  writeFileSync(file, "new\n");
+  expect(changes(dir, before, snapshot(dir), [name])).toEqual([
+    { kind: "patch", text: `${name}:\n@@ -1 +1 @@\n-old\n+new\n` },
+  ]);
+});
+
+test("a file created and then edited in one task still needs the whole file", () => {
+  const before = snapshot(dir);
+  const file = join(dir, "created.txt");
+  rememberEdits(dir, before, [file]);
+  writeFileSync(file, "first\n");
+  rememberEdits(dir, before, [file]);
+  writeFileSync(file, "first\nsecond\n");
+  expect(changes(dir, before, snapshot(dir), [file])).toEqual([
+    { kind: "full", text: "created.txt:\nfirst\nsecond\n" },
+  ]);
 });
 
 test("an explicit edit outside cwd must start with a clean, verified Git file", () => {
@@ -106,11 +196,11 @@ test("an explicit edit outside cwd must start with a clean, verified Git file", 
   mkdirSync(cwd);
   const file = join(realpathSync(dir), "tracked.txt");
   const before = snapshot(cwd);
-  rememberExternal(cwd, before, [file]);
+  rememberEdits(cwd, before, [file]);
   writeFileSync(file, "changed\n");
-  expect(changes(cwd, before, snapshot(cwd), [file])[0]).toContain("-original\n+changed");
+  expect(changes(cwd, before, snapshot(cwd), [file])[0].text).toContain("-original\n+changed");
   const dirty = snapshot(cwd);
-  rememberExternal(cwd, dirty, [file]);
+  rememberEdits(cwd, dirty, [file]);
   expect(() => changes(cwd, dirty, snapshot(cwd), [file])).toThrow("outside cwd");
 });
 
@@ -125,11 +215,11 @@ test("only a standalone Codex compaction percentage leaves a non-Git home", () =
   const privateText = 'model = "private"\n[projects."private path"]\ntrust_level = "trusted"\n';
   // Bun caches homedir at startup. Keep the real home out of both reads and writes.
   const driver = `
-    import { changes, rememberExternal, snapshot } from ${JSON.stringify(join(import.meta.dir, "../lib/quality-snapshot.ts"))};
+    import { changes, rememberEdits, snapshot } from ${JSON.stringify(join(import.meta.dir, "../lib/quality-snapshot.ts"))};
     import { writeFileSync, symlinkSync, unlinkSync } from "node:fs";
     const { cwd, file, text, link } = await Bun.stdin.json();
     const before = snapshot(cwd);
-    rememberExternal(cwd, before, [file]);
+    rememberEdits(cwd, before, [file]);
     if (link) {
       unlinkSync(file);
       symlinkSync(link, file);
@@ -151,8 +241,10 @@ test("only a standalone Codex compaction percentage leaves a non-Git home", () =
   }
   const first = `${key} = 62\n${privateText}`;
   const next = `${key} = 50\n${privateText}`;
-  expect(inspect(privateText, first)).toEqual([`~/.codex/config.toml: ${key} = 62 (was unset)`]);
-  expect(inspect(first, next)).toEqual([`~/.codex/config.toml: ${key} = 50 (was 62)`]);
+  expect(inspect(privateText, first)).toEqual([
+    { kind: "setting", text: `~/.codex/config.toml: ${key} = 62 (was unset)` },
+  ]);
+  expect(inspect(first, next)).toEqual([{ kind: "setting", text: `~/.codex/config.toml: ${key} = 50 (was 62)` }]);
   for (const text of [
     first,
     next.replace("trusted", "untrusted"),
@@ -172,7 +264,9 @@ test("only a standalone Codex compaction percentage leaves a non-Git home", () =
 test("uses edited paths in non-repositories and rejects missing evidence", () => {
   const before = snapshot(dir);
   writeFileSync(join(dir, "file.txt"), "text\n");
-  expect(changes(dir, before, snapshot(dir), [join(dir, "file.txt")])).toEqual(["file.txt:\ntext\n"]);
+  expect(changes(dir, before, snapshot(dir), [join(dir, "file.txt")])).toEqual([
+    { kind: "full", text: "file.txt:\ntext\n" },
+  ]);
   expect(() => changes(dir, before, snapshot(dir), ["missing.txt"])).toThrow();
 });
 

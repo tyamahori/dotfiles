@@ -1409,5 +1409,4 @@ duplicate silently shadows the brew copy and forks behavior.
   signed repository ships releases ahead of nixpkgs; upgrade with
   `sudo apt update && sudo apt upgrade claude-code`). GNU coreutils/sed/awk
   are the OS's own; casks and macOS-only tools (terminal-notifier,
-  sleepwatcher, mole, pam-reattach, ollama's launchd service) have no Linux
-  counterpart here.
+  sleepwatcher, mole, pam-reattach) have no Linux counterpart here.
