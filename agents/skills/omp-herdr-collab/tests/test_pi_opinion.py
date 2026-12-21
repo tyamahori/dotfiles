@@ -42,12 +42,13 @@ exit "$STATUS"
         question = "--tools bash\n@private\n$(touch injected)\n設計を見て".encode()
         result = self.ask(question)
         self.assertEqual((result.returncode, result.stderr), (0, b""))
-        self.assertEqual(result.stdout, b"Pi (anthropic/claude-opus-5-5)\nopinion")
         self.assertTrue((self.root / "brief").read_bytes().endswith(question))
         self.assertFalse((self.root / "injected").exists())
         args = (self.root / "args").read_text().splitlines()
         self.assertEqual(args.count("--print"), 1)
-        self.assertEqual(args[args.index("--model") + 1], "anthropic/claude-opus-5-5")
+        model = args[args.index("--model") + 1]
+        self.assertEqual(model, "anthropic/claude-opus-5-6")
+        self.assertEqual(result.stdout, f"Pi ({model})\nopinion".encode())
         self.assertEqual(args[args.index("--thinking") + 1], "high")
         self.assertEqual(args[args.index("--tools") + 1], "read,grep,find,ls")
         self.assertLessEqual(
@@ -64,7 +65,7 @@ exit "$STATUS"
         self.assertNotEqual(self.ask(herdr="").returncode, 0)
         self.assertNotEqual(self.ask(b"review", "--extension", "other").returncode, 0)
         self.assertFalse((self.root / "args").exists())
-        self.assertEqual(self.ask(b"x" * 65536).stdout, b"Pi (anthropic/claude-opus-5-5)\nopinion")
+        self.assertEqual(self.ask(b"x" * 65536).stdout.partition(b"\n")[2], b"opinion")
 
     def test_no_partial_or_empty_answer(self):
         for status, answer in [(1, "partial"), (0, ""), (0, " \n"), (0, "\u3000"), (0, "\u00a0"), (0, b"\xff")]:
@@ -79,7 +80,7 @@ exit "$STATUS"
         answer = "\u3000根拠あり\u00a0\n"
         result = self.ask(answer=answer)
         self.assertEqual(result.returncode, 0)
-        self.assertEqual(result.stdout, b"Pi (anthropic/claude-opus-5-5)\n" + answer.encode())
+        self.assertEqual(result.stdout.partition(b"\n")[2], answer.encode())
 
     def test_missing_pi(self):
         self.pi.unlink()

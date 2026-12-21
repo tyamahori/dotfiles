@@ -101,7 +101,8 @@ Pi にもこのバグを見てもらって。こちらの仮説は伏せて、�
 ```
 
 OMP は `omp-herdr-collab` スキルから Pi を一度だけ呼び出します。
-このときだけ、Pi の既定のモデルにかかわらず Claude Opus 5.5（`--thinking high`）を指定します。
+このときだけ、Pi の既定のモデルにかかわらず Claude Opus 5.6（`--thinking high`）を指定します。
+単発相談は `--offline` で起動します。`pi --offline --list-models anthropic` に `claude-opus-5-6` がなければ、`pi update --models` でモデル一覧を更新してください。
 差分について相談するときは、OMP が必要な部分を選んで渡します。
 
 Pi には結論と根拠、結論を覆す条件、見落としやすいリスク、具体的な検証方法を尋ねます。
@@ -449,13 +450,16 @@ agy（`antigravity-cli`）の Gemini を直接使うには、`omp --model antigr
 URL を読む `read` はこのチェーンを通りません。詳細は OMP 本体の `omp://tools/web_search.md` です。
 
 `anthropic-usage-guard` はこの配列を読みません。退避は OMP 本体の usage-aware fallback が処理します。
-変更後は `scripts/link` を実行し、OMP を再起動してください。稼働中のセッションへは設定ファイルの変更が自動反映されません。
+
+`omp/config.yml` がすでにリンクされていれば、`modelRoles` や `retry.fallbackChains` の編集後に `scripts/link` を実行したり、OMP を再起動したりする必要はありません。
+対話セッションでは、次にサブエージェントを起動するときや退避先を選ぶときに新しい設定を使います。
+実行中のサブエージェントや正常に応答している会話のモデルは変わりません。手動で上書きした設定が優先されます。
 
 ### 使用量の監視
 
 Anthropic と OpenAI Codex は別の subscription pool として使い分けます。
 メインセッション（`openai-codex/gpt-6.3-astra`）と実装の subagent は Codex、advisor・計画・探索・機械的処理は Anthropic を使います。
-メインを Opus から 6.3 Astra に替えた根拠は [Issue #45](https://github.com/tyamahori/dotfiles/issues/45) の比較で、同じ課題の不合格が 6.3 Astra は14回中0回、Opus は12回中5回でした。時間とトークンには基準を満たす差がありませんでした。
+[Issue #45](https://github.com/tyamahori/dotfiles/issues/45) で比較したのは 6.3 Astra と Opus 5.5 です。同じ課題での不合格は 6.3 Astra が14回中0回、Opus 5.5 が12回中5回だったため、メインを 6.3 Astra に替えました。時間とトークンには基準を満たす差がありませんでした。
 
 利用枠の退避は双方向です。
 Anthropic の残りが 20% に達すると `retry.fallbackChains` に従って OpenAI Codex へ、Codex 週次枠の残りが 20% に達すると Anthropic へ、どちらも OMP 本体が退避します。
@@ -556,11 +560,17 @@ OMP を起動し直すと、ファイルを変更した依頼と、このセッ�
 
 検証対象はメインセッションです。Git の作業ディレクトリ内の差分と、編集ツールが報告したファイルを調べます。Git 管理外や無視されたファイルをシェルだけで書き換えた場合は検出できません。拡張を読み込まない `--no-tools` などの実行も対象外です。
 
-検証時には依頼文と変更箇所の前後を別のプロバイダーに送ります。新規ファイルや作業開始時に変更があったファイルでは、全文を送る場合があります。作業ディレクトリ外の Git リポジトリでは、編集ツールで指定したファイルだけを調べます。編集前から未コミットの変更があった場合は送信しません。
+検証時には依頼文、回答、変更箇所とその前後の行を別のプロバイダーに送ります。作業ディレクトリ内で、未コミットの変更があるファイルと Git が未追跡として列挙するファイルは、作業開始時の内容と比較します。Git が無視するファイルやリポジトリ外のファイルは、編集ツールで最初に書き換える直前の内容と比較します。
+
+比較用の本文はメモリ内だけに合計 1 MiB まで保持します。新規ファイルや、上限などで編集前の内容を保持できなかったファイルは、全文を送る場合があります。安全に内容を確認できなければ送信せず、`INCONCLUSIVE` とします。
+
+作業ディレクトリ外の Git リポジトリでは、編集ツールで指定したファイルだけを調べます。編集前から未コミットの変更があった場合は送信しません。
 
 作業ディレクトリ外で Git 管理下にないファイルのうち、既存の `~/.codex/config.toml` だけは例外です。編集ツールで `model_post_turn_compact_threshold_percent` の行だけを追加・変更したことを手元で確かめ、キー名と変更前後の値だけを送ります。ほかの行も変わっていれば送信せず、`INCONCLUSIVE` とします。
 
 認証情報と判定した行は伏せます。秘密鍵を検出した場合や、入力が 160,000 バイトを超える場合は送らず、未確認とします。機密情報の検出は完全ではありません。別のプロバイダーへの送信が認められていない作業では、この拡張を使わないでください。
+
+`input/oversized` の場合は、`quality-gate` 記録の `bytes` に、認証情報を伏せて JSON に変換した後の合計バイト数と内訳（依頼、回答、ファイル、ツール結果、その他、JSON の構造部分）を残します。`largest` には証拠のうち大きい順に最大 3 件、それぞれの位置（1 から始まる通し番号）、種別、バイト数だけを記録します。本文やパスは記録しません。入力を組み立てる前にファイルの証拠が合計 1 MiB を超えた場合は、`evidence/unreadable` となり、この内訳は残りません。
 
 ## 定期レビュー
 
@@ -611,8 +621,14 @@ compaction 回数・churn 率を macOS 通知で知らせます。気になる�
 
 `claude/settings.json`、`codex/config.toml`、`omp/config.yml` のモデルピンは
 `scripts/model-pins` で確認します。
-OMP では `modelRoles` と、`retry.fallbackChains` に並べた退避先が対象です。
 `check` は前回レビュー済みの値との差分を示し、レビュー完了後の `ack` が現在値を記録します。
+
+Claude Code の既定は Opus 5.6、advisor は Fable 5.2 です。
+[Claude Code 2.1.354](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#21354) は 5.5 で保存した effort を 5.6 に引き継ぎません。
+`modelSettings` で Opus 5.6 に `high`、Sonnet 5.6 に `medium` を指定しています。
+
+OMP では `modelRoles` と `retry.fallbackChains` の両方で Opus 5.6 と Sonnet 5.6 を使います。
+`vision` は Sonnet 5.6、`task` は GPT-6.1 Terra が使えないときに Sonnet 5.6 を使います。
 
 これらのファイルを変えた commit の post-commit hook と、月曜の
 `omp-learning-weekly` 通知は、未レビューの差分を別々に知らせます。

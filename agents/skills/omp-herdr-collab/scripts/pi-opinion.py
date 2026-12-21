@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 MAX_BYTES = 64 * 1024
-MODEL = "anthropic/claude-opus-5-5"
+MODEL = "anthropic/claude-opus-5-6"
 
 
 def main() -> None:

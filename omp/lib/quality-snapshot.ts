@@ -3,7 +3,7 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpat
 import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
-import { QualityFailure } from "./quality.ts";
+import { type FileRecord, QualityFailure, rejectPrivateKey } from "./quality.ts";
 
 const ROOT = "\0root";
 const HEAD = "\0head";
@@ -11,7 +11,7 @@ const LIMIT = 128 * 1024;
 const OUTPUT_LIMIT = 1024 * 1024;
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
-function git(cwd: string, args: string[], allowed: number[] = [0]): string {
+function git(cwd: string, args: string[], allowed: number[] = [0], maxBuffer = 2 * 1024 * 1024): string {
   const result = spawnSync(
     "/usr/bin/git",
     ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args],
@@ -26,7 +26,7 @@ function git(cwd: string, args: string[], allowed: number[] = [0]): string {
         GIT_TERMINAL_PROMPT: "0",
       },
       timeout: 5000,
-      maxBuffer: 2 * 1024 * 1024,
+      maxBuffer,
     },
   );
   if (result.error || result.status === null || !allowed.includes(result.status)) {
@@ -118,6 +118,8 @@ function fingerprint(text: string | undefined): string {
   return text === undefined ? "deleted" : createHash("sha256").update(text).digest("hex");
 }
 
+const excludedDir = ".agent-msgs";
+
 function status(cwd: string): string[] {
   const output = git(cwd, [
     "status",
@@ -127,7 +129,7 @@ function status(cwd: string): string[] {
     "--no-renames",
     "--",
     ".",
-    ":(top,exclude).agent-msgs",
+    `:(top,exclude)${excludedDir}`,
   ]);
   return output
     .split("\0")
@@ -138,16 +140,30 @@ function status(cwd: string): string[] {
     });
 }
 
-export function snapshot(cwd: string): Map<string, string> {
+export class Snapshot extends Map<string, string> {
+  // Only the first image is a baseline, including a missing file before its creation.
+  readonly originals = new Map<string, string | undefined>();
+  private remaining = OUTPUT_LIMIT;
+
+  remember(name: string, text: string | undefined) {
+    const bytes = text === undefined ? 0 : Buffer.byteLength(text);
+    if (bytes > this.remaining) text = undefined;
+    else this.remaining -= bytes;
+    this.originals.set(name, text);
+  }
+}
+
+export function snapshot(cwd: string, retainOriginals = true) {
+  const state = new Snapshot();
   const root = rootOf(cwd);
-  if (!root) return new Map();
-  const state = new Map<string, string>([
-    [ROOT, root],
-    [HEAD, git(cwd, ["rev-parse", "--verify", "--quiet", "HEAD"], [0, 1]).trim()],
-  ]);
+  if (!root) return state;
+  state.set(ROOT, root);
+  state.set(HEAD, git(cwd, ["rev-parse", "--verify", "--quiet", "HEAD"], [0, 1]).trim());
   for (const name of status(cwd)) {
     try {
-      state.set(name, fingerprint(content(root, name)));
+      const text = content(root, name);
+      state.set(name, fingerprint(text));
+      if (retainOriginals) state.remember(name, text);
     } catch {
       // Compare metadata without following or transmitting an unrelated binary, symlink or secret.
       const stat = lstatSync(resolve(root, name), { bigint: true, throwIfNoEntry: false });
@@ -226,12 +242,37 @@ function gitBaseline(root: string, path: string) {
   return `${root}\0${head}`;
 }
 
+function rememberLocal(before: Snapshot, base: string, path: string) {
+  const root = before.get(ROOT) ?? base;
+  const name = relative(root, path);
+  if (before.has(name) || before.originals.has(name)) return;
+  // Tracked files must still include any shell changes made before the first editor call.
+  try {
+    if (before.has(ROOT) && !ignored(root, name)) {
+      // status excludes this directory even without a repository ignore rule.
+      if (!name.startsWith(`${excludedDir}/`)) return;
+      const head = before.get(HEAD);
+      if (head && git(root, ["ls-tree", "-z", head, "--", `:(literal)${name}`])) return;
+    }
+    before.remember(name, content(root, name));
+  } catch {
+    before.remember(name, undefined);
+  }
+}
+
 // Only a successful, explicit edit can opt another worktree's file into review. Never scan its neighbors.
-export function rememberExternal(cwd: string, before: Map<string, string>, edited: string[]) {
+export function rememberEdits(cwd: string, before: Snapshot, edited: string[]) {
+  if (!edited.length) return;
+  const base = realpathSync(cwd);
   for (const path of edited) {
     const absolute = resolve(cwd, path);
+    const physical = inside(cwd, absolute) ? resolve(base, relative(cwd, absolute)) : absolute;
+    if (inside(base, physical)) {
+      rememberLocal(before, base, physical);
+      continue;
+    }
     const key = `\0external:${absolute}`;
-    if (inside(cwd, absolute) || before.has(key)) continue;
+    if (before.has(key)) continue;
     try {
       before.set(key, externalBaseline(absolute));
     } catch {
@@ -241,7 +282,8 @@ export function rememberExternal(cwd: string, before: Map<string, string>, edite
   }
 }
 
-function patchFor(root: string, name: string, head: string) {
+function patchFor(root: string, name: string, head: string, text: string) {
+  rejectPrivateKey(text);
   const patch = git(root, [
     "diff",
     "--no-color",
@@ -253,13 +295,25 @@ function patchFor(root: string, name: string, head: string) {
     "--",
     `:(literal)${name}`,
   ]);
-  if (patch.includes("\n@@ ") && !patch.includes("\nnew file mode ")) return patch;
+  if (!patch.includes("\n@@ ") || patch.includes("\nnew file mode ")) return;
+  rejectPrivateKey(git(root, ["cat-file", "blob", `${head}:${name}`], [0], LIMIT));
+  return patch;
 }
 
-function fileRecord(root: string, name: string, text: string | undefined, head?: string) {
-  if (text === undefined) return `${name}: [deleted]`;
-  const patch = head ? patchFor(root, name, head) : undefined;
-  return `${name}:\n${patch ?? text}`;
+function localPatch(original: string, text: string) {
+  // The key header may be outside the hunk on either side of the edit.
+  rejectPrivateKey(original);
+  rejectPrivateKey(text);
+  if (original === text) return "[unchanged]";
+  return Bun.diff.createPatch(original, text, { context: 3 });
+}
+
+function fileRecord({ before, root }: Workspace, name: string, text: string | undefined): FileRecord {
+  if (text === undefined) return { kind: "deleted", text: `${name}: [deleted]` };
+  const original = before.originals.get(name);
+  const head = before.has(name) ? undefined : before.get(HEAD);
+  const patch = original !== undefined ? localPatch(original, text) : head && patchFor(root, name, head, text);
+  return { kind: patch ? "patch" : "full", text: `${name}:\n${patch || text}` };
 }
 
 function codexRecord(path: string, previous: string, rest: string) {
@@ -267,7 +321,7 @@ function codexRecord(path: string, previous: string, rest: string) {
   if (current.rest !== rest || current.value === previous || current.value === "unset") {
     throw new QualityFailure("evidence/external_unverified");
   }
-  return `~/.codex/config.toml: ${threshold} = ${current.value} (was ${previous})`;
+  return { kind: "setting", text: `~/.codex/config.toml: ${threshold} = ${current.value} (was ${previous})` } as const;
 }
 
 function externalRecord(path: string, baseline?: string) {
@@ -281,24 +335,28 @@ function externalRecord(path: string, baseline?: string) {
   return externalGitRecord(root, relative(root, path), head);
 }
 
-function externalGitRecord(root: string, name: string, head: string) {
+function externalGitRecord(root: string, name: string, head: string): FileRecord {
   if (head === "new" && ignored(root, name)) throw new Error("Ignored external file");
   const text = content(root, name);
   const label = `${basename(root)}/${name}`;
-  if (text === undefined && head !== "new") return `${label}: [deleted]`;
-  const change = head === "new" ? text : patchFor(root, name, head);
+  if (text === undefined) {
+    if (head === "new") throw new Error("No verifiable external patch");
+    return { kind: "deleted", text: `${label}: [deleted]` };
+  }
+  const change = head === "new" ? text : patchFor(root, name, head, text);
   if (change === undefined) throw new Error("No verifiable external patch");
-  return `${label}:\n${change}`;
+  return { kind: head === "new" ? "full" : "patch", text: `${label}:\n${change}` };
 }
 
-type Workspace = { root: string; base: string; before: Map<string, string>; after: Map<string, string> };
+type Workspace = { root: string; base: string; before: Snapshot; after: Map<string, string> };
 
 function currentText(workspace: Workspace, name: string) {
   const old = workspace.before.get(name);
   const current = workspace.after.get(name);
   if (old?.startsWith("opaque:") || current?.startsWith("opaque:")) throw new Error("Uninspectable workspace change");
   const text = content(workspace.root, name);
-  if (text === undefined && !old && !current) throw new Error("Missing workspace evidence");
+  if (text === undefined && !old && !current && workspace.before.originals.get(name) === undefined)
+    throw new Error("Missing workspace evidence");
   return text;
 }
 
@@ -310,15 +368,10 @@ function changedRecord(workspace: Workspace, name: string, edited: boolean) {
   if (!edited && old !== undefined && old === after.get(name)) return;
   const text = currentText(workspace, name);
   if (!edited && old === fingerprint(text)) return;
-  return fileRecord(root, name, text, old ? undefined : before.get(HEAD));
+  return fileRecord(workspace, name, text);
 }
 
-export function changes(
-  cwd: string,
-  before: Map<string, string>,
-  after: Map<string, string>,
-  edited: string[],
-): string[] {
+export function changes(cwd: string, before: Snapshot, after: Map<string, string>, edited: string[]) {
   // Git returns a physical root even when macOS gives the caller /var instead of /private/var.
   const base = realpathSync(cwd);
   const root = after.get(ROOT) ?? base;
@@ -334,13 +387,13 @@ export function changes(
     }),
   );
   for (const name of explicitlyEdited) paths.add(name);
-  const records: string[] = [];
+  const records: FileRecord[] = [];
   const workspace = { root, base, before, after };
   let total = 0;
   for (const name of paths) {
     const record = changedRecord(workspace, name, explicitlyEdited.has(name));
     if (!record) continue;
-    total += Buffer.byteLength(record);
+    total += Buffer.byteLength(record.text);
     if (total > OUTPUT_LIMIT) throw new Error("Workspace evidence is too large");
     records.push(record);
   }

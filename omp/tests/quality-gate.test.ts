@@ -126,6 +126,7 @@ test("a correction, current file and observed test result are checked again afte
     requests: ["Set value to 7", "Make it 8 instead"],
     answer: "Now 8",
     evidence: ["value.txt:\n8", expect.stringContaining("3 pass")],
+    kinds: ["full", "tool"],
   });
   expect(audit).toMatchObject([
     { verdict: "FAIL", attempt: 1 },
@@ -228,6 +229,95 @@ test("another answer change during the fresh judgment blocks without looping", a
   expect(await emit("session_stop")).toMatchObject({ decision: "block" });
   expect(answers).toEqual(["first", "second"]);
   expect(audit.at(-1)).toMatchObject({ verdict: "INCONCLUSIVE", stage: "binding", reason: "answer_changed" });
+});
+
+test("two large local edits fit the gate without sending unrelated lines or local metadata", async () => {
+  const padding = `unrelated material\n${"context line\n".repeat(7500)}`;
+  const paths = ["first.txt", "second.txt"];
+  for (const path of paths) writeFileSync(join(cwd, path), `${padding}old\n`);
+  let sent = "";
+  const { emit, answer, audit } = session((packet, authors) =>
+    review(packet, authors, async (_, __, data) => {
+      sent = data;
+      const item = { request: 1, requirement: "update", verdict: "PASS", evidence: "+updated" };
+      return { model: "claude-example", text: JSON.stringify({ items: [item] }) };
+    }),
+  );
+  emit("before_agent_start", { prompt: "update both" });
+  for (const path of paths) {
+    const event = { toolName: "write", input: { path } };
+    emit("tool_call", event);
+    writeFileSync(join(cwd, path), `${padding}updated\n`);
+    emit("tool_result", event);
+  }
+  answer("updated both");
+  await emit("agent_end");
+  expect(await emit("session_stop")).toBeUndefined();
+  const input = JSON.parse(sent);
+  expect(input.kinds).toBeUndefined();
+  expect(input.evidence).toHaveLength(2);
+  for (const [i, path] of paths.entries()) {
+    expect(input.evidence[i]).toStartWith(`${path}:\n@@`);
+    expect(input.evidence[i]).toContain(" context line\n-old\n+updated");
+    expect(input.evidence[i]).not.toContain("unrelated material");
+  }
+  expect(audit).toMatchObject([{ verdict: "PASS" }]);
+});
+
+test("oversize reports only byte counts and evidence positions after masking", async () => {
+  let sent = false;
+  const { emit, edit, answer, audit } = session((packet, authors) =>
+    review(packet, authors, async () => {
+      sent = true;
+      throw Error("must not send");
+    }),
+  );
+  const request = '依頼 "private request"';
+  const reply = "非公開の回答".repeat(11000);
+  const command = "bun test";
+  const tail = '非公開の出力\n"sample"';
+  writeFileSync(join(cwd, "note.txt"), "before\n");
+  emit("before_agent_start", { prompt: request });
+  edit("password=masked-value\nprivate material");
+  const event = { toolName: "write", input: { path: "note.txt" } };
+  emit("tool_call", event);
+  writeFileSync(join(cwd, "note.txt"), "after\n");
+  emit("tool_result", event);
+  emit("tool_result", { toolName: "bash", input: { command }, content: [{ type: "text", text: tail }] });
+  answer(reply);
+  await emit("agent_end");
+  expect(await emit("session_stop")).toMatchObject({
+    decision: "block",
+    reason: expect.stringContaining("input/oversized"),
+  });
+  expect(sent).toBe(false);
+  const full = "value.txt:\n[credential line withheld]\nprivate material";
+  const patch = "note.txt:\n@@ -1 +1 @@\n-before\n+after\n";
+  const tool = JSON.stringify({ command, error: false, tail });
+  const size = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
+  const total = size({ requests: [request], answer: reply, evidence: [full, patch, tool] });
+  expect(audit).toEqual([
+    {
+      attempt: 1,
+      verdict: "INCONCLUSIVE",
+      stage: "input",
+      reason: "oversized",
+      bytes: {
+        total,
+        requests: size([request]),
+        answer: size(reply),
+        files: size(full) + size(patch),
+        tools: size(tool),
+        other: 0,
+        overhead: total - size([request]) - size(reply) - size(full) - size(patch) - size(tool),
+        largest: [
+          { index: 3, kind: "tool", bytes: size(tool) },
+          { index: 1, kind: "full", bytes: size(full) },
+          { index: 2, kind: "patch", bytes: size(patch) },
+        ],
+      },
+    },
+  ]);
 });
 
 test("invalid assessments are distinguishable from model failures without recording model output", async () => {

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { assess, response, review } from "../lib/quality.ts";
+import { assess, response, review, safePrompt } from "../lib/quality.ts";
 
 const gpt = "openai-codex/gpt-example";
 const claude = "anthropic/claude-example";
@@ -64,6 +64,13 @@ test("missing authors, mixed families, missing answer and restricted evidence ne
   expect(sent).toBe(false);
 });
 
+test("the byte limit includes JSON escaping and accepts exactly 160000 bytes", () => {
+  const input = { requests: ['確認 "x"\n'], answer: "", evidence: [] };
+  input.answer = "x".repeat(160000 - Buffer.byteLength(JSON.stringify(input)));
+  expect(Buffer.byteLength(safePrompt(input))).toBe(160000);
+  expect(() => safePrompt({ ...input, answer: `${input.answer}x` })).toThrow("oversized packet");
+});
+
 test("withhold credential-bearing source lines while preserving independently verifiable work", async () => {
   const evidence = ["example.ts:\nconst password='fixture-value';\nvalue = 8"];
   const result = await review({ ...packet, evidence }, [gpt], async (_, __, prompt) => {
@@ -73,6 +80,17 @@ test("withhold credential-bearing source lines while preserving independently ve
     return { model: claude, text };
   });
   expect(result.verdict).toBe("PASS");
+});
+
+test("masks short assignments on both sides of a patch", () => {
+  const evidence = ["sample.txt:\n@@ -1,2 +1,2 @@\n-token=abc\n+secret=xyz\n context"];
+  const sent = safePrompt({ ...packet, evidence, kinds: ["patch"] });
+  expect(() => safePrompt({ ...packet, evidence: [evidence[0].replace("\n context", "")], kinds: ["patch"] })).toThrow(
+    "restricted",
+  );
+  expect(JSON.parse(sent).evidence).toEqual([
+    "sample.txt:\n@@ -1,2 +1,2 @@\n[credential line withheld]\n[credential line withheld]\n context",
+  ]);
 });
 
 test("ordinary variable references aren't credential values", async () => {

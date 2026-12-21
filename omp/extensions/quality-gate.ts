@@ -1,6 +1,6 @@
 import { load, toplevel, unmet, worktree } from "../../scripts/done-contract.ts";
-import { changes, rememberExternal, snapshot } from "../lib/quality-snapshot.ts";
-import { type Judgment, type Packet, QualityFailure, review } from "../lib/quality.ts";
+import { changes, rememberEdits, type Snapshot, snapshot } from "../lib/quality-snapshot.ts";
+import { type Evidence, type Judgment, type Packet, QualityFailure, review } from "../lib/quality.ts";
 import { type HasUiNotify, safeNotify } from "../lib/ui";
 import { owningCall } from "./done-gate.ts";
 import { editedPaths } from "./lint-on-edit.ts";
@@ -26,11 +26,11 @@ const explicit = /^\s*\[要検証\]/m;
 
 type Task = {
   cwd: string;
-  before?: Map<string, string>;
+  before?: Snapshot;
   requests: string[];
   authors: Set<string>;
   edited: Set<string>;
-  observations: string[];
+  observations: Evidence[];
   answer: string;
   attempts: number;
   retryPrompt?: string;
@@ -41,15 +41,18 @@ type Task = {
 };
 
 function begin(cwd: string, prompt: string, previous?: Task): Task {
-  let before: Map<string, string> | undefined;
+  let before: Task["before"];
   try {
     before = snapshot(cwd);
   } catch {
     // Missing baseline must not become a clean diff.
   }
-  const observations: string[] = [];
+  const observations: Evidence[] = [];
   if (previous && /その\d*点|先ほど|前の回答|上記|提案どおり|それを|those changes/i.test(prompt)) {
-    observations.push(JSON.stringify({ previousRequests: previous.requests, previousAnswer: previous.answer }));
+    observations.push({
+      kind: "previous",
+      text: JSON.stringify({ previousRequests: previous.requests, previousAnswer: previous.answer }),
+    });
   }
   return {
     cwd,
@@ -85,7 +88,7 @@ function observe(task: Task, event: Event) {
     input?.command,
     task.requests.some((text) => explicit.test(text)),
   );
-  if (observation) task.observations.push(observation);
+  if (observation) task.observations.push({ kind: "tool", text: observation });
 }
 
 function toolEvidence(event: Event, command: string | undefined, research: boolean) {
@@ -132,12 +135,12 @@ function contractEvidence(cwd: string, id?: string) {
 
 function evidence(task: Task) {
   if (!task.before) throw new QualityFailure("evidence/baseline_missing");
-  const files = changes(task.cwd, task.before, snapshot(task.cwd), [...task.edited]);
+  const files: Evidence[] = changes(task.cwd, task.before, snapshot(task.cwd, false), [...task.edited]);
   if (!task.contract && !files.length && !task.requests.some((text) => explicit.test(text))) return;
   if (task.unavailable) throw new QualityFailure("evidence/attachment_unavailable");
   if (task.contract) {
     try {
-      files.push(contractEvidence(task.cwd, task.contract.id));
+      files.push({ kind: "contract", text: contractEvidence(task.cwd, task.contract.id) });
     } catch {
       throw new QualityFailure("evidence/contract_unverified");
     }
@@ -167,8 +170,13 @@ function pending(task: Task, ctx: Context) {
   return true;
 }
 
-function inspect(task: Task, judge: typeof review, records: string[]) {
-  const packet = { requests: [...task.requests], answer: task.answer, evidence: records };
+function inspect(task: Task, judge: typeof review, records: Evidence[]) {
+  const packet = {
+    requests: [...task.requests],
+    answer: task.answer,
+    evidence: records.map((record) => record.text),
+    kinds: records.map((record) => record.kind),
+  };
   const authors = [...task.authors];
   const result = judge(packet, authors).catch((error: unknown) =>
     error instanceof QualityFailure ? error : new QualityFailure("judge/unavailable"),
@@ -205,7 +213,8 @@ function currentEvidence(task: Task, { packet, authors }: NonNullable<Task["insp
     !records ||
     authors.length !== task.authors.size ||
     JSON.stringify(packet.requests) !== JSON.stringify(task.requests) ||
-    JSON.stringify(packet.evidence) !== JSON.stringify(records)
+    packet.evidence.length !== records.length ||
+    records.some((record, i) => record.text !== packet.evidence[i] || record.kind !== packet.kinds?.[i])
   ) {
     throw new QualityFailure("binding/inputs_changed");
   }
@@ -216,7 +225,7 @@ async function checkedResult(task: Task, judge: typeof review, pi: Api) {
   const deadline = performance.now() + 23000;
   const prepared = task.inspection;
   task.inspection = undefined;
-  let records: string[] | undefined;
+  let records: Evidence[] | undefined;
   if (prepared) {
     const result = prepared.packet.answer === task.answer ? await waitForJudge(prepared.result) : undefined;
     records = currentEvidence(task, prepared);
@@ -234,7 +243,7 @@ async function checkedResult(task: Task, judge: typeof review, pi: Api) {
   return judgeCurrent(task, judge, records, deadline - performance.now());
 }
 
-async function judgeCurrent(task: Task, judge: typeof review, records: string[], remaining: number) {
+async function judgeCurrent(task: Task, judge: typeof review, records: Evidence[], remaining: number) {
   if (remaining <= 0) throw new QualityFailure("judge/timeout");
   const fresh = inspect(task, judge, records);
   const result = await waitForJudge(fresh.result, remaining);
@@ -244,10 +253,24 @@ async function judgeCurrent(task: Task, judge: typeof review, records: string[],
   return result;
 }
 
+function recordFailure(pi: Api, attempt: number, error: unknown) {
+  const failure = error instanceof QualityFailure ? error : new QualityFailure("evidence/unreadable");
+  const [stage, reason] = failure.code.split("/");
+  pi.appendEntry?.("quality-gate", {
+    verdict: "INCONCLUSIVE",
+    attempt,
+    stage,
+    reason,
+    ...(failure.bytes && { bytes: failure.bytes }),
+  });
+  return failure.code;
+}
+
 async function stop(task: Task, ctx: Context, judge: typeof review, pi: Api) {
-  if (task.settled || pending(task, ctx)) return;
-  task.attempts++;
+  if (task.settled) return;
   try {
+    if (pending(task, ctx)) return;
+    task.attempts++;
     const result = await checkedResult(task, judge, pi);
     if (result) {
       const { model, verdict, items } = result;
@@ -265,10 +288,9 @@ async function stop(task: Task, ctx: Context, judge: typeof review, pi: Api) {
     }
     task.settled = true;
   } catch (error) {
-    const code = error instanceof QualityFailure ? error.code : "evidence/unreadable";
-    const [stage, reason] = code.split("/");
-    pi.appendEntry?.("quality-gate", { verdict: "INCONCLUSIVE", attempt: task.attempts, stage, reason });
-    return refuse(task, ctx, `INCONCLUSIVE: ${code}`);
+    return refuse(task, ctx, `INCONCLUSIVE: ${recordFailure(pi, task.attempts, error)}`);
+  } finally {
+    if (task.settled) task.before = undefined;
   }
 }
 
@@ -287,7 +309,7 @@ export function installQuality(pi: Api, judge: typeof review) {
   });
   pi.on("tool_call", (event) => {
     if (!task) return;
-    if (task.before) rememberExternal(task.cwd, task.before, editedPaths(event));
+    if (task.before) rememberEdits(task.cwd, task.before, editedPaths(event));
     const command = typeof event.input === "object" ? event.input?.command : undefined;
     if (event.toolName === "bash" && typeof command === "string" && owningCall(command)) task.contract ??= {};
   });
