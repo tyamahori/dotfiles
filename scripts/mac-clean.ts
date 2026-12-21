@@ -12,6 +12,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { alertMessage, baseline, day, format, growth, type Snapshot, weeklyDue } from "./mac-storage";
+import { diskUsage, dockerCache, projectUsage } from "./mac-storage-scan";
 
 const home = realpathSync(process.env.HOME ?? "");
 const caches = {
@@ -31,7 +33,17 @@ const locations = {
   Puppeteer: ".cache/puppeteer",
   Ollama: ".ollama/models",
   OrbStack: "Library/Group Containers/HUAQ24HBR6.dev.orbstack",
-  Projects: "project",
+  "~/projects": "projects",
+  "macOS caches": "Library/Caches",
+  "macOS logs": "Library/Logs",
+  mediaanalysisd: "Library/Containers/com.apple.mediaanalysisd/Data/Library/Caches/com.apple.mediaanalysisd",
+  "iOS backups": "Library/Application Support/MobileSync/Backup",
+  "Xcode DerivedData": "Library/Developer/Xcode/DerivedData",
+  "Android SDK": "Library/Android/sdk",
+  "Go modules": "go/pkg/mod",
+  "Go build": "Library/Caches/go-build",
+  "Claude cache": ".claude/cache",
+  "Codex cache": ".codex/cache",
   Worktrees: ".herdr/worktrees",
   "Herdr traces": ".local/state/herdr/gpui/traces",
   "OMP sessions": ".omp/agent/sessions",
@@ -42,9 +54,9 @@ const locations = {
   Downloads: "Downloads",
 };
 type Manager = keyof typeof caches;
-type Snapshot = { time: string; free: number; sizes: Record<string, number | null> };
-const usage = `mac-clean                 容量診断と前回比を記録（削除なし）
-mac-clean --history       過去30回の空き容量と増減を表示
+const usage = `mac-clean                 容量診断と増減を記録（削除なし）
+mac-clean --history       記録済みの空き容量と増加ランキングを表示
+mac-clean --monitor       日次の空き容量と週次の使用量を記録し、異常時のみ通知
 mac-clean --interactive   診断後、キャッシュごとに確認して整理`;
 
 // Check each component, including dangling symlinks, before measuring or writing.
@@ -62,17 +74,18 @@ function directory(relative: string, create = false): boolean {
   return true;
 }
 
-function measure(relative: string): number | null {
+function measured(label: string, read: () => number | null) {
   try {
-    if (!directory(relative)) return 0;
-    const result = spawnSync("/usr/bin/du", ["-skx", join(home, relative)], { encoding: "utf8", timeout: 120_000 });
-    const bytes = Number.parseInt(result.stdout, 10) * 1024;
-    if (result.status === 0 && Number.isSafeInteger(bytes)) return bytes;
-    console.error(`計測失敗: ~/${relative} (${result.error?.message ?? result.stderr.trim().split("\n")[0]})`);
-  } catch (error) {
-    console.error(String(error));
+    return read();
+  } catch {
+    // du diagnostics may contain private filenames. Never log partial totals as observations.
+    console.error(`計測失敗: ${label}`);
+    return null;
   }
-  return null;
+}
+
+function measure(relative: string) {
+  return measured(relative, () => (directory(relative) ? diskUsage([join(home, relative)]) : 0));
 }
 
 function space() {
@@ -80,21 +93,14 @@ function space() {
   return { free: bavail * bsize, total: blocks * bsize };
 }
 
-function format(bytes: number, signed = false) {
-  const prefix = signed && bytes > 0 ? "+" : "";
-  const abs = Math.abs(bytes);
-  if (abs >= 1e9) return `${prefix}${(bytes / 1e9).toFixed(2)} GB`;
-  if (abs >= 1e6) return `${prefix}${(bytes / 1e6).toFixed(2)} MB`;
-  return `${prefix}${Math.round(bytes / 1024)} KiB`;
-}
-
 function delta(now: number, before?: number | null) {
   return before == null ? "—" : format(now - before, true);
 }
 
 const state = ".local/state/mac-clean";
-const file = join(home, state, "history.json");
-function history(): Snapshot[] {
+const manual = join(home, state, "history.json");
+const scheduled = join(home, state, "monitor.json");
+function history(file: string): Snapshot[] {
   if (!directory(state)) return [];
   const stat = lstatSync(file, { throwIfNoEntry: false });
   if (!stat) return [];
@@ -109,25 +115,36 @@ function history(): Snapshot[] {
   throw new Error(`履歴の形式が不正です: ${file}`);
 }
 
+function validSizes(sizes: Snapshot["sizes"]) {
+  if (!sizes || typeof sizes !== "object" || Array.isArray(sizes)) return false;
+  return Object.entries(sizes).every(
+    ([name, value]) =>
+      /^[a-zA-Z0-9~./ _-]{1,64}$/.test(name) && (value === null || (Number.isSafeInteger(value) && value >= 0)),
+  );
+}
+
 function validSnapshot(row: Snapshot) {
   return (
     typeof row?.time === "string" &&
     new Date(row.time).toJSON() === row.time &&
     Number.isSafeInteger(row.free) &&
-    row.sizes != null &&
-    typeof row.sizes === "object" &&
-    Object.values(row.sizes).every((size) => size === null || Number.isSafeInteger(size))
+    row.free >= 0 &&
+    validSizes(row.sizes)
   );
 }
 
-function record(rows: Snapshot[], sizes: Snapshot["sizes"]) {
-  const disk = space();
-  rows.push({ time: new Date().toISOString(), free: disk.free, sizes: { ...sizes } });
+function save(file: string, rows: Snapshot[]) {
   directory(state, true);
   const temp = `${file}.${process.pid}`;
-  writeFileSync(temp, JSON.stringify(rows.slice(-30)), { flag: "wx", mode: 0o600 });
+  writeFileSync(temp, JSON.stringify(rows), { flag: "wx", mode: 0o600 });
   renameSync(temp, file);
-  console.log(`空き容量 ${format(disk.free)} / ${format(disk.total)}（前回比 ${delta(disk.free, rows.at(-2)?.free)}）`);
+}
+
+function record(rows: Snapshot[], sizes: Snapshot["sizes"], before = rows.at(-1)?.free) {
+  const disk = space();
+  rows.push({ time: new Date().toISOString(), free: disk.free, sizes: { ...sizes } });
+  save(manual, rows.slice(-30));
+  console.log(`空き容量 ${format(disk.free)} / ${format(disk.total)}（前回比 ${delta(disk.free, before)}）`);
 }
 
 function scan() {
@@ -136,14 +153,20 @@ function scan() {
     if (process.stderr.isTTY) process.stderr.write(`\r計測中: ${name.padEnd(20)}`);
     sizes[name] = measure(path);
   }
+  const projects = sizes["~/projects"];
+  if (projects !== null) Object.assign(sizes, projectUsage(projects ? join(home, "projects") : undefined));
+  sizes["Docker build cache"] = measured("Docker", () => dockerCache(home));
+  if (
+    lstatSync(join(home, ".nix-profile"), { throwIfNoEntry: false }) ||
+    lstatSync(join(home, ".local/share/devbox"), { throwIfNoEntry: false })
+  ) {
+    sizes["Nix store"] = measured("Nix", () => diskUsage(["/nix/store"]));
+  }
   if (process.stderr.isTTY) process.stderr.write("\r\x1b[K");
   return sizes;
 }
 
-function report(rows: Snapshot[]) {
-  const previous = rows.at(-1)?.sizes;
-  console.log("計測中… キャッシュの全容量が回収できるわけではありません。\n");
-  const sizes = scan();
+function showSizes(sizes: Snapshot["sizes"], previous?: Snapshot["sizes"]) {
   console.log("     使用量         前回比   対象（* は整理可能）");
   for (const [name, value] of Object.entries(sizes).sort((a, b) => (b[1] ?? -1) - (a[1] ?? -1))) {
     const before = previous?.[name];
@@ -152,7 +175,32 @@ function report(rows: Snapshot[]) {
     const diff = value === null ? "—" : delta(value, before);
     console.log(`${size}  ${diff.padStart(12)}   ${name in caches ? "*" : " "} ${name}`);
   }
-  record(rows, sizes);
+  console.log("親項目と内訳には重複があります。合算せずに確認してください。");
+}
+
+function showTrends(rows: Snapshot[]) {
+  const now = rows.at(-1);
+  if (!now) return;
+  for (const days of [7, 30] as const) {
+    const before = baseline(rows, now.time, days);
+    if (!before) {
+      console.log(`${days}日比較：比較できる記録がありません。`);
+      continue;
+    }
+    const elapsed = day(now.time) - day(before.time);
+    console.log(`${days}日比較（実測 ${elapsed}日間）：空き容量 ${delta(now.free, before.free)}`);
+    const top = growth(now, before).slice(0, 5);
+    if (!top.length) console.log("比較可能な項目の増加なし");
+    for (const [name, bytes] of top) console.log(`  ${format(bytes, true).padStart(12)}  ${name}`);
+  }
+}
+
+function report(rows: Snapshot[], previous: Snapshot[]) {
+  console.log("計測中… キャッシュの全容量が回収できるわけではありません。\n");
+  const sizes = scan();
+  showSizes(sizes, previous.at(-1)?.sizes);
+  record(rows, sizes, previous.at(-1)?.free);
+  showTrends([...previous, ...rows.slice(-1)]);
   return sizes;
 }
 
@@ -206,32 +254,67 @@ function interactive(rows: Snapshot[], sizes: Snapshot["sizes"]) {
   }
 }
 
-function showHistory(rows: Snapshot[]) {
-  if (!rows.length) console.log("履歴なし。mac-clean で計測してください。");
+function showHistory(rows: Snapshot[], scans: Snapshot[]) {
+  if (!rows.length) return console.log("履歴なし。mac-clean で計測してください。");
   for (const [i, row] of rows.entries()) {
     const date = new Date(row.time).toLocaleString("ja-JP");
     console.log(`${date}  空き ${format(row.free)}  ${delta(row.free, rows[i - 1]?.free)}`);
   }
+  const latest = scans.at(-1);
+  if (!latest) return;
+  console.log(`最新の詳細計測：${new Date(latest.time).toLocaleString("ja-JP")}`);
+  showSizes(latest.sizes, scans.at(-2)?.sizes);
+  showTrends(scans);
 }
 
-function requireTerminal() {
-  if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error("整理には対話端末が必要です。");
+function monitor() {
+  const rows = history(scheduled);
+  const time = new Date().toISOString();
+  const last = rows.at(-1);
+  if (last && day(last.time) === day(time)) return;
+  const sizes = weeklyDue(rows, time) ? scan() : {};
+  const now = { time, free: space().free, sizes };
+  const message = alertMessage(rows, now);
+  save(scheduled, [...rows.slice(-44), now]);
+  if (!message) return;
+  const result = spawnSync(
+    "terminal-notifier",
+    ["-title", "Mac ストレージ", "-message", message, "-group", "mac-clean"],
+    { timeout: 10_000 },
+  );
+  if (result.status !== 0) throw new Error(`通知失敗: ${result.error?.message ?? result.signal ?? result.status}`);
+}
+
+function manualScan(mode: string | undefined) {
+  if (mode === "--interactive" && (!process.stdin.isTTY || !process.stdout.isTTY)) {
+    throw new Error("整理には対話端末が必要です。");
+  }
+  const rows = history(manual);
+  const scheduledRows = history(scheduled);
+  const lastScan = scheduledRows.findLast((r) => Object.keys(r.sizes).length > 0);
+  const unavailable = Object.entries(lastScan?.sizes ?? {}).filter(([, size]) => size === null);
+  if (unavailable.length) {
+    console.log(`定期計測の対象外（計測不可）：${unavailable.map(([name]) => name).join("、")}`);
+    console.log("これらの増加は通知できません。アクセスできる端末で mac-clean を実行してください。");
+  }
+  const combined = rows.concat(scheduledRows).sort((a, b) => a.time.localeCompare(b.time));
+  const scans = combined.filter((r) => Object.keys(r.sizes).length > 0);
+  if (mode === "--history") return showHistory(combined, scans);
+  const sizes = report(rows, scans);
+  if (mode === "--interactive") interactive(rows, sizes);
+  else console.log("整理するには mac-clean --interactive");
 }
 
 function main(args: string[]) {
   const mode = args[0];
-  if (args.length > 1 || ![undefined, "--help", "--history", "--interactive"].includes(mode)) {
+  if (args.length > 1 || ![undefined, "--help", "--history", "--monitor", "--interactive"].includes(mode)) {
     throw new Error(usage);
   }
   if (mode === "--help") return console.log(usage);
   if (process.platform !== "darwin" || process.getuid?.() === 0)
     throw new Error("macOS で sudo なしで実行してください。");
-  if (mode === "--interactive") requireTerminal();
-  const rows = history();
-  if (mode === "--history") return showHistory(rows);
-  const sizes = report(rows);
-  if (mode === "--interactive") interactive(rows, sizes);
-  else console.log("整理するには mac-clean --interactive");
+  if (mode === "--monitor") return monitor();
+  manualScan(mode);
 }
 
 try {

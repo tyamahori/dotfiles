@@ -1182,16 +1182,48 @@ git add -- <files you chose>
 # global, agent tooling, AI plugins and skills, Bun/uv/npm globals, then
 # restart stale sessions; commit devbox/devbox.lock afterwards
 update-tools
-
-# macOS: compare disk usage with the last scan. Keep the last 30 snapshots
-# under ~/.local/state/mac-clean. Only --interactive can prune caches.
-mac-clean
-mac-clean --history
-mac-clean --interactive  # confirm each uv, pnpm, Bun or npm operation separately
-
-# Write disk usage reports to ~/Desktop. A failed scan leaves both previous reports intact.
-./scripts/clean
 ```
+
+### Mac storage
+
+`mac-clean` records a scan without deleting anything. `mac-clean --history`
+reads the latest breakdown and ranks the five largest increases over roughly
+7 and 30 days. Each comparison shows the actual interval. Missing measurements
+are not zero. Don't add overlapping figures: project outputs, app caches and
+Docker's build cache are also part of their parent totals.
+
+`scripts/link` installs `com.tyamahori.mac-clean`. At 09:00 local time
+`mac-clean --monitor` checks free space; on the first run and every seven days
+it also measures directories. It notifies on entering a lower free-space band
+(below 100 GB or below 50 GB), or when a category grows by at least 10 GB in
+a week. A delayed scan shows the actual interval; after two weeks without
+a scan the weekly baseline resets. No automatic cleanup.
+The last 45 scheduled and 30 manual readings
+stay in `~/.local/state/mac-clean/`. For unexplained growth, `./scripts/clean`
+is a separate manual full-volume report that needs sudo and writes to Desktop.
+
+Check `mac-clean --history` after setup. A launch agent can have less access
+than Terminal, particularly to `mediaanalysisd`, `~/Library/Caches` and
+OrbStack. Items marked `計測不可` in the scheduled scan cannot trigger growth
+alerts. Run `mac-clean` from a terminal with access to get a separate reading.
+Don't grant a general-purpose runtime Full Disk Access just for this job.
+For diagnostics check `~/.local/state/mac-clean/launchd.log`.
+
+When asked to clean up Mac storage in OMP:
+
+1. Use `mac-clean --history` and `mac-clean` to identify growth, then follow
+   the Mole skill. Preview with `mo clean --dry-run` and, for project outputs,
+   `mo purge --dry-run`. Explain permanent loss, rebuilds and downloads.
+2. Ask for explicit approval of the actual targets, including Trash separately.
+   Never schedule removal or run a broader command than approved. If the preview
+   includes Homebrew cleanup or Nix garbage collection, leave those to
+   `update-tools` with its running-session checks; don't run the entire clean.
+   Use `mac-clean --interactive` in a terminal to approve uv, pnpm, Bun or npm
+   individually. Keep VMs, volumes, databases and local history.
+3. Re-run `mac-clean` after cleanup and report the measured free-space change.
+   For Mole operations check `mo history --json --limit 1` for failures too.
+
+### Semgrep
 
 Semgrep uses the local flake in `devbox/semgrep`: its CLI still imports
 `FastMCP`, so it selects nixpkgs' `mcp_1` instead of the incompatible MCP 2.x.

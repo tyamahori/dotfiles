@@ -41,3 +41,7 @@ main checkout to the task branch or edits files there for the task. Before
 starting its worker, or when a repository procedure launches `codex exec`
 itself, read "Herdr worktree workers" in
 `$HOME/dotfiles/agents/references/task-procedures.md`.
+
+# Mac cleanup
+
+Follow ~/dotfiles/README.md § Mac storage.
