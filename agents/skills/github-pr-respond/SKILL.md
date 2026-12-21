@@ -41,8 +41,7 @@ context 全体を読み直すターンになるためである。代わりに
 `scripts/await-pr-change.sh <owner> <repo> <N> [間隔秒=300]` をバックグラウンドで
 1 本張る（OMP では `await-*.sh` のタイムアウトを拡張
 `await-script-timeout.ts` が外す。Claude Code は `run_in_background`）。
-スクリプトは指定間隔で PR の状態・最新コミットの CI 結論（SUCCESS / FAILURE /
-ERROR、実行中は `-`）・レビュー数・会話コメント数・未解決スレッドを照合し、
+スクリプトは PR の状態、CI、レビュー、コメント、未解決スレッドのどれかが
 変化したとき、または PR が OPEN でないときだけ終了する。終了時の出力が変化後の
 状態なので、`ci=FAILURE` なら下の CI 節、レビューやスレッドの変化なら収集に
 進む。処理後に張り直す。
@@ -150,5 +149,3 @@ mutation($threadId: ID!) {
   返信だけして仕訳一覧に「会話コメント」として載せる。
 - `isOutdated` のスレッドも中身は生きていることがある。指摘が後続コミットで
   解消済みなら、その旨を返信して resolve する。
-- push が `communication with agent failed` で失敗したら 1Password のロック
-  （`scripts/push-agent-hint` フックが同じヒントを出す）。リモート設定をいじらない。

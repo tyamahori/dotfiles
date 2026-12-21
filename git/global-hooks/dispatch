@@ -35,6 +35,7 @@ pre-commit)
 	"$hook_dir/checks/pre-commit-oxlint" "$@"
 	"$hook_dir/checks/pre-commit-json" "$@"
 	"$hook_dir/checks/pre-commit-sqruff" "$@"
+	"$hook_dir/checks/pre-commit-agents-local" "$@"
 	;;
 pre-push)
 	# The check and the repo hook both read git's ref list from stdin, so

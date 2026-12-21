@@ -94,8 +94,7 @@ PR やチケットへの掲載は依頼された範囲で行い、ローカル�
 コマンドがなければ `~/dotfiles/scripts/playwright-setup` で導入する。
 実行時の `npx @latest` やグローバルインストールで代用しない。
 
-CLI は既定で headless かつメモリ内プロファイルを使う。作業ごとに名前を付け、
-その `-s=<task>` を最後まで使う。人が見る必要があるときだけ
+CLI は既定で headless かつメモリ内プロファイルを使う。人が見る必要があるときだけ
 `open --browser=chrome --headed` にして、同じく一時的な named session を使う。
 `--persistent`、`--profile`、既存 Chrome への attach は、明示同意なしには使わない。
 

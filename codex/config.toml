@@ -95,4 +95,4 @@ command = "1password-mcp"
 
 # Not here: `[[skills.config]]` (per-skill enable/disable). Codex ignores that
 # array in the system layer (verified 0.153.2: it only takes effect in
-# ~/.codex/config.toml), so scripts/link appends the one entry we need there.
+# ~/.codex/config.toml), so scripts/link appends the entries we need there.

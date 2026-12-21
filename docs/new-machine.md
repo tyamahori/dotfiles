@@ -115,8 +115,7 @@ launchctl print-disabled "gui/$(id -u)"
 | パス | 中身 | 新マシンでの復元 |
 |---|---|---|
 | `~/.ssh/config` | 1Password IdentityAgentとOrbStackのInclude | 4節で手書き |
-| `~/.claude/settings.local.json` | jbcontextのClaudeフック | 5節のsetup-agentが生成 |
-| `~/.jbcontext/` | 本体、config.json、JetBrains AIトークン | 5節 |
+| `~/.jbcontext/` | 本体、config.json、JetBrains AIトークン | 復元しない（5節。残っている環境だけにある） |
 | `~/.omp/agent/agent.db` ほか | OMPの資格情報とセッション履歴 | 再ログイン（履歴は持ち越さない） |
 | `~/.codex/auth.json` など各CLIの資格情報 | エージェントCLIのログイン状態 | 再ログイン |
 | `~/.openhack/` | OpenHack の設定、APIキー、スキャン/ペンテスト履歴 | 初回起動時のプロバイダ設定で再作成 |
@@ -148,7 +147,6 @@ sleepwatcher本体はBrewfileで入るが、サービスの起動は手動：`br
 | OMP | `omp plugin list` | `@plannotator/pi-extension` が入っている |
 | ponytail | 各CLIで「ponytailのルールは注入されているか」と質問 | `PONYTAIL MODE ACTIVE — level: full` を引用して回答（`docs/ponytail.md`） |
 | Playwright | README の「Playwright CLI and MCP」節 | CLI/MCP の導入と検出を同節の手順で確認する |
-| jbcontext | リポジトリ内で `jbcontext search "..."` | 検索結果が返る |
 | launchd | `launchctl list \| grep tyamahori` | 6節で選んだジョブだけが載る |
 | SonarQube | dotfiles内で`sonar-quality-gate` | ローカルServerが起動し、Quality Gateが返る |
 

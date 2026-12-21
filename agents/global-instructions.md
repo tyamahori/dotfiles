@@ -75,10 +75,9 @@ below high become follow-ups, not another round (measured).
 ## Per-project personal rules
 
 `AGENTS.local.md` at a repository root holds my personal rules for that
-project and is loaded automatically. It refines the shared
-AGENTS.md/CLAUDE.md for my sessions; explicit instructions in the conversation
-still win. It is gitignored: never commit it or copy its content into shared
-files.
+project. It refines the shared AGENTS.md/CLAUDE.md for my sessions; explicit
+instructions in the conversation still win. Never copy its content into
+shared files.
 
 ## Skills to load first
 
@@ -146,7 +145,7 @@ then end the turn (measured).
 ## Web content
 
 Prefer the host's native search, read, and browser tools; find unknown URLs
-by web search, never by fetching search-engine pages. Use `ax` for CLI
+by web search. Use `ax` for CLI
 page/doc/table extraction (`~/.agents/skills/ax/SKILL.md` if present, else
 `ax --help`), `xh` for API requests, OS `curl` for transport/TLS diagnosis.
 Don't rewrite working scripts just to change clients.
@@ -172,9 +171,7 @@ Without a Git toplevel, skip the copy and say so.
 
 - `jq` for repo-durable scripts, `jaq` for conversion or in-place edits; never
   alias one to the other.
-- Tool ownership: devbox (`scripts/devbox`) for cross-platform toolchains,
-  Homebrew (`~/.Brewfile`) for macOS tools, Apple for `curl` and `git`.
-  Declare globals in their owner and upgrade only via `update-tools`.
+- Upgrade tools only via `update-tools`.
 - Structural edits: language-server rename/references when available; for
   repeated rewrites, OMP `ast_edit` or `structural-edit`/`ast-grep`. Preview
   first; parse errors are failures.
