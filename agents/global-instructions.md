@@ -75,10 +75,9 @@ below high become follow-ups, not another round (measured).
 ## Per-project personal rules
 
 `AGENTS.local.md` at a repository root holds my personal rules for that
-project and is loaded automatically. It refines the shared
-AGENTS.md/CLAUDE.md for my sessions; explicit instructions in the conversation
-still win. It is gitignored: never commit it or copy its content into shared
-files.
+project. It refines the shared AGENTS.md/CLAUDE.md for my sessions; explicit
+instructions in the conversation still win. Never copy its content into
+shared files.
 
 ## Skills to load first
 
@@ -172,9 +171,7 @@ Without a Git toplevel, skip the copy and say so.
 
 - `jq` for repo-durable scripts, `jaq` for conversion or in-place edits; never
   alias one to the other.
-- Tool ownership: devbox (`scripts/devbox`) for cross-platform toolchains,
-  Homebrew (`~/.Brewfile`) for macOS tools, Apple for `curl` and `git`.
-  Declare globals in their owner and upgrade only via `update-tools`.
+- Upgrade tools only via `update-tools`.
 - Structural edits: language-server rename/references when available; for
   repeated rewrites, OMP `ast_edit` or `structural-edit`/`ast-grep`. Preview
   first; parse errors are failures.

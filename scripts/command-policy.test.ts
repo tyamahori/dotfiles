@@ -589,6 +589,10 @@ test("an agent posts a review as a comment, never as an approval or a change req
       "gh pr review 12 --approve",
       "gh pr review --request-changes --body-file review.md",
       "gh pr review 12 --approve --body ok && echo done",
+      "gh api repos/o/r/pulls/12/reviews -f event=APPROVE",
+      "gh api -X POST repos/o/r/pulls/12/reviews -fevent=REQUEST_CHANGES -f body=x",
+      "gh api repos/o/r/pulls/12/reviews --raw-field event=APPROVE",
+      "gh api repos/o/r/pulls/12/reviews --field=event=REQUEST_CHANGES",
     ]) {
       expect(denyCommand(command, client)).toContain("--comment");
     }
@@ -597,6 +601,9 @@ test("an agent posts a review as a comment, never as an approval or a change req
     "gh pr review 12 --comment --body-file review.md",
     "gh pr create --draft --body-file body.md -a me -r you",
     "gh pr view 12 --json reviewDecision",
+    "gh api repos/o/r/pulls/12/reviews -f event=COMMENT -f body=x",
+    "gh api repos/o/r/pulls/12/reviews --jq '.[] | select(.state == \"APPROVED\")'",
+    "gh api repos/o/r/issues/12/comments -f body=event=APPROVE-looks-fine",
     "echo 'gh pr review --approve'",
   ]) {
     expect(denyCommand(command, "claude")).toBeUndefined();

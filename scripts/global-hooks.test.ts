@@ -72,6 +72,17 @@ test("pre-commit-json names the file whose JSON is invalid", () => {
   expect(r.out).not.toContain("good.json");
 });
 
+test("pre-commit-agents-local blocks a force-added AGENTS.local.md at any depth and nothing else", () => {
+  dir = mkdtempSync(join(tmpdir(), "global-hooks-"));
+  sh(dir, "git init -q && mkdir sub && echo x > AGENTS.md && echo x > notAGENTS.local.md && git add -A");
+  expect(sh(dir, `${checks}/pre-commit-agents-local`).status).toBe(0);
+  sh(dir, "echo mine > sub/AGENTS.local.md && git add -f sub/AGENTS.local.md");
+  const r = sh(dir, `${checks}/pre-commit-agents-local`);
+  expect(r.status).toBe(1);
+  expect(r.out).toContain("sub/AGENTS.local.md is personal");
+  expect(r.out).not.toContain("notAGENTS");
+});
+
 test("pre-commit-json checks a [bracketed].json even when a sibling it glob-matches is a symlink", () => {
   dir = mkdtempSync(join(tmpdir(), "global-hooks-"));
   sh(dir, "git init -q && ln -s target x1.json && echo '{,}' > 'x[1].json' && git add x1.json 'x[1].json'");

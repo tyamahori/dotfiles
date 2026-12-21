@@ -1,0 +1,11 @@
+#!/bin/bash
+# Machine-global pre-commit check: AGENTS.local.md holds personal, per-project
+# agent rules. The global ignore keeps it out of `git add .`, but `git add -f`
+# stages it anyway; a commit would publish it to everyone who shares the repo.
+set -euo pipefail
+
+staged=$(git diff --cached --name-only --diff-filter=ACMR -z | tr '\0' '\n' | grep -E '(^|/)AGENTS\.local\.md$' || true)
+[[ -z $staged ]] && exit 0
+printf 'pre-commit: %s is personal and must not be committed.\n' "$staged" >&2
+echo "Unstage it with: git restore --staged -- <path>" >&2
+exit 1

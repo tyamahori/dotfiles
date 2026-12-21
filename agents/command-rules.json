@@ -236,11 +236,16 @@
       "id": "gh-pr-review-verdict",
       "matcher": "command",
       "commands": [
-        { "executables": ["gh"], "subcommand": "pr", "anyArgPattern": "^--(?:approve|request-changes)$" }
+        { "executables": ["gh"], "subcommand": "pr", "anyArgPattern": "^--(?:approve|request-changes)$" },
+        {
+          "executables": ["gh"],
+          "subcommand": "api",
+          "anyArgPattern": "^(?:-[fF]|--(?:raw-)?field=)?event=(?:APPROVE|REQUEST_CHANGES)$"
+        }
       ],
       "clients": ["claude", "codex", "omp", "agy"],
       "replacement": { "type": "native-tool" },
-      "reason": "`gh pr review --approve` and `--request-changes` are blocked: whether a PR may merge is the person's decision. Post the review with `--comment`."
+      "reason": "`gh pr review --approve` and `--request-changes` (and `gh api … event=APPROVE` or `REQUEST_CHANGES`) are blocked: whether a PR may merge is the person's decision. Post the review with `--comment`, or `event=COMMENT` through the API."
     },
     {
       "id": "playwright-session",

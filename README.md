@@ -224,6 +224,9 @@ Current checks:
 - **pre-commit sqruff** (`checks/pre-commit-sqruff`) — lints staged `*.sql`
   files with [sqruff](https://github.com/quarylabs/sqruff) (ansi dialect by
   default; a repo's own `.sqruff`/`.sqlfluff` config wins).
+- **pre-commit agents-local** (`checks/pre-commit-agents-local`) — refuses a
+  staged `AGENTS.local.md` at any depth. The global ignore keeps the personal
+  rules file out of ordinary adds; this stops `git add -f`.
 - **pre-commit json** (`checks/pre-commit-json`) — validates staged JSON files
   with `jq empty` and requires `jq --sort-keys` canonical formatting for files
   that `.gitattributes` marks `filter=jq-sort-keys`; where that clean filter is
