@@ -94,8 +94,8 @@ fi
 # - sureforge: gated workflow for complex tasks in any repository.
 # - typesafe-ai: TypeSafe (Jev) API guidance; the Claude plugin form is not
 #   used so it is not listed twice.
-# - imozuru: source-chasing research into unfamiliar fields; the Claude plugin
-#   form is not used so Codex and OMP get the same copy.
+# - imozuru collects sources; imogui synthesizes them. Skip the Claude plugin
+#   so Codex and OMP get the same copies.
 # - security-audit: source-first security review; agents use its guidance
 #   mode for risk-triggered reviews (software-design's security gate) and
 #   its full six-phase audit only on an explicit request.
@@ -114,6 +114,7 @@ global_skills=(
 	"typesafe-ai typesafe-ai/skills"
 	"find-skills vercel-labs/skills"
 	"imozuru MaryCache/imozuru"
+	"imogui MaryCache/imozuru"
 	"security-audit cloudflare/security-audit-skill"
 	"api-security-testing usestrix/strix"
 	"application-security-testing usestrix/strix"
