@@ -1196,6 +1196,22 @@
         }
       }
     },
+    "path:./cli-v1#cli": {
+      "last_modified": "1970-01-01T00:00:00Z",
+      "resolved": "path:./cli-v1#cli"
+    },
+    "path:./developer-v2#developer": {
+      "last_modified": "1970-01-01T00:00:00Z",
+      "resolved": "path:./developer-v2#developer"
+    },
+    "path:./mac-tools-v1#tools": {
+      "last_modified": "1970-01-01T00:00:00Z",
+      "resolved": "path:./mac-tools-v1#tools"
+    },
+    "path:./runtimes-v2#runtimes": {
+      "last_modified": "1970-01-01T00:00:00Z",
+      "resolved": "path:./runtimes-v2#runtimes"
+    },
     "path:./semgrep#semgrep": {
       "last_modified": "2026-11-04T13:04:06Z",
       "resolved": "path:./semgrep#semgrep"
