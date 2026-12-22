@@ -38,8 +38,7 @@ observations from inferences. Don't add a review round.
   created, run `git config branch.<branch>.gh-merge-base <parent>`.
 - Before drafting or updating a PR body or assessing merge readiness, read
   `github-pr-create` (`~/dotfiles/agents/skills/github-pr-create/SKILL.md`).
-  Preserve the repo template, fill gaps from the global template, and report
-  actual checks and remaining risks against the current head.
+  Report actual checks and remaining risks against the current head.
 - `--attach` on `gh pr create|edit|comment` and `gh issue create|edit|comment`
   uploads a local image or video into the body; use it for screenshots instead
   of browser uploads or external hosting.
