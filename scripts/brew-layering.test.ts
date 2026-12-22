@@ -9,12 +9,23 @@ type DevboxConfig = { packages: Record<string, DevboxPackageSpec> };
 
 // Build/runtime dependencies that Homebrew formulae in dotfiles/.Brewfile may
 // pull in; documented in homebrew/brew.env.
-const ALLOWED_BREW_BUILD_DEPS = new Set(["go", "cmake", "nodejs"]);
+const ALLOWED_BREW_BUILD_DEPS = new Set(["go", "cmake", "nodejs", "harfbuzz"]);
 
 // Devbox keys whose Homebrew counterpart has a different formula name or lives
 // in Homebrew Cask (`cask:<token>`). Any new macOS-applicable devbox package not
 // listed here defaults to a formula with the same name.
-const DEVBOX_TO_BREW: Record<string, string> = {
+const DEVBOX_TO_BREW: Record<string, string | string[]> = {
+  "path:./cli-v1#cli": [
+    "ast-grep",
+    "duckdb",
+    "ffmpeg",
+    "gawk",
+    "harfbuzz",
+    "poppler",
+    "cask:dotnet-sdk",
+    "cask:session-manager-plugin",
+    "cask:gwscli",
+  ],
   awscli2: "awscli",
   "github-copilot-cli": "cask:copilot-cli",
   "github:NixOS/nixpkgs/nixpkgs-unstable#php85Packages.composer": "composer",
@@ -66,13 +77,13 @@ test("every macOS-applicable devbox package is forbidden in homebrew/brew.env un
   const missing: string[] = [];
 
   for (const [pkg, spec] of Object.entries(devbox.packages)) {
-    if (!appliesOnMacos(spec) || ALLOWED_BREW_BUILD_DEPS.has(pkg)) continue;
-    const target = DEVBOX_TO_BREW[pkg] ?? pkg;
-    if (target.startsWith("cask:")) {
-      const token = target.slice("cask:".length);
-      if (!forbidden.casks.has(token)) missing.push(`${pkg} -> HOMEBREW_FORBIDDEN_CASKS (${token})`);
-    } else if (!forbidden.formulae.has(target)) {
-      missing.push(`${pkg} -> HOMEBREW_FORBIDDEN_FORMULAE (${target})`);
+    if (!appliesOnMacos(spec)) continue;
+    for (const target of [DEVBOX_TO_BREW[pkg] ?? pkg].flat()) {
+      if (ALLOWED_BREW_BUILD_DEPS.has(target)) continue;
+      const cask = target.startsWith("cask:");
+      const token = cask ? target.slice("cask:".length) : target;
+      const list = cask ? forbidden.casks : forbidden.formulae;
+      if (!list.has(token)) missing.push(`${pkg} -> ${target}`);
     }
   }
   expect(missing).toEqual([]);

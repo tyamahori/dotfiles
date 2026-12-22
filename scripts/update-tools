@@ -89,8 +89,8 @@ fi
 export PATH="$HOME/.npm-global/bin:$PATH"
 run "$here/update-toolchains"
 
-# Devbox resolves the local semgrep flake relative to the caller's directory
-# and may still write an absolute path into its lock entry (README).
+# Devbox resolves local flakes relative to the caller's directory and may
+# write absolute paths into their lock entries (README).
 nix_gc=true
 if has devbox; then
 	devbox_start=$SECONDS
@@ -109,14 +109,14 @@ if has devbox; then
 				nix_gc=false
 			}
 	fi
-	(cd "$global" && devbox global update) || fail $? "devbox global update"
+	("$here/devbox-flakes" "$global" && cd "$global" && devbox global update) || fail $? "devbox global update"
 	lock="$repo/devbox/devbox.lock"
-	semgrep='path:./semgrep#semgrep'
-	if [ -f "$lock" ] && ! jq -e --arg p "$semgrep" '.packages[$p] | . == null or .resolved == $p' "$lock" >/dev/null; then
+	local_flakes='to_entries[] | select(.key | startswith("path:./"))'
+	if [ -f "$lock" ] && ! jq -e "all(.packages | $local_flakes; .value.resolved == .key)" "$lock" >/dev/null; then
 		tmp=$(mktemp "$lock.XXXXXX")
-		{ jq --arg p "$semgrep" '.packages[$p].resolved = $p' "$lock" >"$tmp" && mv "$tmp" "$lock"; } ||
+		{ jq '.packages |= with_entries(if .key | startswith("path:./") then .value.resolved = .key else . end)' "$lock" >"$tmp" && mv "$tmp" "$lock"; } ||
 			{
-				fail $? "devbox.lock semgrep restore"
+				fail $? "devbox.lock local flake restore"
 				rm -f "$tmp"
 			}
 	fi

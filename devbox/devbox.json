@@ -19,6 +19,9 @@
     "gh":                     "latest",
     "awscli2":                "latest",
     "github-copilot-cli":     "latest",
+    "path:./cli-v1#cli": {
+      "platforms": ["aarch64-darwin", "aarch64-linux"]
+    },
     "path:./semgrep#semgrep": {
       "excluded_platforms": ["aarch64-linux"]
     },
@@ -56,10 +59,7 @@
       "version":   "latest",
       "platforms": ["x86_64-linux", "aarch64-linux"]
     },
-    "jq": {
-      "version":   "latest",
-      "platforms": ["x86_64-linux", "aarch64-linux"]
-    },
+    "jq":                     "latest",
     "sqlite": {
       "version":   "latest",
       "platforms": ["x86_64-linux", "aarch64-linux"]
@@ -74,41 +74,26 @@
       "version":   "latest",
       "platforms": ["x86_64-linux", "aarch64-linux"]
     },
-    "shfmt": {
-      "version":   "latest",
-      "platforms": ["x86_64-linux", "aarch64-linux"]
-    },
+    "shfmt":                  "latest",
     "ast-grep": {
       "version":   "latest",
-      "platforms": ["x86_64-linux", "aarch64-linux"]
+      "platforms": ["x86_64-linux"]
     },
     "hunk": {
       "version":   "latest",
       "platforms": ["x86_64-linux", "aarch64-linux"]
     },
-    "glow": {
-      "version":   "latest",
-      "platforms": ["x86_64-linux", "aarch64-linux"]
-    },
-    "ripgrep": {
-      "version":   "latest",
-      "platforms": ["x86_64-linux", "aarch64-linux"]
-    },
-    "fd": {
-      "version":   "latest",
-      "platforms": ["x86_64-linux", "aarch64-linux"]
-    },
-    "jaq": {
-      "version":   "latest",
-      "platforms": ["x86_64-linux", "aarch64-linux"]
-    },
+    "glow":                   "latest",
+    "ripgrep":                "latest",
+    "fd":                     "latest",
+    "jaq":                    "latest",
     "sonar-scanner-cli": {
       "version":   "latest",
       "platforms": ["x86_64-linux", "aarch64-linux"]
     },
     "ffmpeg": {
       "version":   "latest",
-      "platforms": ["x86_64-linux", "aarch64-linux"]
+      "platforms": ["x86_64-linux"]
     },
     "zsh-completions": {
       "version":   "latest",

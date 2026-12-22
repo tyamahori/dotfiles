@@ -1289,7 +1289,7 @@ This command does not schedule updates or upgrade installed tools.
 3. `scripts/agent-tools`: installs newly declared agent tooling and, in an
    interactive terminal, updates herdr plugins after herdr's own preview.
    On macOS it refreshes the [Google Workspace CLI skill](https://developers.google.com/workspace/guides/workspace-cli#update)
-   in `~/.agents/skills/gwscli` from the Homebrew binary, replacing local edits.
+   in `~/.agents/skills/gwscli` from the Devbox binary, replacing local edits.
    Claude Code, VS Code's Copilot harness, and JetBrains AI Assistant use links
    to that same directory when installed. Existing local skills take precedence.
    `scripts/cli-setup` then updates the upstream CLIs on macOS before their plugins.
@@ -1370,6 +1370,28 @@ duplicate silently shadows the brew copy and forks behavior.
   platform in `devbox/devbox.lock`. Default for anything a project or CI also
   pins. Add or remove with `devbox global add/rm` (the files are symlinked, so
   the repo copies change); restrict OS-specific packages with `--platform`.
+- **ARM64 CLI tools** (`devbox/cli-v1`) — Devbox installs DuckDB, ast-grep,
+  .NET SDK, AWS Session Manager Plugin and Google `gwscli` from pinned upstream
+  binaries on macOS and Linux. It builds gawk, Poppler and FFmpeg from source.
+  HarfBuzz uses 15.2.0 on Linux and nixpkgs' 14.5.1 on macOS because the newer
+  version fails CoreText tests. The macOS FFmpeg build lacks the
+  `yadif_videotoolbox` filter and `libcurl` protocol. Devbox provides `hb-shape`
+  and `hb-subset` but not `hb-view`, `hb-raster` or `hb-vector` on macOS.
+  Keep Homebrew HarfBuzz if you need those tools or OpenJDK depends on it.
+  Run `./scripts/devbox` and open a new shell. Check `type -a dotnet ffmpeg`
+  and `dotnet --list-runtimes`. Zsh sets `DOTNET_ROOT` for apphosts unless
+  already set. Before the next `update-tools`, check `brew list` for old copies
+  of `ast-grep`, `duckdb`, `ffmpeg`, `gawk`, `poppler`, `dotnet-sdk`,
+  `session-manager-plugin` and `gwscli`. Also check `shfmt`, `glow`, `ripgrep`,
+  `fd`, `jq` and `jaq`: macOS now uses the same Devbox packages as Linux.
+  Retire those copies after checking
+  their dependents: Homebrew can reject upgrades of these now-forbidden
+  packages. Nothing is uninstalled automatically.
+  For a new release, verify the upstream archives and hashes (the `gwscli`
+  URL is mutable), update the recipes, and give the flake a new directory
+  name in the repository and Devbox configuration. Devbox can reuse the old
+  package if only the contents change. `update-tools` copies the checked-in
+  flakes before updating the profile; it does not select new upstream releases.
 - **npm and npx** (`scripts/update-toolchains`) — Node comes with a read-only
   npm in the Nix store. When it lags, `update-tools` installs `npm@latest`
   into `~/.npm-global`, ahead of that bundled copy on PATH. Open a new shell
@@ -1401,12 +1423,12 @@ duplicate silently shadows the brew copy and forks behavior.
   `HOMEBREW_FORBIDDEN_FORMULAE` and `HOMEBREW_FORBIDDEN_CASKS`, so brew
   refuses duplicates (`scripts/brew-layering.test.ts` fails when the lists and
   the owners disagree).
-- **Linux** — the Brewfile's CLI formulae (zsh plugins, ripgrep, fd, jaq,
-  ast-grep, hunk, and so on) are devbox packages restricted with
+- **Linux** — the Brewfile's zsh plugins, herdr and hunk are Devbox packages restricted with
   `--platform x86_64-linux,aarch64-linux`, so macOS keeps the brew copy. apt
   owns only the cloud-init base packages, Docker CE (`scripts/apps`; not the snap), Ghostty (the distro
   build links the host GPU drivers), and Claude Code (its
   signed repository ships releases ahead of nixpkgs; upgrade with
-  `sudo apt update && sudo apt upgrade claude-code`). GNU coreutils/sed/awk
-  are the OS's own; casks and macOS-only tools (terminal-notifier,
+  `sudo apt update && sudo apt upgrade claude-code`). x86_64 Linux keeps
+  the regular Devbox packages for ast-grep and FFmpeg. The OS still provides
+  coreutils, sed and `awk`; casks and macOS-only tools (terminal-notifier,
   sleepwatcher, mole, pam-reattach) have no Linux counterpart here.
