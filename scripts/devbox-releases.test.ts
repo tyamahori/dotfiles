@@ -1,6 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 import {
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -60,10 +61,12 @@ if [ "$2" = install ] && [ "$FAIL" != stale ]; then ln -sfn "$HOME/candidate/bin
     `import {updateReleases} from ${JSON.stringify(join(import.meta.dir, "devbox-releases.ts"))};
     const version = process.env.VERSION;
     globalThis.fetch = async () => Response.json({versions:{stable:version},urls:{stable:{url:'https://ftp.gnu.org/gnu/gawk/gawk-'+version+'.tar.xz',checksum:process.env.HEX.repeat(64)}}});
-    await updateReleases({root:process.cwd()+'/devbox', global:process.cwd()+'/global',platform:'linux',arch:'arm64'});`,
+    await updateReleases({root:process.cwd()+'/devbox', global:process.cwd()+'/global',platform:'linux',arch:'arm64',snapshot:process.env.SNAPSHOT});`,
   );
   const run = (version: string, fail = "", hex = "1") => {
     const env = { HOME: home, PATH: `${scripts}:/bin:/usr/bin`, FAIL: fail, VERSION: version, HEX: hex };
+    const snapshot = join(home, "snapshot");
+    if (existsSync(snapshot)) Object.assign(env, { SNAPSHOT: snapshot });
     const copy = Bun.spawnSync([join(scripts, "devbox-flakes"), global], { cwd: home, env });
     expect(copy.exitCode).toBe(0);
     return Bun.spawnSync([process.execPath, runner], { cwd: home, env });
@@ -73,15 +76,35 @@ if [ "$2" = install ] && [ "$FAIL" != stale ]; then ln -sfn "$HOME/candidate/bin
 
 test("a numeric upgrade uses a new flake path and keeps the other platform, then converges", () => {
   const { home, root, link, run } = fixture();
+  const snapshot = join(home, "snapshot");
+  cpSync(root, snapshot, { recursive: true });
+  writeFileSync(join(root, "cli-v1/untracked"), "private");
   const result = run("5.4.20");
   expect(result.exitCode, result.stderr.toString()).toBe(0);
   expect(text(join(root, "devbox.json"))).toContain("path:./cli-v2#cli");
   expect(text(join(root, "cli-v2/darwin.json"))).toBe("untouched");
   expect(JSON.parse(text(join(root, "cli-v2/linux.json"))).gawk.version).toBe("5.4.20");
+  expect(text(join(snapshot, "devbox.json"))).toBe(text(join(root, "devbox.json")));
+  expect(text(join(snapshot, "cli-v2/linux.json"))).toBe(text(join(root, "cli-v2/linux.json")));
+  expect(existsSync(join(snapshot, "cli-v2/untracked"))).toBe(false);
   expect(realpathSync(link)).toBe(realpathSync(join(home, "candidate/bin/gawk")));
   rmSync(join(home, "build"));
+  copyFileSync(join(root, "devbox.lock"), join(snapshot, "devbox.lock"));
   expect(run("5.4.20").exitCode).toBe(0);
   expect(existsSync(join(home, "build"))).toBe(false);
+});
+
+test.each(["cli-v1/linux.json", "devbox.lock"])("a concurrent edit to %s stops activation", (file: string) => {
+  const { home, root, run } = fixture();
+  const snapshot = join(home, "snapshot");
+  cpSync(root, snapshot, { recursive: true });
+  const original = text(join(root, file));
+  writeFileSync(join(root, file), `${original}\n`);
+  const result = run("5.4.20");
+  expect(result.exitCode).not.toBe(0);
+  expect(existsSync(join(home, "actions"))).toBe(false);
+  expect(text(join(root, file))).toBe(`${original}\n`);
+  expect(text(join(snapshot, file))).toBe(original);
 });
 
 test.each(["build", "activation", "stale", "wrong version", "checksum drift", "prerelease"])(

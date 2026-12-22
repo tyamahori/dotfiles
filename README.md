@@ -1181,9 +1181,17 @@ git add -- <files you chose>
 
 # Update every machine-global tool: brew (or the OMP binary on Linux), devbox
 # global, agent tooling, AI plugins and skills, Bun/uv/npm globals, then
-# restart stale sessions; commit devbox/devbox.lock afterwards
+# restart stale sessions and publish successful Devbox updates
 update-tools
 ```
+
+On `main` tracking `origin/main`, `update-tools` automatically commits and
+pushes `devbox/devbox.lock` together with any verified flake moves, pins and
+`devbox.json` changes from that run. Unrelated staged files stay staged.
+No changes means no commit. Start with `devbox/` clean and the branch in
+sync. Otherwise, or if an update fails, review the local changes manually.
+If a push fails, the commit stays local: check `git status` and the remote
+before pushing it yourself.
 
 ### Mac storage
 
@@ -1377,8 +1385,7 @@ duplicate silently shadows the brew copy and forks behavior.
   PHAR. A first source build can take time. Composer must report the same
   PHP version as the CLI. `gopls` tracks its stable Go module release and
   builds with the same Go as the CLI. All five are checked together before
-  switching. Review the local pins, flake lock and Devbox changes
-  together. `jq` and `ripgrep` still follow Devbox's nixpkgs.
+  switching. `jq` and `ripgrep` still follow Devbox's nixpkgs.
 - **Developer tools** (`devbox/developer-v*`) — run `./scripts/devbox` once
   to install the new flake. On the same hosts as the runtimes, `update-tools`
   tracks stable upstream versions of `ccusage`, GitHub Copilot CLI, `gh`,
@@ -1393,7 +1400,7 @@ duplicate silently shadows the brew copy and forks behavior.
   `gitleaks` with the same archive hashes as the Linux x86-64 profile.
   Run the update on that platform to advance the CI pins.
   As with ARM64 tools, failed candidates keep their previous versions.
-  Review the changed flake directory and Devbox files together.
+  The flake and Devbox files are published together (see Maintenance).
 - **ARM64 CLI tools** (`devbox/cli-v*`) — Devbox installs DuckDB, ast-grep,
   .NET SDK, AWS Session Manager Plugin and Google `gwscli` from pinned upstream
   binaries on macOS and Linux. It builds gawk, Poppler and FFmpeg from source.
@@ -1419,8 +1426,7 @@ duplicate silently shadows the brew copy and forks behavior.
   before `update-tools` checks the executable's version. Failed candidates
   keep their previous pins and the command reports failure.
   Successful upgrades rename the flake directory and update `devbox.json`
-  to avoid stale Devbox cache entries. Review the local changes together
-  with `devbox.lock` before committing. Run on each OS to update both pins.
+  to avoid stale Devbox cache entries. Run on each OS to update both pins.
 - **npm and npx** (`scripts/update-toolchains`) — Node comes with a read-only
   npm in the Nix store. When it lags, `update-tools` installs `npm@latest`
   into `~/.npm-global`, ahead of that bundled copy on PATH. Open a new shell

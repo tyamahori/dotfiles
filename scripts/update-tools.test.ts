@@ -32,6 +32,7 @@ function sandbox() {
   mkdirSync(join(home, ".bun/bin"), { recursive: true });
   copyFileSync(resolve(import.meta.dir, "update-tools"), join(scripts, "update-tools"));
   copyFileSync(resolve(import.meta.dir, "devbox-flakes"), join(scripts, "devbox-flakes"));
+  copyFileSync(resolve(import.meta.dir, "devbox-publish.sh"), join(scripts, "devbox-publish.sh"));
   const flake = join(home, "devbox/cli-v1");
   mkdirSync(flake, { recursive: true });
   writeFileSync(join(flake, "flake.nix"), "{}");
@@ -350,6 +351,108 @@ echo '${JSON.stringify(rewritten)}' >"$HOME/devbox/devbox.lock"`,
     },
   });
 });
+
+function publication() {
+  const { home, bin, run } = sandbox();
+  const env = { HOME: home, PATH: `${bin}:/usr/bin:/bin`, GIT_CONFIG_NOSYSTEM: "1" };
+  const git = (...args: string[]) => {
+    const result = Bun.spawnSync(["git", ...args], { cwd: home, env });
+    expect(result.exitCode, result.stderr.toString()).toBe(0);
+    return result.stdout.toString().trim();
+  };
+  const lock = join(home, "devbox/devbox.lock");
+  writeFileSync(lock, '{"packages":{}}\n');
+  writeFileSync(join(home, "devbox/devbox.json"), '{"packages":{"path:./cli-v1#cli":{}}}\n');
+  git("init", "-q", "-b", "main");
+  git("config", "user.name", "Fixture");
+  git("config", "user.email", "fixture@example.com");
+  git("add", "devbox");
+  git("commit", "-qm", "initial");
+  git("init", "-q", "--bare", "-b", "main", "remote.git");
+  git("remote", "add", "origin", join(home, "remote.git"));
+  git("push", "-qu", "origin", "main");
+  const remote = (...args: string[]) => git("--git-dir=remote.git", ...args);
+  const base = remote("rev-parse", "main");
+  stub(
+    join(bin, "devbox"),
+    `case "$*" in
+  "global path") echo "$HOME/global" ;;
+  "global update")
+    echo '{"packages":{"path:./cli-v1#cli":{"resolved":"path:/local/cli-v1#cli"}}}' >"$HOME/devbox/devbox.lock"
+    if [[ $FAIL = devbox ]]; then exit 6; fi ;;
+esac`,
+  );
+  return { home, bin, git, remote, base, lock, update: (fail = "") => run("Linux", fail, [], env) };
+}
+
+test("update-tools publishes only the portable lock, leaves staging alone and converges", () => {
+  const { home, git, remote, base, update } = publication();
+  writeFileSync(join(home, "other"), "unrelated");
+  git("add", "other");
+  const result = update();
+  expect(result.exitCode, result.stderr.toString()).toBe(0);
+  const tip = remote("rev-parse", "main");
+  expect(remote("rev-parse", "main^")).toBe(base);
+  expect(remote("diff", "--name-only", base, tip)).toBe("devbox/devbox.lock");
+  expect(JSON.parse(remote("show", "main:devbox/devbox.lock")).packages["path:./cli-v1#cli"].resolved).toBe(
+    "path:./cli-v1#cli",
+  );
+  expect(git("diff", "--cached", "--name-only")).toBe("other");
+  expect(update().exitCode).toBe(0);
+  expect(remote("rev-parse", "main")).toBe(tip);
+});
+
+test("a verified flake move publishes the complete recipe and pins but no extra files", () => {
+  const { home, bin, git, remote, update } = publication();
+  stub(join(bin, "uname"), '[ "$1" = -m ] && echo arm64 || echo Linux');
+  stub(
+    join(home, ".bun/bin/bun"),
+    `[[ $1 = */devbox-releases.ts ]] || exit 0
+set -e
+for root in "$HOME/devbox" "$3"; do
+  mv "$root/cli-v1" "$root/cli-v2"
+  echo '{"packages":{"path:./cli-v2#cli":{}}}' >"$root/devbox.json"
+  echo '{"version":"2"}' >"$root/cli-v2/flake.lock"
+done
+echo private >"$HOME/devbox/cli-v2/untracked"
+echo '{"packages":{"path:./cli-v2#cli":{"resolved":"path:/local/cli-v2#cli"}}}' >"$HOME/devbox/devbox.lock"`,
+  );
+  const result = update();
+  expect(result.exitCode, result.stderr.toString()).toBe(0);
+  expect(remote("ls-tree", "-r", "--name-only", "main:devbox").split("\n")).toEqual([
+    "cli-v2/binary.nix",
+    "cli-v2/flake.lock",
+    "cli-v2/flake.nix",
+    "devbox.json",
+    "devbox.lock",
+  ]);
+  expect(remote("show", "main:devbox/cli-v2/flake.lock")).toBe('{"version":"2"}');
+  expect(remote("show", "main:devbox/devbox.json")).toContain("cli-v2");
+  expect(remote("show", "main:devbox/devbox.lock")).not.toContain("/local/");
+  expect(git("status", "--porcelain", "--", "devbox")).toBe("?? devbox/cli-v2/untracked");
+});
+
+test.each(["dirty", "branch", "ahead", "devbox", "python", "concurrent", "pushurl", "hook", "rejected"])(
+  "update-tools does not publish when %s",
+  (reason: string) => {
+    const { home, git, remote, base, lock, update } = publication();
+    if (reason === "dirty") writeFileSync(lock, '{"packages":{"local":{}}}');
+    if (reason === "branch") git("switch", "-qc", "topic");
+    if (reason === "ahead") git("commit", "--allow-empty", "-qm", "private");
+    if (reason === "concurrent") stub(join(home, "scripts/python"), 'echo private >>"$HOME/devbox/cli-v1/binary.nix"');
+    if (reason === "pushurl") git("remote", "set-url", "--push", "origin", join(home, "other.git"));
+    if (reason === "hook") stub(join(home, ".git/hooks/pre-commit"), "exit 1");
+    if (reason === "rejected") stub(join(home, "remote.git/hooks/pre-receive"), "exit 1");
+    const before = git("rev-parse", "HEAD");
+    const result = update(reason);
+    expect(remote("rev-parse", "main")).toBe(base);
+    if (reason === "rejected") expect(git("rev-parse", "HEAD^")).toBe(before);
+    else expect(git("rev-parse", "HEAD")).toBe(before);
+    if (["devbox", "python", "concurrent", "pushurl", "hook", "rejected"].includes(reason))
+      expect(result.exitCode).not.toBe(0);
+    else expect(result.stderr.toString()).toContain("auto-publish skipped");
+  },
+);
 
 test.each([
   ["the pre-update devbox closure is rooted", "none", 0],

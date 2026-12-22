@@ -17,7 +17,7 @@ import { type Pin, type Platform, stable, versions } from "./release-http";
 
 const nixFeatures = ["--extra-experimental-features", "nix-command flakes"];
 type Pins = Record<string, Pin>;
-type Project = { root: string; global: string; platform: Platform; arch: string };
+type Project = { root: string; global: string; platform: Platform; arch: string; snapshot?: string };
 type Edit = { file: string; before: string; after: string };
 type Change = { dir: string; next: string; edits: Edit[]; binaries: Map<string, string> };
 const probes: Record<string, [string, string]> = {
@@ -186,14 +186,15 @@ function verifyProfile(global: string, changes: Change[]) {
   }
 }
 
-function updatedConfig(root: string, initial: string, changes: Change[]) {
+function updatedConfig({ root, snapshot }: Project, initial: string, changes: Change[]) {
+  const sources = snapshot ? [root, snapshot] : [root];
   let updated = initial;
   if (readFileSync(join(root, "devbox.json"), "utf8") !== initial)
     throw new Error("Devbox configuration changed during build");
   for (const c of changes) {
     if (
       existsSync(join(root, c.next)) ||
-      c.edits.some((e) => readFileSync(join(root, c.dir, e.file), "utf8") !== e.before)
+      c.edits.some((e) => sources.some((dir) => readFileSync(join(dir, c.dir, e.file), "utf8") !== e.before))
     ) {
       throw new Error(`Conflicting release edits: ${c.dir}`);
     }
@@ -202,19 +203,21 @@ function updatedConfig(root: string, initial: string, changes: Change[]) {
   return updated;
 }
 
+function moveFlake(root: string, change: Change, moved?: Change[]) {
+  renameSync(join(root, change.dir), join(root, change.next));
+  moved?.push(change);
+  for (const e of change.edits) writeFileSync(join(root, change.next, e.file), e.after);
+}
+
 function activate(project: Project, initial: string, changes: Change[]) {
   const { root, global } = project;
   const config = join(root, "devbox.json");
   const lock = join(root, "devbox.lock");
   const savedLock = readFileSync(lock);
-  const updated = updatedConfig(root, initial, changes);
+  const updated = updatedConfig(project, initial, changes);
   const moved: Change[] = [];
   try {
-    for (const c of changes) {
-      renameSync(join(root, c.dir), join(root, c.next));
-      moved.push(c);
-      for (const e of c.edits) writeFileSync(join(root, c.next, e.file), e.after);
-    }
+    for (const c of changes) moveFlake(root, c, moved);
     execFileSync(join(root, "../scripts/devbox-flakes"), [global], { stdio: "inherit" });
     writeFileSync(config, updated);
     devbox(global, "update");
@@ -235,6 +238,20 @@ function activate(project: Project, initial: string, changes: Change[]) {
     }
     throw error;
   }
+
+  // Replay only the verified edits on the committed files, never on a copy of the working tree.
+  if (project.snapshot) {
+    for (const c of changes) moveFlake(project.snapshot, c);
+    writeFileSync(join(project.snapshot, "devbox.json"), updated);
+  }
+}
+
+function checkSnapshot({ root, snapshot }: Project, initial: string) {
+  if (!snapshot) return;
+  if (readFileSync(join(snapshot, "devbox.json"), "utf8") !== initial)
+    throw new Error("Devbox configuration changed before update");
+  if (!readFileSync(join(root, "devbox.lock")).equals(readFileSync(join(snapshot, "devbox.lock"))))
+    throw new Error("Devbox lock changed before update");
 }
 
 export async function updateReleases(project: Project) {
@@ -251,6 +268,7 @@ export async function updateReleases(project: Project) {
     const change = await prepare(project, key, errors);
     if (change) changes.push(change);
   }
+  checkSnapshot(project, initial);
   if (changes.length) activate(project, initial, changes);
   else devbox(global, "update");
   if (errors.length) throw new AggregateError(errors, errors.map((e) => e.message).join("\n"));
@@ -262,6 +280,7 @@ if (import.meta.main) {
   await updateReleases({
     root: resolve(import.meta.dir, "../devbox"),
     global: process.argv[2],
+    snapshot: process.argv[3] || undefined,
     platform,
     arch: process.arch,
   });
