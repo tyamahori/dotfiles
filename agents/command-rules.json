@@ -241,11 +241,12 @@
           "executables": ["gh"],
           "subcommand": "api",
           "anyArgPattern": "^(?:-[fF]|--(?:raw-)?field=)?event=(?:APPROVE|REQUEST_CHANGES)$"
-        }
+        },
+        { "executables": ["glab"], "subcommand": "mr approve", "noArgPattern": "^(?:-h|--help)$" }
       ],
       "clients": ["claude", "codex", "omp", "agy"],
       "replacement": { "type": "native-tool" },
-      "reason": "`gh pr review --approve` and `--request-changes` (and `gh api … event=APPROVE` or `REQUEST_CHANGES`) are blocked: whether a PR may merge is the person's decision. Post the review with `--comment`, or `event=COMMENT` through the API."
+      "reason": "`gh pr review --approve` and `--request-changes` (and `gh api … event=APPROVE` or `REQUEST_CHANGES`, and `glab mr approve`) are blocked: whether a PR may merge is the person's decision. Post the review with `--comment`, `event=COMMENT` through the API, or a note on the merge request."
     },
     {
       "id": "playwright-session",
@@ -307,6 +308,25 @@
       "clients": ["claude", "codex", "omp", "agy"],
       "replacement": { "type": "native-tool" },
       "reason": "`orb reset` is blocked: it deletes every OrbStack container, image, volume, and machine. Diagnose first with `orb logs docker` and `docker system df -v`, remove only the named resource, and if a full reset is still needed, give the user the evidence and ask them to run it."
+    },
+    {
+      "id": "orb-create-unisolated",
+      "matcher": "command",
+      "commands": [
+        {
+          "executables": ["orb", "orbctl"],
+          "nextArgPattern": "^create$",
+          "noArgPattern": "^(?:--isolated(?:=true)?|-h|--help)$"
+        },
+        {
+          "executables": ["orb", "orbctl"],
+          "nextArgPattern": "^create$",
+          "noArgPattern": "^(?:--isolate-network(?:=true)?|-h|--help)$"
+        }
+      ],
+      "clients": ["claude", "codex", "omp", "agy"],
+      "replacement": { "type": "native-tool" },
+      "reason": "`orb create` without both `--isolated` and `--isolate-network` is blocked: a machine made without them shares the Mac's files and network. Use `orb create --isolated --isolate-network <distro> <name>` (as `scripts/devvm` does); if the task needs a shared machine, give the user the reason and ask them to create it."
     },
     {
       "id": "ctx7-interactive-setup",
