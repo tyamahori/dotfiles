@@ -59,10 +59,7 @@
       "version":   "latest",
       "platforms": ["x86_64-linux", "aarch64-linux"]
     },
-    "jq": {
-      "version":   "latest",
-      "platforms": ["x86_64-linux", "aarch64-linux"]
-    },
+    "jq":                     "latest",
     "sqlite": {
       "version":   "latest",
       "platforms": ["x86_64-linux", "aarch64-linux"]
@@ -77,10 +74,7 @@
       "version":   "latest",
       "platforms": ["x86_64-linux", "aarch64-linux"]
     },
-    "shfmt": {
-      "version":   "latest",
-      "platforms": ["x86_64-linux", "aarch64-linux"]
-    },
+    "shfmt":                  "latest",
     "ast-grep": {
       "version":   "latest",
       "platforms": ["x86_64-linux"]
@@ -89,22 +83,10 @@
       "version":   "latest",
       "platforms": ["x86_64-linux", "aarch64-linux"]
     },
-    "glow": {
-      "version":   "latest",
-      "platforms": ["x86_64-linux", "aarch64-linux"]
-    },
-    "ripgrep": {
-      "version":   "latest",
-      "platforms": ["x86_64-linux", "aarch64-linux"]
-    },
-    "fd": {
-      "version":   "latest",
-      "platforms": ["x86_64-linux", "aarch64-linux"]
-    },
-    "jaq": {
-      "version":   "latest",
-      "platforms": ["x86_64-linux", "aarch64-linux"]
-    },
+    "glow":                   "latest",
+    "ripgrep":                "latest",
+    "fd":                     "latest",
+    "jaq":                    "latest",
     "sonar-scanner-cli": {
       "version":   "latest",
       "platforms": ["x86_64-linux", "aarch64-linux"]

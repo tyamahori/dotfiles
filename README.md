@@ -1382,7 +1382,9 @@ duplicate silently shadows the brew copy and forks behavior.
   and `dotnet --list-runtimes`. Zsh sets `DOTNET_ROOT` for apphosts unless
   already set. Before the next `update-tools`, check `brew list` for old copies
   of `ast-grep`, `duckdb`, `ffmpeg`, `gawk`, `poppler`, `dotnet-sdk`,
-  `session-manager-plugin` and `gwscli`. Retire those copies after checking
+  `session-manager-plugin` and `gwscli`. Also check `shfmt`, `glow`, `ripgrep`,
+  `fd`, `jq` and `jaq`: macOS now uses the same Devbox packages as Linux.
+  Retire those copies after checking
   their dependents: Homebrew can reject upgrades of these now-forbidden
   packages. Nothing is uninstalled automatically.
   For a new release, verify the upstream archives and hashes (the `gwscli`
@@ -1421,8 +1423,7 @@ duplicate silently shadows the brew copy and forks behavior.
   `HOMEBREW_FORBIDDEN_FORMULAE` and `HOMEBREW_FORBIDDEN_CASKS`, so brew
   refuses duplicates (`scripts/brew-layering.test.ts` fails when the lists and
   the owners disagree).
-- **Linux** — the Brewfile's CLI formulae (zsh plugins, ripgrep, fd, jaq,
-  hunk, and so on) are devbox packages restricted with
+- **Linux** — the Brewfile's zsh plugins, herdr and hunk are Devbox packages restricted with
   `--platform x86_64-linux,aarch64-linux`, so macOS keeps the brew copy. apt
   owns only the cloud-init base packages, Docker CE (`scripts/apps`; not the snap), Ghostty (the distro
   build links the host GPU drivers), and Claude Code (its
