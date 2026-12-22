@@ -33,6 +33,38 @@ test("each correction must be covered with real evidence, and every item must pa
   expect(() => assess(JSON.stringify({ verdict: "FAIL", items: [first, second] }), packet)).toThrow();
 });
 
+test("a change and a test in one request need separate support, and a contradiction still wins", () => {
+  const input = { requests: ["Set the value and run tests"], answer: "3 pass", evidence: ["value = 8"] };
+  const tests = { ...first, requirement: "run tests", evidence: "3 pass" };
+  const claims = JSON.stringify({ items: [first, tests] });
+  const partial = assess(claims, input);
+  expect(partial.verdict).toBe("INCONCLUSIVE");
+  expect(partial.items[0]).toEqual(first);
+  expect(partial.items[1]).toMatchObject({ verdict: "INCONCLUSIVE", evidence: expect.stringContaining("run tests") });
+  expect(assess(claims, { ...input, evidence: [...input.evidence, "test result: 3 pass"] }).verdict).toBe("PASS");
+  expect(assess(claims, { ...input, evidence: ["value = 8", "3 pass"], kinds: ["full", "previous"] }).verdict).toBe(
+    "INCONCLUSIVE",
+  );
+  const failed = JSON.stringify({ items: [{ ...first, verdict: "FAIL" }, tests] });
+  expect(assess(failed, input).verdict).toBe("FAIL");
+});
+
+test("the answer can prove a text-only task, but a previous reply cannot prove execution", () => {
+  const reply = { requests: ["Give the value"], answer: "value = 8", evidence: [] };
+  const claim = JSON.stringify({ items: [first] });
+  expect(assess(claim, reply).verdict).toBe("PASS");
+  expect(assess(claim, { ...packet, requests: ["Set the value"], kinds: ["previous"] }).verdict).toBe("INCONCLUSIVE");
+});
+
+test("a masked line cannot supply a PASS quote, even when its original text appears in the answer", async () => {
+  const input = { ...packet, answer: "value = 8", evidence: ["a.ts:\npassword=example; value = 8\nother = 1"] };
+  for (const quote of ["value = 8", "[credential line withheld]"]) {
+    const items = [first, second].map((item) => ({ ...item, evidence: quote }));
+    const result = await review(input, [gpt], async () => ({ model: claude, text: JSON.stringify({ items }) }));
+    expect(result.verdict).toBe("INCONCLUSIVE");
+  }
+});
+
 test("only a different known family can judge; a silent fallback cannot approve itself", async () => {
   for (const [author, reviewer, expected] of [
     [gpt, claude, "advisor"],

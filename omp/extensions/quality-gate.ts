@@ -1,5 +1,14 @@
 import { load, toplevel, unmet, worktree } from "../../scripts/done-contract.ts";
-import { changes, rememberEdits, type Snapshot, snapshot } from "../lib/quality-snapshot.ts";
+import {
+  changes,
+  gitEvidence,
+  type PushProof,
+  pushedHead,
+  rememberEdits,
+  type Snapshot,
+  snapshot,
+  trackingRefs,
+} from "../lib/quality-snapshot.ts";
 import { type Evidence, type Judgment, type Packet, QualityFailure, review } from "../lib/quality.ts";
 import { type HasUiNotify, safeNotify } from "../lib/ui";
 import { owningCall } from "./done-gate.ts";
@@ -8,6 +17,7 @@ import { editedPaths } from "./lint-on-edit.ts";
 type Block = { type: string; text?: string };
 type Event = {
   prompt?: string;
+  toolCallId?: string;
   images?: unknown[];
   toolName?: string;
   input?: string | { command?: string; path?: string; html?: string };
@@ -31,6 +41,8 @@ type Task = {
   authors: Set<string>;
   edited: Set<string>;
   observations: Evidence[];
+  pushing?: { id?: string; refs: Map<string, string> };
+  push?: PushProof;
   answer: string;
   attempts: number;
   retryPrompt?: string;
@@ -76,6 +88,37 @@ function visible(blocks: Block[] = []) {
     .trim();
 }
 
+function includesPush(command: string) {
+  return command
+    .split(/[;&|(\n]/)
+    .some((part) => /^(?:\/usr\/bin\/)?git\s+(?:-C\s+\S+\s+)?push(?:\s|$)/.test(part.trim()));
+}
+
+function watchPush(task: Task, event: Event, command: string) {
+  if (!includesPush(command)) return;
+  task.pushing = undefined;
+  if (!task.before) return;
+  try {
+    task.pushing = { id: event.toolCallId, refs: trackingRefs(task.cwd) };
+  } catch {
+    // Missing local Git metadata must not prevent the user's command from running.
+    return;
+  }
+}
+
+function observePush(task: Task, event: Event) {
+  if (!task.pushing || event.toolName !== "bash" || task.pushing.id !== event.toolCallId) return;
+  const { refs } = task.pushing;
+  task.pushing = undefined;
+  if (event.isError) return;
+  try {
+    // An up-to-date retry doesn't undo a verified update. Recheck its binding at review time.
+    task.push = pushedHead(task.cwd, refs) ?? task.push;
+  } catch {
+    return;
+  }
+}
+
 function observe(task: Task, event: Event) {
   if (!event.isError) for (const path of editedPaths(event)) task.edited.add(path);
   const input = typeof event.input === "object" ? event.input : undefined;
@@ -101,6 +144,8 @@ function toolEvidence(event: Event, command: string | undefined, research: boole
       command,
     )
   ) {
+    // A compound command's tail may contain Git output even when the first command is a test.
+    if (/(?:^|[\s;&|(/])git(?:\s|$)/.test(command)) return;
     return JSON.stringify({ command, error, tail: visible(event.content).slice(-2000) });
   }
   if (research && (tool === "read" || tool === "web_search")) {
@@ -135,9 +180,12 @@ function contractEvidence(cwd: string, id?: string) {
 
 function evidence(task: Task) {
   if (!task.before) throw new QualityFailure("evidence/baseline_missing");
-  const files: Evidence[] = changes(task.cwd, task.before, snapshot(task.cwd, false), [...task.edited]);
+  const after = snapshot(task.cwd, false);
+  const files: Evidence[] = changes(task.cwd, task.before, after, [...task.edited]);
   if (!task.contract && !files.length && !task.requests.some((text) => explicit.test(text))) return;
   if (task.unavailable) throw new QualityFailure("evidence/attachment_unavailable");
+  const git = gitEvidence(task.cwd, task.before, after, task.push);
+  if (git) files.push({ kind: "tool", text: git });
   if (task.contract) {
     try {
       files.push({ kind: "contract", text: contractEvidence(task.cwd, task.contract.id) });
@@ -311,11 +359,14 @@ export function installQuality(pi: Api, judge: typeof review) {
     if (!task) return;
     if (task.before) rememberEdits(task.cwd, task.before, editedPaths(event));
     const command = typeof event.input === "object" ? event.input?.command : undefined;
-    if (event.toolName === "bash" && typeof command === "string" && owningCall(command)) task.contract ??= {};
+    if (event.toolName !== "bash" || typeof command !== "string") return;
+    if (owningCall(command)) task.contract ??= {};
+    watchPush(task, event, command);
   });
   pi.on("tool_result", (event) => {
     if (!task) return;
     observe(task, event);
+    observePush(task, event);
     observeContract(task, event);
   });
   // Print modes emit the last assistant text, not display-only extension messages.

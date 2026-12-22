@@ -24,6 +24,7 @@ function git(cwd: string, args: string[], allowed: number[] = [0], maxBuffer = 2
         GIT_CONFIG_NOSYSTEM: "1",
         GIT_CONFIG_GLOBAL: "/dev/null",
         GIT_TERMINAL_PROMPT: "0",
+        GIT_NO_LAZY_FETCH: "1",
       },
       timeout: 5000,
       maxBuffer,
@@ -171,6 +172,82 @@ export function snapshot(cwd: string, retainOriginals = true) {
     }
   }
   return state;
+}
+
+// A command is only a hint to start watching. Read refs from this checkout, never from shell arguments.
+export function trackingRefs(cwd: string) {
+  const refs = git(cwd, ["for-each-ref", "--format=%(refname) %(objectname)", "refs/remotes/"]);
+  const result = new Map<string, string>();
+  for (const line of refs.trimEnd().split("\n")) {
+    const [name, oid] = line.split(" ");
+    if (oid) result.set(name, oid);
+  }
+  return result;
+}
+
+function lastUpdate(cwd: string, ref: string, head: string) {
+  const entry = git(cwd, ["reflog", "show", "-1", "--format=%H%x00%gs", ref, "--"]).trimEnd();
+  const [oid, reason] = entry.split("\0");
+  return oid === head ? reason : undefined;
+}
+
+export type PushProof = {
+  head: string;
+  branch: string;
+  ref: string;
+  target: "origin (same branch)" | "configured upstream";
+};
+
+export function pushedHead(cwd: string, before: Map<string, string>): PushProof | undefined {
+  const branch = git(cwd, ["symbolic-ref", "--quiet", "HEAD"], [0, 1]).trim();
+  if (!branch.startsWith("refs/heads/")) return;
+  const [head, upstream] = git(cwd, ["for-each-ref", "--format=%(objectname) %(upstream)", branch])
+    .trimEnd()
+    .split(" ");
+  const origin = `refs/remotes/origin/${branch.slice("refs/heads/".length)}`;
+  const after = trackingRefs(cwd);
+  for (const ref of [origin, upstream]) {
+    if (!ref?.startsWith("refs/remotes/") || before.get(ref) === head || after.get(ref) !== head) continue;
+    if (lastUpdate(cwd, ref, head) === "update by push") {
+      return { head, branch, ref, target: ref === origin ? "origin (same branch)" : "configured upstream" };
+    }
+  }
+}
+
+function stillPushed(cwd: string, head: string, push: PushProof) {
+  if (push.head !== head || git(cwd, ["symbolic-ref", "--quiet", "HEAD"], [0, 1]).trim() !== push.branch) return false;
+  const oid = git(cwd, ["rev-parse", "--quiet", "--verify", push.ref], [0, 1]).trim();
+  return oid === head && lastUpdate(cwd, push.ref, head) === "update by push";
+}
+
+function workingTreeState(before: Snapshot, after: Snapshot) {
+  let dirty = false;
+  for (const [name, value] of after) {
+    if (name.startsWith("\0")) continue;
+    if (before.get(name) !== value) return "changed";
+    dirty = true;
+  }
+  return dirty ? "preexisting" : "clean";
+}
+
+function committedHead(cwd: string, before: Snapshot, head: string) {
+  return before.get(HEAD) !== head && /^commit(?: \([^)]+\))?:/.test(lastUpdate(cwd, "HEAD", head) ?? "");
+}
+
+export function gitEvidence(cwd: string, before: Snapshot, after: Snapshot, push?: PushProof) {
+  const head = after.get(HEAD);
+  // A pushed commit cannot substantiate a later edit left in the working tree.
+  if (!head || (!push && before.get(HEAD) === head)) return;
+  const state = workingTreeState(before, after);
+  if (state === "changed") return;
+  const facts: string[] = [];
+  if (committedHead(cwd, before, head)) facts.push("Git commit recorded at current HEAD");
+  if (push && stillPushed(cwd, head, push)) {
+    facts.push(`Git push verified locally: ${push.target} tracking ref updated by push to current HEAD`);
+  }
+  if (!facts.length) return;
+  if (state === "preexisting") facts.push("Pre-existing working tree changes remain outside this proof");
+  return facts.join(". ");
 }
 
 function committed(cwd: string, before: Map<string, string>, after: Map<string, string>): string[] {

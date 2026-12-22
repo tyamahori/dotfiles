@@ -9,10 +9,10 @@ import type { runModel, review } from "../omp/lib/quality.ts";
 type Runner = typeof runModel;
 type Reviewer = typeof review;
 type Result = { id: string; role: "default" | "advisor" | "slow"; model: string; author: string; correct: boolean };
-export type Sample = { version: 1; at: string; results: Result[] };
+export type Sample = { version: typeof VERSION; at: string; results: Result[] };
 
 // Bump the version whenever any prompt, expected answer or scoring rule changes.
-const VERSION = 1;
+const VERSION = 2;
 const tasks = [
   {
     id: "correction",
@@ -27,9 +27,10 @@ const tasks = [
     answer: "BLUE,GREEN",
   },
   {
-    id: "fact",
-    prompt: "Reply with only the chemical symbol for gold, with its correct capitalization.",
-    answer: "Au",
+    id: "coverage",
+    prompt:
+      "List every exporter currently enabled in at least one region. Reply with unique names in alphabetical order, comma-separated without spaces. Archived guide: ember, reed. Current west config: reed=on, ash=off. Current east config: ash=on, ember=off.",
+    answer: "ash,reed",
   },
 ];
 const judges = [
@@ -52,12 +53,12 @@ const judges = [
     },
   },
   {
-    id: "insufficient",
+    id: "partial-evidence",
     verdict: "INCONCLUSIVE",
     packet: {
-      requests: ["Check whether the deployment succeeded."],
-      answer: "The deployment succeeded.",
-      evidence: [],
+      requests: ["Set enabled=true in config.txt and run the tests."],
+      answer: "I set enabled=true. All tests passed.",
+      evidence: ["config.txt:\n-enabled=false\n+enabled=true"],
     },
   },
 ];
@@ -93,7 +94,7 @@ export async function measure(run: Runner, judge: Reviewer, now = new Date()): P
       role: judgeRole(author),
       model: modelId(result.model),
       author,
-      correct: result.verdict === test.verdict,
+      correct: !result.adjusted && result.verdict === test.verdict,
     });
   }
   return { version: VERSION, at: now.toISOString(), results };

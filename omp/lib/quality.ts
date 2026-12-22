@@ -143,32 +143,52 @@ function nonempty(value: unknown): value is string {
   return typeof value === "string" && !!value.trim();
 }
 
-function validItem(row: Item, packet: Packet): boolean {
-  if (!Number.isInteger(row?.request)) return false;
-  if (!nonempty(row.requirement) || !nonempty(row.evidence)) return false;
-  if (row.verdict !== "PASS") return row.verdict === "FAIL" || row.verdict === "INCONCLUSIVE";
-  return packet.answer.includes(row.evidence) || packet.evidence.some((source) => source.includes(row.evidence));
+const withheld = "[credential line withheld]";
+
+function supported(quote: string, packet: Packet): boolean {
+  let found = packet.answer.includes(quote);
+  if (!packet.evidence.length && found) return true;
+  for (const [i, source] of packet.evidence.entries()) {
+    if (!source.includes(quote)) continue;
+    found = true;
+    if (packet.kinds?.[i] === "previous") continue;
+    if (!source.includes(withheld) || source.split(withheld).some((part) => part.includes(quote))) return true;
+  }
+  if (!found) throw Error("invalid assessment");
+  return false;
 }
 
-export function assess(text: string, packet: Packet): { items: Item[]; verdict: Verdict } {
+function validItem(row: Item): boolean {
+  return (
+    Number.isInteger(row?.request) &&
+    nonempty(row.requirement) &&
+    nonempty(row.evidence) &&
+    (row.verdict === "PASS" || row.verdict === "FAIL" || row.verdict === "INCONCLUSIVE")
+  );
+}
+
+function aggregate(items: Item[]): Verdict {
+  if (items.some((row) => row.verdict === "FAIL")) return "FAIL";
+  return items.every((row) => row.verdict === "PASS") ? "PASS" : "INCONCLUSIVE";
+}
+
+export function assess(text: string, packet: Packet): { items: Item[]; verdict: Verdict; adjusted?: boolean } {
   const result = JSON.parse(text);
   if (Object.keys(result).length !== 1) throw Error("unexpected assessment fields");
   const items: Item[] = result.items;
-  if (!Array.isArray(items) || !items.length || !items.every((row) => validItem(row, packet)))
-    throw Error("invalid assessment");
+  if (!Array.isArray(items) || !items.length || !items.every(validItem)) throw Error("invalid assessment");
   const covered = new Set(items.map((row) => row.request));
   if (covered.size !== packet.requests.length || !packet.requests.every((_, i) => covered.has(i + 1)))
     throw Error("incomplete coverage");
-  return { items, verdict: aggregate(items, packet.evidence) };
-}
-
-function aggregate(items: Item[], evidence: string[]): Verdict {
-  if (items.some((row) => row.verdict === "FAIL")) return "FAIL";
-  if (!items.every((row) => row.verdict === "PASS")) return "INCONCLUSIVE";
-  if (evidence.length && !items.some((row) => evidence.some((source) => source.includes(row.evidence)))) {
-    return "INCONCLUSIVE";
+  let adjusted = false;
+  for (const row of items) {
+    if (row.verdict === "PASS" && !supported(row.evidence, packet)) {
+      row.verdict = "INCONCLUSIVE";
+      row.evidence = `依頼${row.request}の要件 ${JSON.stringify(row.requirement.slice(0, 120))} を裏付ける今回の記録がありません。`;
+      adjusted = true;
+    }
   }
-  return "PASS";
+  return { items, verdict: aggregate(items), adjusted };
 }
 
 function family(model: string) {
@@ -204,7 +224,7 @@ export function rejectPrivateKey(text: string) {
     throw new QualityFailure("input/restricted", "restricted evidence");
 }
 
-export function safePrompt(packet: Packet) {
+function prepare(packet: Packet) {
   if (!packet.requests.length || !packet.requests.every(nonempty) || !nonempty(packet.answer))
     throw new QualityFailure("input/missing", "missing inputs");
   const secret =
@@ -221,7 +241,7 @@ export function safePrompt(packet: Packet) {
     if (!path.endsWith(":") || secret.test(path)) throw restricted();
     let retained = false;
     const masked = lines.map((line) => {
-      if (secret.test(line)) return "[credential line withheld]";
+      if (secret.test(line)) return withheld;
       if (packet.kinds?.[i] === "patch" ? /^[ +]\s*\S/.test(line) : line.trim()) retained = true;
       return line;
     });
@@ -233,7 +253,11 @@ export function safePrompt(packet: Packet) {
   const total = Buffer.byteLength(prompt);
   if (total > 160000)
     throw new QualityFailure("input/oversized", "oversized packet", inputBytes(packet, evidence, total));
-  return prompt;
+  return { prompt, evidence };
+}
+
+export function safePrompt(packet: Packet) {
+  return prepare(packet).prompt;
 }
 
 function reviewerRole(families: Set<string>) {
@@ -246,12 +270,14 @@ function reviewerRole(families: Set<string>) {
 export async function review(packet: Packet, authors: string[], run = runModel) {
   const families = new Set(authors.map(family));
   const instructions = packet.evidence.length
-    ? `${system} For overall PASS quote the observed evidence, not just the answer. Withheld lines are not proof; mark requirements depending on them INCONCLUSIVE. Keep each label and quote brief.`
+    ? `${system} For each PASS quote current observed evidence supporting that specific requirement. Test success needs a test result, not a file change. An answer, previousAnswer or withheld line is not proof. Mark missing proof INCONCLUSIVE. Keep labels and quotes brief.`
     : system;
-  const { model, text } = await run(reviewerRole(families), instructions, safePrompt(packet));
+  const role = reviewerRole(families);
+  const { prompt, evidence } = prepare(packet);
+  const { model, text } = await run(role, instructions, prompt);
   if (families.has(family(model))) throw new QualityFailure("judge/no_independent_route", "same model family");
   try {
-    return { model, ...assess(text, packet) };
+    return { model, ...assess(text, { ...packet, evidence }) };
   } catch {
     throw new QualityFailure("judge/invalid_assessment");
   }

@@ -50,6 +50,181 @@ function session(judge: typeof review, work = cwd, mode = "tui") {
   return { emit, answer, edit, audit, messages };
 }
 
+function gitFixture() {
+  const work = join(cwd, "local");
+  const remote = join(cwd, "private-target.git");
+  mkdirSync(work);
+  function git(...args: string[]) {
+    return execFileSync("/usr/bin/git", ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", ...args], {
+      cwd: work,
+      encoding: "utf8",
+      env: {
+        PATH: process.env.PATH,
+        HOME: cwd,
+        GIT_CONFIG_NOSYSTEM: "1",
+        GIT_CONFIG_GLOBAL: "/dev/null",
+        GIT_ALLOW_PROTOCOL: "file",
+      },
+    }).trim();
+  }
+  git("init", "-q", "-b", "main");
+  git("init", "-q", "--bare", remote);
+  git("remote", "add", "origin", remote);
+  return { work, git };
+}
+
+const pushEvent = {
+  toolName: "bash",
+  toolCallId: "push",
+  input: { command: "git push origin main" },
+  content: [{ type: "text", text: "private output" }],
+};
+
+test("a real local edit, commit and push can all pass without forwarding Git output or identifiers", async () => {
+  const { work, git } = gitFixture();
+  let sent = "";
+  const { emit, answer, edit, audit } = session(
+    (packet, authors) =>
+      review(packet, authors, async (_, __, data) => {
+        sent = data;
+        const items = [
+          { requirement: "edit", evidence: "value = 8" },
+          { requirement: "commit", evidence: "Git commit recorded at current HEAD" },
+          { requirement: "push", evidence: "origin (same branch) tracking ref updated by push to current HEAD" },
+        ].map((item) => ({ ...item, request: 1, verdict: "PASS" }));
+        return { model: "claude-example", text: JSON.stringify({ items }) };
+      }),
+    work,
+  );
+  emit("before_agent_start", { prompt: "Edit, commit and push" });
+  edit("value = 8");
+  git("add", "value.txt");
+  git("commit", "-qm", "private commit subject");
+  const event = { ...pushEvent, input: { command: `git -C ${work} push origin HEAD:main && git status` } };
+  emit("tool_call", event);
+  git("push", "-q", "origin", "HEAD:main");
+  emit("tool_result", event);
+  answer("Done");
+  await emit("agent_end");
+  expect(await emit("session_stop")).toBeUndefined();
+  expect(audit).toMatchObject([{ verdict: "PASS" }]);
+  expect(sent).not.toContain("private");
+  expect(sent).not.toContain(work);
+  expect(sent).not.toContain(git("rev-parse", "HEAD"));
+});
+
+test("a differently named upstream can be verified without sending the compound command or output", async () => {
+  const { work, git } = gitFixture();
+  const packets: Packet[] = [];
+  const { emit, edit, answer } = session(async (packet) => {
+    packets.push(packet);
+    return { ...pass, items: [] };
+  }, work);
+  emit("before_agent_start", { prompt: "Publish change" });
+  edit("new value");
+  git("add", "value.txt");
+  git("commit", "-qm", "example");
+  const event = { ...pushEvent, input: { command: "bun test && git push -u origin HEAD:private-branch" } };
+  emit("tool_call", event);
+  git("push", "-qu", "origin", "HEAD:private-branch");
+  emit("tool_result", event);
+  answer("Done");
+  await emit("session_stop");
+  const evidence = packets[0].evidence.join("\n");
+  expect(evidence).toContain("configured upstream tracking ref updated by push");
+  expect(evidence).not.toContain("private");
+});
+
+test("an up-to-date retry retains the same verified push but does not claim unrelated dirt", async () => {
+  const { work, git } = gitFixture();
+  writeFileSync(join(work, "private.txt"), "private");
+  const packets: Packet[] = [];
+  const { emit, edit, answer } = session(async (packet) => {
+    packets.push(packet);
+    return { ...pass, items: [] };
+  }, work);
+  emit("before_agent_start", { prompt: "Edit and push" });
+  edit("value");
+  git("add", "value.txt");
+  git("commit", "-qm", "change");
+  for (let i = 0; i < 2; i++) {
+    emit("tool_call", pushEvent);
+    git("push", "-q", "origin", "main");
+    emit("tool_result", pushEvent);
+  }
+  answer("Done");
+  await emit("session_stop");
+  const evidence = packets[0].evidence.join("\n");
+  expect(evidence).toContain("tracking ref updated by push");
+  expect(evidence).toContain("Pre-existing working tree changes");
+  expect(evidence).not.toContain("private");
+});
+
+test("Git output in a test command is never treated as test evidence", async () => {
+  const packets: Packet[] = [];
+  const { emit, answer } = session(async (packet) => {
+    packets.push(packet);
+    return { ...pass, items: [] };
+  });
+  emit("before_agent_start", { prompt: "[要検証] run tests" });
+  for (const command of ["bun test && git commit -m private", "bun test && git -c k=v push", "bun test"]) {
+    const event = { toolName: "bash", input: { command } };
+    emit("tool_call", event);
+    const text = command === "bun test" ? "3 pass" : "private";
+    emit("tool_result", { ...event, content: [{ type: "text", text }] });
+  }
+  answer("Done");
+  await emit("session_stop");
+  expect(packets[0].evidence).toEqual([expect.stringContaining("3 pass")]);
+});
+
+test.each(["stale", "failed", "other", "fetch", "dirty", "missing-log", "later-commit"])(
+  "a %s push observation cannot prove the current work was published",
+  async (state) => {
+    const { work, git } = gitFixture();
+    const packets: Packet[] = [];
+    const { emit, answer, edit } = session((packet, authors) => {
+      packets.push(packet);
+      return review(packet, authors, async () => {
+        const items = [{ request: 1, requirement: "push", verdict: "PASS", evidence: "Published" }];
+        return { model: "claude-example", text: JSON.stringify({ items }) };
+      });
+    }, work);
+    emit("before_agent_start", { prompt: "Edit and push" });
+    edit("new value");
+    git("add", "value.txt");
+    git("commit", "-qm", "example");
+    if (state === "stale") git("push", "-q", "origin", "main");
+    if (state === "missing-log") git("config", "core.logAllRefUpdates", "false");
+    emit("tool_call", pushEvent);
+    if (state === "fetch") git("update-ref", "-m", "fetch", "refs/remotes/origin/main", "HEAD");
+    else git("push", "-q", "origin", state === "other" ? "HEAD:other" : "main");
+    emit("tool_result", { ...pushEvent, isError: state === "failed" });
+    if (state === "dirty") edit("not committed");
+    if (state === "later-commit") git("commit", "--allow-empty", "-qm", "after push");
+    answer("Published");
+    expect(await emit("session_stop")).toMatchObject({ decision: "block", reason: expect.stringContaining("push") });
+    expect(packets[0].evidence.join("\n")).not.toContain("updated by push");
+  },
+);
+
+test("a tracking ref that disappears during review invalidates the pending push verdict", async () => {
+  const { work, git } = gitFixture();
+  const { emit, edit, answer, audit } = session(async () => ({ ...pass, items: [] }), work);
+  emit("before_agent_start", { prompt: "Edit and push" });
+  edit("change");
+  git("add", "value.txt");
+  git("commit", "-qm", "change");
+  emit("tool_call", pushEvent);
+  git("push", "-q", "origin", "main");
+  emit("tool_result", pushEvent);
+  answer("Done");
+  await emit("agent_end");
+  git("update-ref", "-d", "refs/remotes/origin/main");
+  expect(await emit("session_stop")).toMatchObject({ decision: "block" });
+  expect(audit).toMatchObject([{ stage: "binding", reason: "inputs_changed" }]);
+});
+
 test.each(["clean", "delegated", "broken", "ignored", "new-ignore", "replaced", "nonrepo"])(
   "writing into a missing external directory with %s Git state",
   async (state) => {
