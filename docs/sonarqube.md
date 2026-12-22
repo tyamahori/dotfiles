@@ -11,7 +11,7 @@ rootの`sonar-project.properties`でopt-inと解析範囲を定義する。
 
 | 管理場所 | 対象 |
 | --- | --- |
-| dotfiles | Homebrew packages、OrbStack Compose、`sonar-quality-gate`、global agent instructions |
+| dotfiles | Homebrew と Devbox の packages、OrbStack Compose、`sonar-quality-gate`、global agent instructions |
 | macOS Keychain | local admin password、analysis token |
 | VMの`~/.config/sonar-quality-gate/token` | `devvm up`がVMごとに発行したanalysis token |
 | Docker volumes | SonarQubeの解析履歴とServer data |

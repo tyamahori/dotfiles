@@ -36,7 +36,8 @@ tmux/herdr; undo with `sudo rm /etc/pam.d/sudo_local`.
 with `gsettings set`, one non-default key per line; find a key with
 `dconf watch /` while changing it in the GUI.
 
-Versions: devbox packages are pinned by `devbox/devbox.lock`, and npm OMP
+Versions: devbox packages are pinned by `devbox/devbox.lock` (the local flakes under
+`devbox/` by their own `flake.lock` and recipes), and npm OMP
 plugins by the versions in `scripts/omp-plugins`' `plugins` array (it reinstalls the declared
 version on drift, so it can downgrade). Everything else setup installs
 (Homebrew formulae and casks, Claude Code (apt) and Codex (npm) on Linux, OMP marketplace plugins, OMP and other

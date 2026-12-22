@@ -120,7 +120,14 @@ test("a quoted section of the shared instructions is one of its headings", () =>
 test("instructions and authored skills name only repository paths that exist", () => {
   // Named on purpose although the checkout lacks them: machine-local or generated
   // files, placeholders, and paths inside other repositories.
-  const absent = new Set([".agent-msgs", ".claude", ".github", "docs/adr", "docs/decisions"]);
+  const absent = new Set([
+    ".agent-msgs",
+    ".claude",
+    ".github",
+    "docs/adr",
+    "docs/decisions",
+    "git/sensitive-patterns.local",
+  ]);
   const missing: string[] = [];
   for (const doc of ["AGENTS.md", "agents/global-instructions.md", "omp/APPEND_SYSTEM.md", ...authoredSkillDocs()]) {
     for (const path of namedPaths(read(doc), root).filter((named) => named.includes("/"))) {
@@ -201,4 +208,97 @@ test("README quotes the global skills update exactly as update-tools runs it", (
   const quoted = [...read("README.md").matchAll(/`(npx -y skills@latest update[^`]*)`/g)].map((match) => match[1]);
   expect(quoted.length).toBeGreaterThan(0);
   expect(quoted.filter((command) => !read("scripts/update-tools").includes(`run ${command}\n`))).toEqual([]);
+});
+
+// `~/dotfiles/…` is how agent text names this repository from any working
+// directory. `namedPaths` drops tokens that start with `~` or `$`, so the path
+// tests above never see these.
+function homeAnchoredSources(): string[] {
+  return [
+    ...agentDocs(),
+    "agents/command-rules.json",
+    "claude/settings.json",
+    "codex/hooks.json",
+    "herdr/agent-launcher/code-review/prompt.md",
+    "omp/agents/cross-reviewer.md",
+  ];
+}
+const HOME_ANCHORED = /(?:~|\$HOME|\$\{HOME\})\/dotfiles\/([\w./-]*[\w/-])/g;
+
+test("a path written as ~/dotfiles/… exists in the repository", () => {
+  // Machine-local files a text names on purpose.
+  const absent = new Set([".agent-msgs/scratch/", "agents/skills/agent-usage-review/journal.md"]);
+  const missing: string[] = [];
+  let checked = 0;
+  for (const source of homeAnchoredSources()) {
+    for (const [, path] of read(source).matchAll(HOME_ANCHORED)) {
+      checked += 1;
+      if (!absent.has(path) && !existsSync(join(root, path))) missing.push(`${source}: ${path}`);
+    }
+  }
+  expect(missing).toEqual([]);
+  expect(checked).toBeGreaterThan(40);
+});
+
+test("a section cited by path in the always-loaded instructions is a heading of that file", () => {
+  // “Section” in `~/dotfiles/file.md`, and ~/dotfiles/file.md § Section.
+  const before = /[“"]([^”"\n]+)[”"]\s+in\s+`?(?:~|\$HOME)\/dotfiles\/([\w./-]+\.md)/g;
+  const after = /(?:~|\$HOME)\/dotfiles\/([\w./-]+\.md)`?\s+§\s+([^.\n]+)/g;
+  const headingsOf = (path: string) =>
+    existsSync(join(root, path)) ? [...read(path).matchAll(/^#+\s+(.+?)\s*$/gm)].map((match) => match[1]) : [];
+  const stale: string[] = [];
+  let checked = 0;
+  for (const source of [
+    "agents/global-instructions.md",
+    "omp/APPEND_SYSTEM.md",
+    "agents/references/task-procedures.md",
+  ]) {
+    // A citation may wrap; headings never do.
+    const text = read(source).replace(/\n(?!\n)/g, " ");
+    const cited = [
+      ...[...text.matchAll(before)].map(([, section, path]) => ({ path, section })),
+      ...[...text.matchAll(after)].map(([, path, section]) => ({ path, section })),
+    ];
+    for (const { path, section } of cited) {
+      checked += 1;
+      if (!headingsOf(path).includes(section.trim())) stale.push(`${source}: ${path} § ${section.trim()}`);
+    }
+  }
+  expect(stale).toEqual([]);
+  expect(checked).toBeGreaterThanOrEqual(3);
+});
+
+test("each skill's frontmatter name is its directory name, and it has a description", () => {
+  const skills = join(root, "agents/skills");
+  const wrong = readdirSync(skills).filter((name) => {
+    const front = /^---\n([\s\S]*?)\n---/.exec(read(`agents/skills/${name}/SKILL.md`))?.[1] ?? "";
+    return /^name:\s*(.+)$/m.exec(front)?.[1].trim() !== name || !/^description:\s*\S/m.test(front);
+  });
+  expect(wrong).toEqual([]);
+});
+
+test("every local flake devbox.json installs has its own flake.lock, and the guides say that is what pins it", () => {
+  const packages = (JSON.parse(read("devbox/devbox.json")) as { packages: Record<string, unknown> }).packages;
+  const flakes = Object.keys(packages)
+    .map((name) => /^path:\.\/([\w-]+)#/.exec(name)?.[1])
+    .filter((name) => name !== undefined);
+  expect(flakes.length).toBeGreaterThan(0);
+  expect(flakes.filter((name) => !existsSync(join(root, "devbox", name, "flake.lock")))).toEqual([]);
+  // devbox.lock records only that a local flake resolves to its path.
+  expect(/Versions: [^\n]*\n[^\n]*`flake\.lock`/.test(read("README.md"))).toBe(true);
+  expect(/版は[^\n]*`devbox\/devbox\.lock`[^\n]*`flake\.lock`/.test(read("docs/new-machine.md"))).toBe(true);
+});
+
+test("docs/omp.md states the independent check's limits as the code has them", () => {
+  const guide = read("docs/omp.md");
+  const quality = read("omp/lib/quality.ts");
+  const limit = /if \(total > (\d+)\)\s*throw new QualityFailure\("input\/oversized"/.exec(quality)?.[1];
+  expect(limit).toBeDefined();
+  expect(guide).toContain(`入力が ${Number(limit).toLocaleString("en-US")} バイトを超える場合は送らず`);
+  const largest = /const largest = entries\.sort\(.*\)\.slice\(0, (\d+)\);/.exec(quality)?.[1];
+  expect(largest).toBeDefined();
+  expect(guide).toContain(`大きい順に最大 ${largest} 件`);
+  const version = /^const VERSION = (\d+);$/m.exec(read("scripts/omp-quality-weekly.ts"))?.[1];
+  expect(version).toBeDefined();
+  expect(guide).toContain(`第 ${version} 版では`);
 });
