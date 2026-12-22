@@ -82,6 +82,32 @@ test("ccusage requires the matching npm platform tarball and SHA-512", async () 
   });
 });
 
+test("tsc follows typescript@latest and requires the same native package version", async () => {
+  const name = "@typescript/typescript-darwin-arm64";
+  const version = "7.1.2";
+  const latest = { name: "typescript", version, optionalDependencies: { [name]: version } };
+  const url = `https://registry.npmjs.org/${name}/-/typescript-darwin-arm64-${version}.tgz`;
+  const native = { name, version, dist: { tarball: url, integrity } };
+  const fetch = spyOn(globalThis, "fetch").mockImplementation(async (request: unknown) => {
+    if (request === "https://registry.npmjs.org/typescript/latest") return Response.json(latest);
+    if (request === `https://registry.npmjs.org/${name}/${version}`) return Response.json(native);
+    throw new Error(`Unexpected request: ${request}`);
+  });
+  try {
+    expect(await developerRelease("tsc", mac, current)).toEqual({ version, hash: integrity, url });
+    await expect(developerRelease("tsc", linux, current)).rejects.toThrow("TypeScript");
+    native.version = "7.1.3";
+    native.dist.tarball = url.replace(version, native.version);
+    await expect(developerRelease("tsc", mac, current)).rejects.toThrow("npm");
+    latest.optionalDependencies[name] = "7.2.0-beta";
+    await expect(developerRelease("tsc", mac, current)).rejects.toThrow("TypeScript");
+    latest.version = "7.2.0-beta";
+    await expect(developerRelease("tsc", mac, current)).rejects.toThrow("TypeScript");
+  } finally {
+    fetch.mockRestore();
+  }
+});
+
 test("Pyright keeps its newer source build until npm overtakes it", async () => {
   const tarball = "https://registry.npmjs.org/pyright/-/pyright-2.1.0.tgz";
   await withRelease({ name: "pyright", version: "2.1.0", dist: { tarball, integrity } }, async () => {

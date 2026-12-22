@@ -4,7 +4,7 @@
     "path:./runtimes-v2#runtimes": {
       "platforms": ["aarch64-darwin", "aarch64-linux", "x86_64-linux"]
     },
-    "path:./developer-v1#developer": {
+    "path:./developer-v2#developer": {
       "platforms": ["aarch64-darwin", "aarch64-linux", "x86_64-linux"]
     },
     "cmake":                  "latest",
@@ -56,7 +56,6 @@
       "version":   "latest",
       "platforms": ["x86_64-linux", "aarch64-linux"]
     },
-    "github:NixOS/nixpkgs/nixpkgs-unstable#typescript":             "",
     "node-gyp": {
       "version":   "latest",
       "platforms": ["x86_64-linux", "aarch64-linux"]

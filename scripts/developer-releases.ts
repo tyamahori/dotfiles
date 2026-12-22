@@ -40,11 +40,13 @@ async function github([repo, prefix, template]: string[]): Promise<Archive> {
   return { version, hash: sri(digest.slice(7)), url: `https://github.com/${repo}/releases/download/${tag}/${asset}` };
 }
 
-async function npm(name: string): Promise<Archive> {
-  const { name: actual, version, dist } = await json<Npm>(`https://registry.npmjs.org/${name}/latest`);
+async function npm(name: string, expectedVersion?: string): Promise<Archive> {
+  const endpoint = `https://registry.npmjs.org/${name}/${expectedVersion ?? "latest"}`;
+  const { name: actual, version, dist } = await json<Npm>(endpoint);
   const url = `https://registry.npmjs.org/${name}/-/${name.split("/").at(-1)}-${version}.tgz`;
   if (
     actual !== name ||
+    (expectedVersion !== undefined && version !== expectedVersion) ||
     !stable(version) ||
     dist.tarball !== url ||
     typeof dist.integrity !== "string" ||
@@ -54,16 +56,29 @@ async function npm(name: string): Promise<Archive> {
   return { version, hash: dist.integrity, url };
 }
 
+async function typescript({ platform, arch }: Target) {
+  const name = `@typescript/typescript-${platform}-${arch}`;
+  const latest = await json<{ name: string; version: string; optionalDependencies?: Record<string, string> }>(
+    "https://registry.npmjs.org/typescript/latest",
+  );
+  if (latest.name !== "typescript" || !stable(latest.version) || latest.optionalDependencies?.[name] !== latest.version)
+    throw new Error(`Invalid TypeScript release for ${name}`);
+  return npm(name, latest.version);
+}
+
+async function pyright(current: Pin) {
+  const pin = await npm("pyright");
+  // The initial nixpkgs source pin and npm tarball are different artifacts.
+  if (!("url" in current) && versions.compare(pin.version, current.version) <= 0) return current;
+  return pin;
+}
+
 export async function developerRelease(name: string, target: Target, current: Pin): Promise<Pin> {
   const { platform, arch } = target;
   if (arch !== "arm64" && !(arch === "x64" && platform === "linux")) throw new Error("Unsupported developer host");
   if (name === "ccusage") return npm(`@ccusage/ccusage-${platform}-${arch}`);
-  if (name === "pyright") {
-    const pin = await npm(name);
-    // The initial nixpkgs source pin and npm tarball are different artifacts.
-    if (!("url" in current) && versions.compare(pin.version, current.version) <= 0) return current;
-    return pin;
-  }
+  if (name === "pyright") return pyright(current);
+  if (name === "tsc") return typescript(target);
   const specs = githubAssets(target);
   if (!Object.hasOwn(specs, name)) throw new Error(`Unsupported developer tool: ${name}`);
   return github(specs[name]);

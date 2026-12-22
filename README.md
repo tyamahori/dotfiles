@@ -1383,9 +1383,12 @@ duplicate silently shadows the brew copy and forks behavior.
   to install the new flake. On the same hosts as the runtimes, `update-tools`
   tracks stable upstream versions of `ccusage`, GitHub Copilot CLI, `gh`,
   Hunk (including its skills), Jujutsu (`jj`), `uv`, `pnpm`, Delve
-  (`dlv`), Pyright, `zizmor` and `gitleaks`. Linux also tracks `herdr`;
+  (`dlv`), Pyright, `tsc`, `zizmor` and `gitleaks`. Linux also tracks `herdr`;
   macOS keeps its existing Homebrew installation. Pyright starts with the
   pinned nixpkgs build until npm publishes a newer version.
+  Only the global `tsc` follows npm's `typescript@latest`, using the matching
+  native package. Project dependencies and the language server's private
+  TypeScript 6 installation stay separate.
   Updates apply only to the current host. CI downloads `zizmor` and
   `gitleaks` with the same archive hashes as the Linux x86-64 profile.
   Run the update on that platform to advance the CI pins.

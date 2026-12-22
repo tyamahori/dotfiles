@@ -47,6 +47,12 @@ in {
     test -f "$out/skills/hunk-review/SKILL.md"
   '';
   jj = binary "jj" "jj";
+  tsc = native "tsc" ''
+    mkdir -p "$out/bin" "$out/lib"
+    mv package/lib "$out/lib/typescript"
+    chmod +x "$out/lib/typescript/tsc"
+    ln -s ../lib/typescript/tsc "$out/bin/tsc"
+  '';
   uv = native "uv" ''
     install -Dm755 uv-*/uv "$out/bin/uv"
     install -Dm755 uv-*/uvx "$out/bin/uvx"

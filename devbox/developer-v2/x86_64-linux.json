@@ -9,6 +9,7 @@
   "jj": { "version": "0.48.0", "hash": "sha256-i59qWX2cBqbhLMRGJDjOCxnIv0kzREI/jWagmWAf/S4=", "url": "https://github.com/jj-vcs/jj/releases/download/v0.48.0/jj-v0.48.0-x86_64-unknown-linux-musl.tar.gz" },
   "pnpm": { "version": "12.30.1", "hash": "sha256-SbtSb7wnNTi+czdG0ESsAW8gsSx0v1fdNfUpbEM8osI=", "url": "https://github.com/pnpm/pnpm/releases/download/v12.30.1/pnpm-linux-x64.tar.gz" },
   "pyright": { "version": "1.1.415", "hash": "sha256-C8JTkD2Co4sd7pzabBe45sWLgL/rowBpfGrHgxVXvLs=" },
+  "tsc": { "version": "7.1.2", "hash": "sha512-LSv/JtN5OWFCbptROBUlqgGaYF1f7oF8jDCvrZiGIUQJZZEfCWI6QPVzV3L/o8at0PavPSzrjVhfUPdpJvg0cg==", "url": "https://registry.npmjs.org/@typescript/typescript-linux-x64/-/typescript-linux-x64-7.1.2.tgz" },
   "uv": { "version": "0.14.0", "hash": "sha256-XvCZQ0h1qckXjbTG0Fi4KfmwYZqvkljuON7ISKzCFrk=", "url": "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-unknown-linux-gnu.tar.gz" },
   "zizmor": { "version": "1.33.1", "hash": "sha256-PmowHHqCCiUBkV9anejASG2oK97Hll8GhHdTiph0PUM=", "url": "https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-x86_64-unknown-linux-gnu.tar.gz" }
 }
