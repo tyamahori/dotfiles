@@ -1,5 +1,15 @@
 import { expect, test } from "bun:test";
-import { constants, accessSync, readFileSync } from "node:fs";
+import {
+  constants,
+  accessSync,
+  existsSync,
+  readFileSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "..");
@@ -38,8 +48,6 @@ test("CI release-downloaded linters and biome.json schema match devbox/devbox.lo
     ["sqruff", `quarylabs/sqruff/releases/download/v${lockVersion(lock, "sqruff")}/`],
     ["biome", `biomejs/biome/releases/download/%40biomejs%2Fbiome%40${lockVersion(lock, "biome")}/`],
     ["oxlint", `oxc-project/oxc/releases/download/oxlint_v${lockVersion(lock, "oxlint")}/`],
-    ["gitleaks", `gitleaks/gitleaks/releases/download/v${lockVersion(lock, "gitleaks")}/`],
-    ["zizmor", `zizmorcore/zizmor/releases/download/v${lockVersion(lock, "zizmor")}/`],
   ];
   for (const [tool, urlFragment] of expectedUrls) {
     expect({ tool, matched: install.includes(urlFragment) }).toEqual({ tool, matched: true });
@@ -47,6 +55,53 @@ test("CI release-downloaded linters and biome.json schema match devbox/devbox.lo
 
   const biome = JSON.parse(readFileSync(resolve(root, "biome.json"), "utf8")) as { $schema?: string };
   expect(biome.$schema).toBe(`https://biomejs.dev/schemas/${lockVersion(lock, "biome")}/schema.json`);
+});
+
+test("CI installs only verified Linux x64 security archives from the selected developer flake", () => {
+  const workflow = Bun.YAML.parse(readFileSync(resolve(root, ".github/workflows/ci.yml"), "utf8")) as CiWorkflow;
+  const install = stepRun(workflow, "Install security CLIs");
+  const home = mkdtempSync(resolve(tmpdir(), "ci-pins-"));
+  try {
+    const dir = resolve(home, "devbox/developer-v9");
+    const bin = resolve(home, ".local/bin");
+    mkdirSync(dir, { recursive: true });
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(
+      resolve(home, "devbox/devbox.json"),
+      JSON.stringify({ packages: { "path:./developer-v9#developer": {}, jq: "latest" } }),
+    );
+    const pins: Record<string, { version: string; hash: string; url: string }> = {};
+    for (const [tool, path] of [
+      ["gitleaks", "gitleaks/gitleaks/releases/download/v8.31.0/gitleaks_8.31.0_linux_x64.tar.gz"],
+      ["zizmor", "zizmorcore/zizmor/releases/download/v1.34.0/zizmor-x86_64-unknown-linux-gnu.tar.gz"],
+    ]) {
+      writeFileSync(resolve(home, tool), tool);
+      const archive = Bun.spawnSync(["tar", "czf", "-", tool], { cwd: home });
+      expect(archive.exitCode).toBe(0);
+      writeFileSync(resolve(home, `${tool}.download`), archive.stdout);
+      const hash = `sha256-${new Bun.CryptoHasher("sha256").update(archive.stdout).digest("base64")}`;
+      pins[tool] = { version: tool === "gitleaks" ? "8.31.0" : "1.34.0", hash, url: `https://github.com/${path}` };
+    }
+    const run = () => {
+      writeFileSync(resolve(dir, "x86_64-linux.json"), JSON.stringify(pins));
+      return Bun.spawnSync(
+        ["/bin/bash", "-eo", "pipefail", "-c", `curl() { cp "$tool.download" "$archive"; }\n${install}`],
+        {
+          cwd: home,
+          env: { HOME: home, RUNNER_TEMP: home, PATH: process.env.PATH },
+        },
+      );
+    };
+    const ok = run();
+    expect(ok.exitCode, ok.stderr.toString()).toBe(0);
+    for (const tool of Object.keys(pins)) expect(readFileSync(resolve(bin, tool), "utf8")).toBe(tool);
+    rmSync(resolve(bin, "gitleaks"));
+    pins.gitleaks.hash = pins.zizmor.hash;
+    expect(run().exitCode).not.toBe(0);
+    expect(existsSync(resolve(bin, "gitleaks"))).toBe(false);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });
 
 test("CI shellcheck selector includes sourced # shellcheck shell= libraries alongside shebang scripts", () => {

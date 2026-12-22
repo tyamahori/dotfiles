@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { developerRelease } from "./developer-releases";
 import { releaseFeed } from "./release-feeds";
 import { type Pin, type Platform, stable, versions } from "./release-http";
 
@@ -27,6 +28,9 @@ const probes: Record<string, [string, string]> = {
   gwscli: ["gwscli", "version"],
   go: ["go", "version"],
   nodejs: ["node", "--version"],
+  dlv: ["dlv", "version"],
+  gopls: ["gopls", "version"],
+  gitleaks: ["gitleaks", "version"],
 };
 
 function probe(output: string, name: string, pins: Pins, home: string) {
@@ -68,18 +72,21 @@ function build(dir: string, attr: string, pins: Pins) {
 }
 
 function serialize(pins: Pins) {
-  const lines = Object.entries(pins).map(
-    ([name, { version, hash }]) =>
-      `  ${JSON.stringify(name)}: { "version": ${JSON.stringify(version)}, "hash": ${JSON.stringify(hash)} }`,
-  );
+  const lines = Object.entries(pins).map(([name, pin]) => {
+    const fields = Object.entries(pin).map(([key, value]) => `${JSON.stringify(key)}: ${JSON.stringify(value)}`);
+    return `  ${JSON.stringify(name)}: { ${fields.join(", ")} }`;
+  });
   return `{\n${lines.join(",\n")}\n}\n`;
 }
 
-async function candidates(pins: Pins, platform: Platform, errors: Error[]) {
+async function candidates(pins: Pins, project: Project, base: string, errors: Error[]) {
   const changes = await Promise.all(
     Object.entries(pins).map(async ([name, current]) => {
       try {
-        const pin = await releaseFeed(name, platform, current);
+        const pin =
+          base === "developer"
+            ? await developerRelease(name, project, current)
+            : await releaseFeed(name, project.platform, current);
         if (!stable(pin.version)) throw new Error("invalid stable version");
         const order = versions.compare(pin.version, current.version);
         if (!order && pin.hash !== current.hash) throw new Error(`checksum changed for ${current.version}`);
@@ -107,7 +114,10 @@ function refreshRecipes(stage: string, edits: Edit[]) {
 
 function pinFile(base: string, { platform, arch }: Project) {
   if (platform === "darwin" && arch !== "arm64") return;
-  if (base === "runtimes") return `${arch === "arm64" ? "aarch64" : "x86_64"}-${platform}.json`;
+  if (base === "runtimes" || base === "developer") {
+    if (!["arm64", "x64"].includes(arch)) return;
+    return `${arch === "arm64" ? "aarch64" : "x86_64"}-${platform}.json`;
+  }
   if (arch !== "arm64" || (base === "mac-tools" && platform !== "darwin")) return;
   return `${platform}.json`;
 }
@@ -140,14 +150,14 @@ function verifyCandidates(
 }
 
 async function prepare(project: Project, key: string, errors: Error[]): Promise<Change | undefined> {
-  const match = /^path:\.\/((cli|mac-tools|runtimes)-v(\d+))#(cli|tools|runtimes)$/.exec(key);
+  const match = /^path:\.\/((cli|mac-tools|runtimes|developer)-v(\d+))#(cli|tools|runtimes|developer)$/.exec(key);
   if (!match) return;
   const [, dir, base, revision, attr] = match;
   const file = pinFile(base, project);
   if (!file) return;
   const before = readFileSync(join(project.root, dir, file), "utf8");
   const pins: Pins = JSON.parse(before);
-  const updates = await candidates(pins, project.platform, errors);
+  const updates = await candidates(pins, project, base, errors);
   if (!updates.length) return;
   const stage = mkdtempSync(join(tmpdir(), "devbox-release-"));
   try {

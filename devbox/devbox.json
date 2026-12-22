@@ -1,25 +1,20 @@
 {
   "$schema": "https://raw.githubusercontent.com/jetify-com/devbox/0.16.0/.schema/devbox.schema.json",
   "packages": {
-    "path:./runtimes-v1#runtimes": {
+    "path:./runtimes-v2#runtimes": {
+      "platforms": ["aarch64-darwin", "aarch64-linux", "x86_64-linux"]
+    },
+    "path:./developer-v1#developer": {
       "platforms": ["aarch64-darwin", "aarch64-linux", "x86_64-linux"]
     },
     "cmake":                  "latest",
     "gnumake":                "latest",
     "go-task":                "latest",
-    "pnpm":                   "latest",
     "direnv":                 "latest",
     "git-lfs":                "latest",
-    "uv":                     "latest",
-    "jujutsu":                "latest",
-    "ccusage":                "latest",
     "google-cloud-sdk":       "latest",
-    "gopls":                  "latest",
-    "pyright":                "latest",
     "terraform-ls":           "latest",
-    "gh":                     "latest",
     "awscli2":                "latest",
-    "github-copilot-cli":     "latest",
     "path:./cli-v1#cli": {
       "platforms": ["aarch64-darwin", "aarch64-linux"]
     },
@@ -31,11 +26,8 @@
     },
     "ruff":                   "latest",
     "actionlint":             "latest",
-    "zizmor":                 "latest",
-    "gitleaks":               "latest",
     "oxlint":                 "latest",
     "biome":                  "latest",
-    "delve":                  "latest",
     "git-absorb":             "latest",
     "hyperfine":              "latest",
     "bash-language-server":   "latest",
@@ -59,10 +51,6 @@
       "version":   "latest",
       "platforms": ["x86_64-linux", "aarch64-linux"]
     },
-    "herdr": {
-      "version":   "latest",
-      "platforms": ["x86_64-linux", "aarch64-linux"]
-    },
     "jq":                     "latest",
     "sqlite": {
       "version":   "latest",
@@ -78,7 +66,6 @@
       "version":   "latest",
       "platforms": ["x86_64-linux"]
     },
-    "hunk":                   "latest",
     "glow":                   "latest",
     "ripgrep":                "latest",
     "fd":                     "latest",

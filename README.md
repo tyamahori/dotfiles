@@ -36,7 +36,8 @@ tmux/herdr; undo with `sudo rm /etc/pam.d/sudo_local`.
 with `gsettings set`, one non-default key per line; find a key with
 `dconf watch /` while changing it in the GUI.
 
-Versions: devbox packages are pinned by `devbox/devbox.lock`, and npm OMP
+Versions: Devbox packages are pinned by `devbox/devbox.lock` or their local
+flake's lock and host-specific JSON, and npm OMP
 plugins by the versions in `scripts/omp-plugins`' `plugins` array (it reinstalls the declared
 version on drift, so it can downgrade). Everything else setup installs
 (Homebrew formulae and casks, Claude Code (apt) and Codex (npm) on Linux, OMP marketplace plugins, OMP and other
@@ -275,8 +276,9 @@ alongside Biome formatting, oxlint correctness, dclint and canonical Compose
 checks, JSON formatting, shellcheck (including sourced `# shellcheck shell=`
 libraries), and the Bun and Python skill test suites.
 Any finding, tool error, or missing scanner fails the job. Release-downloaded
-linters use the versions `devbox/devbox.lock` resolves (`scripts/ci-pins.test.ts`
-guards against drift); semgrep uses the version pinned in the workflow. The job
+linters use `devbox/devbox.lock` or the developer flake's Linux x86-64
+pins (`scripts/ci-pins.test.ts` guards against drift); semgrep uses the
+version pinned in the workflow. The job
 covers this repository only: other repositories get the hooks, not this CI.
 Whether a failure blocks a merge depends on branch protection, which these
 files do not configure.
@@ -1373,9 +1375,22 @@ duplicate silently shadows the brew copy and forks behavior.
   It uses stock nixpkgs packages when versions match. Otherwise it builds
   the pinned source with the nixpkgs recipe, or uses the official Composer
   PHAR. A first source build can take time. Composer must report the same
-  PHP version as the CLI. The four tools are built and checked together
-  before switching. Review the local pins, flake lock and Devbox changes
-  together. `gh`, `jq`, `ripgrep` and Hunk still follow Devbox's nixpkgs.
+  PHP version as the CLI. `gopls` tracks its stable Go module release and
+  builds with the same Go as the CLI. All five are checked together before
+  switching. Review the local pins, flake lock and Devbox changes
+  together. `jq` and `ripgrep` still follow Devbox's nixpkgs.
+- **Developer tools** (`devbox/developer-v*`) — run `./scripts/devbox` once
+  to install the new flake. On the same hosts as the runtimes, `update-tools`
+  tracks stable upstream versions of `ccusage`, GitHub Copilot CLI, `gh`,
+  Hunk (including its skills), Jujutsu (`jj`), `uv`, `pnpm`, Delve
+  (`dlv`), Pyright, `zizmor` and `gitleaks`. Linux also tracks `herdr`;
+  macOS keeps its existing Homebrew installation. Pyright starts with the
+  pinned nixpkgs build until npm publishes a newer version.
+  Updates apply only to the current host. CI downloads `zizmor` and
+  `gitleaks` with the same archive hashes as the Linux x86-64 profile.
+  Run the update on that platform to advance the CI pins.
+  As with ARM64 tools, failed candidates keep their previous versions.
+  Review the changed flake directory and Devbox files together.
 - **ARM64 CLI tools** (`devbox/cli-v*`) — Devbox installs DuckDB, ast-grep,
   .NET SDK, AWS Session Manager Plugin and Google `gwscli` from pinned upstream
   binaries on macOS and Linux. It builds gawk, Poppler and FFmpeg from source.

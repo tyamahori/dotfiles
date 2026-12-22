@@ -109,7 +109,7 @@ test.each(["wrong PHP", "stale"])("runtime upgrade keeps the old recipe and pins
   const flake = join(root, "runtimes-v1");
   mkdirSync(flake);
   const initial = JSON.stringify({ packages: { "path:./runtimes-v1#runtimes": "" } });
-  const pins = JSON.stringify({ php: before, composer: before });
+  const pins = JSON.stringify({ php: before, composer: before, gopls: { ...before, vendorHash: before.hash } });
   const lock = '{"nodes":{"nixpkgs":{"locked":{"lastModified":1}}}}';
   writeFileSync(join(root, "devbox.json"), initial);
   writeFileSync(join(flake, "flake.nix"), "{}");
@@ -123,6 +123,7 @@ if [ "$1" = flake ]; then echo '${lock.replace(":1", ":2")}' > "\${5#path:}/flak
   );
   const bin = join(home, "candidate/bin");
   writeFileSync(join(bin, "php"), '#!/bin/sh\necho "PHP 5.4.20"\n', { mode: 0o755 });
+  writeFileSync(join(bin, "gopls"), '#!/bin/sh\necho "golang.org/x/tools/gopls v5.4.2"\n', { mode: 0o755 });
   writeFileSync(
     join(bin, "composer"),
     `#!/bin/sh
@@ -137,6 +138,7 @@ echo "PHP version ${failure === "wrong PHP" ? "5.4.2" : "5.4.20"}"
     const version = process.env.VERSION;
     const sha256 = process.env.HEX.repeat(64);
     globalThis.fetch = async url => {
+      if (url.includes("proxy.golang.org")) return Response.json({Version:"v5.4.2"});
       if (url.endsWith("sha256sum")) return new Response(sha256+"  composer.phar");
       if (url.endsWith("versions")) return Response.json({stable:[{version}]});
       return Response.json({5:{version,source:[{filename:"php-"+version+".tar.bz2",sha256}]}});
@@ -151,6 +153,35 @@ echo "PHP version ${failure === "wrong PHP" ? "5.4.2" : "5.4.20"}"
   expect(text(join(flake, "flake.lock"))).toBe(lock);
   expect(text(join(flake, "x86_64-linux.json"))).toBe(pins);
   expect(existsSync(join(root, "runtimes-v2"))).toBe(false);
+});
+
+test("a Linux x64 developer upgrade preserves the other host and pins the verified archive", () => {
+  const { home, root, run } = fixture();
+  const dir = join(root, "developer-v1");
+  mkdirSync(dir);
+  writeFileSync(join(root, "devbox.json"), JSON.stringify({ packages: { "path:./developer-v1#developer": {} } }));
+  writeFileSync(join(dir, "x86_64-linux.json"), JSON.stringify({ gh: before }));
+  writeFileSync(join(dir, "aarch64-linux.json"), "unchanged");
+  for (const file of ["flake.nix", "flake.lock"]) writeFileSync(join(dir, file), "{}");
+  const exe = join(home, "candidate/bin/gh");
+  writeFileSync(exe, '#!/bin/sh\necho "gh version 5.4.20"\n', { mode: 0o755 });
+  symlinkSync(exe, join(home, "global/.devbox/nix/profile/default/bin/gh"));
+  writeFileSync(
+    join(home, "run.ts"),
+    `
+    import {updateReleases} from ${JSON.stringify(join(import.meta.dir, "devbox-releases.ts"))};
+    globalThis.fetch = async () => Response.json({tag_name:"v5.4.20",draft:false,prerelease:false,assets:[{name:"gh_5.4.20_linux_amd64.tar.gz",digest:"sha256:"+"11".repeat(32)}]});
+    await updateReleases({root:process.cwd()+'/devbox',global:process.cwd()+'/global',platform:"linux",arch:"x64"});
+  `,
+  );
+  const result = run("5.4.20");
+  expect(result.exitCode, result.stderr.toString()).toBe(0);
+  const next = join(root, "developer-v2");
+  const pins = JSON.parse(text(join(next, "x86_64-linux.json")));
+  expect(pins.gh.url).toBe("https://github.com/cli/cli/releases/download/v5.4.20/gh_5.4.20_linux_amd64.tar.gz");
+  expect(pins.gh.hash).toBe(`sha256-${Buffer.alloc(32, 0x11).toString("base64")}`);
+  expect(text(join(next, "aarch64-linux.json"))).toBe("unchanged");
+  expect(text(join(root, "devbox.json"))).toContain("path:./developer-v2#developer");
 });
 
 test("older metadata never downgrades the pin or skips regular global updates", () => {

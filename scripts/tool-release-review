@@ -256,7 +256,7 @@ $integrations
    - claude: claude/settings.json、claude/hooks/
    - codex: codex/config.toml、codex/hooks.json
    - agy: antigravity/permissions.json、antigravity/skills.json、antigravity/plugins/dotfiles/、scripts/sync-antigravity-settings、scripts/deny-command-hook.ts
-   - copilot: copilot/hooks/dotfiles.json、scripts/deny-command-hook.ts、agents/command-rules.json、devbox/devbox.lock
+   - copilot: copilot/hooks/dotfiles.json、scripts/deny-command-hook.ts、agents/command-rules.json、devbox/developer-v*/ のホスト別 JSON
 3. 項目ごとに次の 3 つに分類する。
    - 必要な対応: 廃止・破壊的変更・挙動変更で、今の設定が実際に影響を受けるもの。
      根拠として、リリースノート原文の該当行の逐語引用と、影響を受ける設定の行を必ず付ける。

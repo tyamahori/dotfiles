@@ -1,3 +1,4 @@
+import { goplsRelease } from "./gopls-release";
 import { json, type Pin, type Platform, sri, stable, versions } from "./release-http";
 import { vendorFeed } from "./release-vendors";
 import { runtimeRelease } from "./runtime-releases";
@@ -88,6 +89,7 @@ export async function releaseFeed(name: string, platform: Platform, current: Pin
   if (["gawk", "harfbuzz", "poppler", "ffmpeg"].includes(name)) return formula(name);
   if (["duckdb", "ast-grep", "ax", "sentry"].includes(name)) return github(name, platform);
   if (name === "dotnet") return dotnet(platform);
+  if (name === "gopls") return goplsRelease(current);
   if (["go", "nodejs", "php", "composer"].includes(name)) return runtimeRelease(name);
   return vendorFeed(name, platform, current);
 }

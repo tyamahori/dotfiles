@@ -1,5 +1,5 @@
 {
-  description = "Stable Go, Node.js LTS, PHP and Composer";
+  description = "Stable Go and gopls, Node.js LTS, PHP and Composer";
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
 
   outputs = { nixpkgs, ... }: {

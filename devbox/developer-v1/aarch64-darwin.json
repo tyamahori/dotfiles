@@ -1,0 +1,13 @@
+{
+  "ccusage": { "version": "20.1.4", "hash": "sha512-VUnr7mr0JSeR0/ji9C2esWqUP5yI9iKDCjn00uoHQw7FJFzoMHNQtxECpYj2LXrfjWCg2zf2fMhDbJL2p+I3Yg==", "url": "https://registry.npmjs.org/@ccusage/ccusage-darwin-arm64/-/ccusage-darwin-arm64-20.1.4.tgz" },
+  "copilot": { "version": "1.0.129", "hash": "sha256-J7/nNYA9mzqr/h1WpWRn4ltlExQhnFf3xGV3QtbPE5c=", "url": "https://github.com/github/copilot-cli/releases/download/v1.0.129/copilot-darwin-arm64.tar.gz" },
+  "dlv": { "version": "1.28.0", "hash": "sha256-PJzpPx0NJlJRog2g5uy59aNsYuCGbSlX7YNfHghWXG8=", "url": "https://github.com/go-delve/delve/releases/download/v1.28.0/dlv_1.28.0_darwin_arm64.tar.gz" },
+  "gh": { "version": "2.108.0", "hash": "sha256-HWThijsIycIhCRebTH5x7+5ZhRr9zzamfw2+27d9xQk=", "url": "https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_macOS_arm64.zip" },
+  "gitleaks": { "version": "8.30.1", "hash": "sha256-tAqwrlXFBZY+Nl8nGo04Ru+8FwqhfyYH8T32EKmutqU=", "url": "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_darwin_arm64.tar.gz" },
+  "hunk": { "version": "0.26.0", "hash": "sha256-pURE5Nr62+Y+8iIaTZGsrdn/n/Zxcb7IimvS9nuNVUM=", "url": "https://github.com/modem-dev/hunk/releases/download/v0.26.0/hunkdiff-darwin-arm64.tar.gz" },
+  "jj": { "version": "0.48.0", "hash": "sha256-sHwIuzmQZrSZcyLzaKK1XAyskE4gAnos2LoNu8ymXt4=", "url": "https://github.com/jj-vcs/jj/releases/download/v0.48.0/jj-v0.48.0-aarch64-apple-darwin.tar.gz" },
+  "pnpm": { "version": "12.30.1", "hash": "sha256-sSJoDNKgxieFZ9AzGDSNS8cjb1nVG06HXuQzOGpt90c=", "url": "https://github.com/pnpm/pnpm/releases/download/v12.30.1/pnpm-darwin-arm64.tar.gz" },
+  "pyright": { "version": "1.1.415", "hash": "sha256-C8JTkD2Co4sd7pzabBe45sWLgL/rowBpfGrHgxVXvLs=" },
+  "uv": { "version": "0.14.0", "hash": "sha256-nymj8ir/dxy1aV614/d+NZF35tCeoCeLCqOSjsa2P7E=", "url": "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-aarch64-apple-darwin.tar.gz" },
+  "zizmor": { "version": "1.33.1", "hash": "sha256-aFFtRXI6rDbpyHxH1W6EGACfy5GcbOtEUU2FudDBwBE=", "url": "https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-aarch64-apple-darwin.tar.gz" }
+}

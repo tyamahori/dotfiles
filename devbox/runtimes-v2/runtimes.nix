@@ -41,4 +41,7 @@ pkgs: pins: let
     inherit (pins.composer) version;
     pharHash = pins.composer.hash;
   };
-in { inherit go nodejs php composer; }
+in {
+  inherit go nodejs php composer;
+  gopls = import ./gopls.nix pkgs go pins.gopls;
+}
