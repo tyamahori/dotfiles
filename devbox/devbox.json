@@ -19,6 +19,9 @@
     "gh":                     "latest",
     "awscli2":                "latest",
     "github-copilot-cli":     "latest",
+    "path:./cli-v1#cli": {
+      "platforms": ["aarch64-darwin", "aarch64-linux"]
+    },
     "path:./semgrep#semgrep": {
       "excluded_platforms": ["aarch64-linux"]
     },
@@ -80,7 +83,7 @@
     },
     "ast-grep": {
       "version":   "latest",
-      "platforms": ["x86_64-linux", "aarch64-linux"]
+      "platforms": ["x86_64-linux"]
     },
     "hunk": {
       "version":   "latest",
@@ -108,7 +111,7 @@
     },
     "ffmpeg": {
       "version":   "latest",
-      "platforms": ["x86_64-linux", "aarch64-linux"]
+      "platforms": ["x86_64-linux"]
     },
     "zsh-completions": {
       "version":   "latest",

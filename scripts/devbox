@@ -26,11 +26,8 @@ for file in devbox.json devbox.lock; do
 	ln -sfn "$repo_root/devbox/$file" "$global_dir/$file"
 done
 
-# Nix pure evaluation rejects a flake directory symlink outside its source.
-mkdir -p "$global_dir/semgrep"
-cp "$repo_root/devbox/semgrep/"{flake.nix,flake.lock} "$global_dir/semgrep/"
-
-devbox global install
+"$script_dir/devbox-flakes" "$global_dir"
+(cd "$global_dir" && devbox global install)
 eval "$(devbox global shellenv)"
 
 # nixpkgs can lag security releases. Bun uses its upstream binary instead.

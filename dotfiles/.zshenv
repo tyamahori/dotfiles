@@ -5,6 +5,11 @@
 # agent_pane_busy. Must run before the Kiro pre block in .zprofile.
 [[ $TERM_PROGRAM == herdr ]] && export Q_TERM_DISABLED=1
 
+# Standalone apphosts cannot discover the SDK in the Nix store via PATH.
+if [[ -z $DOTNET_ROOT && -x $HOME/.local/share/devbox/global/default/.devbox/nix/profile/default/share/dotnet/dotnet ]]; then
+  export DOTNET_ROOT="$HOME/.local/share/devbox/global/default/.devbox/nix/profile/default/share/dotnet"
+fi
+
 # Codex can write to the user's temporary directory, not the host's uv cache.
 if [[ $CODEX_SANDBOX == seatbelt && -z $UV_CACHE_DIR && $TMPDIR == /* && -O $TMPDIR && -w $TMPDIR ]]; then
   export UV_CACHE_DIR="${TMPDIR%/}/codex-uv-${${CODEX_THREAD_ID:-sandbox}:t}"

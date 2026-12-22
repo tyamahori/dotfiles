@@ -17,20 +17,22 @@ link_gwscli() {
 	ln -s "$source" "$dir/gwscli"
 }
 
-# Homebrew updates the CLIs, but not their bundled agent skills.
-if [[ $(uname) == Darwin ]] && command -v brew >/dev/null 2>&1; then
-	brew_prefix="$(brew --prefix)"
-	sentry="$brew_prefix/opt/sentry/bin/sentry"
-	if [[ -x $sentry ]]; then
-		(cd "$HOME" && "$sentry" cli setup --no-modify-path --no-completions)
+# Package managers update the CLIs, but not their bundled agent skills.
+if [[ $(uname) == Darwin ]]; then
+	if command -v brew >/dev/null 2>&1; then
+		sentry="$(brew --prefix)/opt/sentry/bin/sentry"
+		if [[ -x $sentry ]]; then
+			(cd "$HOME" && "$sentry" cli setup --no-modify-path --no-completions)
+		fi
 	fi
-	if [[ -x $brew_prefix/bin/gwscli ]]; then
+	gwscli="$HOME/.local/share/devbox/global/default/.devbox/nix/profile/default/bin/gwscli"
+	if [[ -x $gwscli ]]; then
 		skills="$HOME/.agents/skills"
 		if [[ -L $skills/gwscli || -L $skills/gwscli/SKILL.md ]]; then
 			echo "agent-tools: refusing to overwrite a linked gwscli skill" >&2
 			exit 1
 		fi
-		"$brew_prefix/bin/gwscli" skills install --dir "$skills" --overwrite
+		"$gwscli" skills install --dir "$skills" --overwrite
 		if command -v claude >/dev/null 2>&1; then
 			link_gwscli "$HOME/.claude/skills"
 		fi

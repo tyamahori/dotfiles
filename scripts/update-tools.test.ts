@@ -31,6 +31,12 @@ function sandbox() {
   mkdirSync(bin, { recursive: true });
   mkdirSync(join(home, ".bun/bin"), { recursive: true });
   copyFileSync(resolve(import.meta.dir, "update-tools"), join(scripts, "update-tools"));
+  copyFileSync(resolve(import.meta.dir, "devbox-flakes"), join(scripts, "devbox-flakes"));
+  const flake = join(home, "devbox/cli-v1");
+  mkdirSync(flake, { recursive: true });
+  writeFileSync(join(flake, "flake.nix"), "{}");
+  writeFileSync(join(flake, "binary.nix"), "new");
+  writeFileSync(join(flake, "flake.lock"), "{}");
   copyFileSync(resolve(import.meta.dir, "update-jobs.sh"), join(scripts, "update-jobs.sh"));
   copyFileSync(resolve(import.meta.dir, "update-toolchains"), join(scripts, "update-toolchains"));
   copyFileSync(resolve(import.meta.dir, "pi-setup"), join(scripts, "pi-setup"));
@@ -289,15 +295,27 @@ esac`,
   expect(existsSync(join(home, "overwritten"))).toBe(false);
 });
 
-test("devbox global update writing an absolute semgrep path gets the relative one back", () => {
+test("a missing flake lock stops the update before Devbox can install stale recipes", () => {
+  const { home, bin, run } = sandbox();
+  rmSync(join(home, "devbox/cli-v1/flake.lock"));
+  stub(
+    join(bin, "devbox"),
+    'case "$*" in "global path") echo "$HOME/global";; "global update") touch "$HOME/updated";; esac',
+  );
+
+  expect(run("Darwin", "none").exitCode).not.toBe(0);
+  expect(existsSync(join(home, "updated"))).toBe(false);
+});
+
+test("devbox global update sees current recipes and restores portable local flake paths", () => {
   const { home, bin, run } = sandbox();
   mkdirSync(join(home, "global"));
-  mkdirSync(join(home, "devbox"));
   const lock = join(home, "devbox/devbox.lock");
   writeFileSync(lock, "{}\n");
   const rewritten = {
     packages: {
       "path:./semgrep#semgrep": { resolved: `path:${home}/global/semgrep#semgrep` },
+      "path:./cli-v1#cli": { resolved: `path:${home}/global/cli-v1#cli` },
       "bat@latest": { resolved: "github:NixOS/nixpkgs/abc#bat" },
     },
   };
@@ -306,6 +324,7 @@ test("devbox global update writing an absolute semgrep path gets the relative on
     `[ "$1" = version ] && exit 0
 [ "$2" = path ] && { echo "$HOME/global"; exit 0; }
 [ "$PWD" = "$HOME/global" ] || exit 9
+[ "$(<cli-v1/binary.nix)" = new ] || exit 10
 echo '${JSON.stringify(rewritten)}' >"$HOME/devbox/devbox.lock"`,
   );
 
@@ -314,6 +333,7 @@ echo '${JSON.stringify(rewritten)}' >"$HOME/devbox/devbox.lock"`,
   expect(JSON.parse(readFileSync(lock, "utf8"))).toEqual({
     packages: {
       "path:./semgrep#semgrep": { resolved: "path:./semgrep#semgrep" },
+      "path:./cli-v1#cli": { resolved: "path:./cli-v1#cli" },
       "bat@latest": { resolved: "github:NixOS/nixpkgs/abc#bat" },
     },
   });
@@ -491,8 +511,11 @@ test("refreshes the bundled gwscli skill but refuses to overwrite a linked skill
   const skills = join(home, ".agents/skills");
   mkdirSync(join(skills, "plannotator-review"), { recursive: true });
   writeFileSync(join(skills, "plannotator-review/SKILL.md"), "keep");
+  const profile = join(home, ".local/share/devbox/global/default/.devbox/nix/profile/default/bin");
+  mkdirSync(profile, { recursive: true });
+  stub(join(bin, "gwscli"), "exit 4");
   stub(
-    join(bin, "gwscli"),
+    join(profile, "gwscli"),
     `[[ $1 == skills && $2 == install && $3 == --dir ]] || exit 2
 mkdir -p "$4/gwscli"
 [[ ! -e $4/gwscli/SKILL.md || $5 == --overwrite ]] || exit 3
