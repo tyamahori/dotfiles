@@ -275,6 +275,8 @@ alias ll='ls -la'
 alias reload='source ~/.zshrc'
 alias claude-team='CLAUDE_CONFIG_DIR=~/.claude-team claude'
 alias claude-personal='CLAUDE_CONFIG_DIR=~/.claude-personal claude'
+alias openhack-team='CLAUDE_CONFIG_DIR="$HOME/.claude-team" OPENHACK_HOME="$HOME/.openhack-team" openhack'
+alias openhack-personal='CLAUDE_CONFIG_DIR="$HOME/.claude-personal" OPENHACK_HOME="$HOME/.openhack-personal" openhack'
 
 # JetBrains Context CLI
 export PATH="$PATH:${HOME}/.jbcontext/bin"

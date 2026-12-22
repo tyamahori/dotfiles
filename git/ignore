@@ -11,6 +11,7 @@
 **/.claude/settings.local.json
 **/.codex/hooks.json
 .scannerwork/
+.openhackignore
 .env
 AGENTS.local.md
 
