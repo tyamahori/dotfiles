@@ -181,8 +181,6 @@ Do not edit `/etc/hosts`, reset OrbStack, or restart every project speculatively
 
 ## Machines, isolation, and safe recovery
 
-For new machines in this environment, preserve the local policy:
-
 ```sh
 orb create --isolated --isolate-network ubuntu:24.04 <machine>
 orb -m <machine> uname -a

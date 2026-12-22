@@ -13,9 +13,9 @@
 摩擦が実測されていない領域は調べない。
 
 **四半期の定点観測**: 3 か月に 1 回、週次サイクルの一項目として、CLI ツールの新顔と大型リリースを 30 分上限で survey する。
-対象はこのマシンの実際の作業領域（shell、git、検索、データ加工、エージェント CLI）に限り、採用候補だけを Brewfile または規範への提案として出す。
+対象はこのマシンの実際の作業領域（shell、git、検索、データ加工、エージェント CLI）に限り、採用候補だけを `devbox/devbox.json`（macOS 専用のものは Brewfile）または規範への提案として出す。
 実施したら journal に次回実施月を記録し、期限が来ていなければ実施しない。
 
-snapshot の `ツール鮮度` は Brewfile 管理ツールの陳腐化を可視化する。
+snapshot の `ツール鮮度` は Brewfile 管理ツールの陳腐化だけを可視化する。Devbox 管理の CLI は含まない。
 自動 upgrade はせず、更新は人間の判断で `update-tools` を実行する。
 omp の更新経路は Cellar の keg 残存で判別できる: `update-tools` 経由なら旧 keg が残り、素の `brew upgrade` は cleanup で旧 keg を即削除する（旧 keg 消失は稼働中 OMP セッションの respawn ENOENT の兆候）。

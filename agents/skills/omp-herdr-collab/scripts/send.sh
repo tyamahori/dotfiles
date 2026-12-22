@@ -25,6 +25,11 @@ Provide a non-empty body with --body FILE, --body - (stdin), or stdin without --
 --record-only records and validates a new message without Herdr delivery.
 --file FILE re-delivers an existing recorded message.
 --retry-target TARGET re-delivers a group message only to its failed target; requires --file.
+--tag is one of handoff, review-req, findings, cross-check, consolidated, applied, verified, decision, fyi.
+--flow NAME files the message under .agent-msgs/NAME/ (default: collab).
+--from NAME sets the sender; required with --record-only, otherwise read from Herdr.
+--wait-timeout MS bounds the wait for the target to settle (default: 300000).
+--root DIR holds .agent-msgs (default: the Git toplevel, else the current directory).
 exit: 0 recorded/delivered, 2 invalid arguments or empty body, 3 recorded but not delivered.
 If delivery is blocked, inspect `herdr agent read <target>`, resolve the block, then re-deliver with --file.
 EOF

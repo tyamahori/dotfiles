@@ -593,6 +593,8 @@ test("an agent posts a review as a comment, never as an approval or a change req
       "gh api -X POST repos/o/r/pulls/12/reviews -fevent=REQUEST_CHANGES -f body=x",
       "gh api repos/o/r/pulls/12/reviews --raw-field event=APPROVE",
       "gh api repos/o/r/pulls/12/reviews --field=event=REQUEST_CHANGES",
+      "glab mr approve 12",
+      "glab mr approve",
     ]) {
       expect(denyCommand(command, client)).toContain("--comment");
     }
@@ -605,6 +607,36 @@ test("an agent posts a review as a comment, never as an approval or a change req
     "gh api repos/o/r/pulls/12/reviews --jq '.[] | select(.state == \"APPROVED\")'",
     "gh api repos/o/r/issues/12/comments -f body=event=APPROVE-looks-fine",
     "echo 'gh pr review --approve'",
+    "glab mr note 12 -m approve",
+    "glab mr view 12",
+    "glab mr approvers 12",
+    "glab mr approve --help",
+    "glab api projects/g%2Fp/merge_requests/12/notes --input -",
+  ]) {
+    expect(denyCommand(command, "claude")).toBeUndefined();
+  }
+});
+
+test("a new OrbStack machine is created isolated from the Mac's files and network", () => {
+  for (const client of ["claude", "codex", "omp", "agy"] as const) {
+    for (const command of [
+      "orb create ubuntu:24.04 dev",
+      "orb create --isolated ubuntu:24.04 dev",
+      "orb create --isolate-network ubuntu:24.04 dev",
+      "orbctl create -c cloud-init/ubuntu.yaml ubuntu dev",
+      "cd /tmp && orb create ubuntu dev",
+    ]) {
+      expect(denyCommand(command, client)).toContain("--isolate-network");
+    }
+  }
+  for (const command of [
+    "orb create --isolated --isolate-network ubuntu:24.04 dev",
+    "orb create --isolate-network --isolated --forward-ssh-agent -c cloud-init/ubuntu.yaml ubuntu:24.04 dev",
+    "orb create --help",
+    "orb list",
+    "orb -m dev uname -a",
+    "orb delete dev",
+    "echo orb create ubuntu dev",
   ]) {
     expect(denyCommand(command, "claude")).toBeUndefined();
   }
