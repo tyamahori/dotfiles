@@ -307,6 +307,18 @@ test("a missing flake lock stops the update before Devbox can install stale reci
   expect(existsSync(join(home, "updated"))).toBe(false);
 });
 
+test("an ARM release verification failure is reported and stops GC", () => {
+  const { home, bin, run } = sandbox();
+  stub(join(bin, "uname"), '[ "$1" = -m ] && echo arm64 || echo Darwin');
+  stub(join(bin, "devbox"), '[ "$2" != path ] || echo "$HOME/global"');
+  stub(join(home, ".bun/bin/bun"), 'case "$1" in */devbox-releases.ts) exit 7;; esac');
+  stub(join(bin, "nix-collect-garbage"), 'touch "$HOME/gc"');
+  writeFileSync(join(home, "devbox/cli-v1/darwin.json"), '{"version":"new"}');
+  expect(run("Darwin", "none").exitCode).toBe(7);
+  expect(readFileSync(join(home, "global/cli-v1/darwin.json"), "utf8")).toContain("new");
+  expect(existsSync(join(home, "gc"))).toBe(false);
+});
+
 test("devbox global update sees current recipes and restores portable local flake paths", () => {
   const { home, bin, run } = sandbox();
   mkdirSync(join(home, "global"));

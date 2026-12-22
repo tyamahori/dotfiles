@@ -4,17 +4,18 @@
 
   outputs = { nixpkgs, ... }: let
     pkgs = nixpkgs.legacyPackages.aarch64-darwin;
+    pins = builtins.fromJSON (builtins.readFile ./darwin.json);
     ax = pkgs.fetchurl {
-      url = "https://github.com/yusukebe/ax/releases/download/v0.1.25/ax-darwin-arm64";
-      sha256 = "94633f9d61c743cffcf51e5338289d974c21428efb70bd2995e6c6ec13e062c1";
+      url = "https://github.com/yusukebe/ax/releases/download/v${pins.ax.version}/ax-darwin-arm64";
+      inherit (pins.ax) hash;
     };
     sentry = pkgs.fetchurl {
-      url = "https://github.com/getsentry/toolkit/releases/download/cli@4.9.0/sentry-darwin-arm64.gz";
-      sha256 = "bd497f96dae91de54e0693d3c5ac7f42a56100a75efddc35872b80a5cec8debc";
+      url = "https://github.com/getsentry/toolkit/releases/download/cli@${pins.sentry.version}/sentry-darwin-arm64.gz";
+      inherit (pins.sentry) hash;
     };
     sonar = pkgs.fetchurl {
-      url = "https://binaries.sonarsource.com/Distribution/sonarqube-cli/1.15.0.19232/macos/sonarqube-cli-1.15.0.19232-macos-arm64.bin";
-      sha256 = "3cf43359725533fa4691f3af853db96206348253b1db488f03bdc2e7a7da4fa2";
+      url = "https://binaries.sonarsource.com/Distribution/sonarqube-cli/${pins.sonar.version}/macos/sonarqube-cli-${pins.sonar.version}-macos-arm64.bin";
+      inherit (pins.sonar) hash;
     };
   in {
     packages.aarch64-darwin.tools = pkgs.runCommand "mac-tools-v1" {

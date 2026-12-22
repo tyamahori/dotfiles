@@ -1320,8 +1320,8 @@ This command does not schedule updates or upgrade installed tools.
    `devbox global update`. Before each update, `update-tools` roots the devbox
    profile it is about to replace at
    `~/.local/state/update-tools/devbox-previous`, so sessions started before
-   the update can keep spawning from it until the next run; when that root
-   cannot be made, the GC is skipped. Rollback to an older generation is gone
+   the update can keep spawning from it until the next run. GC is skipped if
+   rooting or the Devbox update fails. Rollback to an older generation is gone
    afterwards. Devbox owns the Nix packages, so the default Nix profile stays
    empty and needs no `nix profile upgrade`.
 10. Reports any AI CLI (claude, codex, omp, pi, herdr, grok, cursor-agent,
@@ -1366,11 +1366,21 @@ duplicate silently shadows the brew copy and forks behavior.
   platform in `devbox/devbox.lock`. Default for anything a project or CI also
   pins. Add or remove with `devbox global add/rm` (the files are symlinked, so
   the repo copies change); restrict OS-specific packages with `--platform`.
-- **ARM64 CLI tools** (`devbox/cli-v1`) — Devbox installs DuckDB, ast-grep,
+- **Runtimes** (`devbox/runtimes-v*`) — run `./scripts/devbox` once after
+  switching to this flake. `update-tools` checks upstream for stable Go,
+  the newest Node.js LTS, stable PHP and stable Composer on the current
+  host (Apple Silicon, Linux ARM64 or Linux x86-64).
+  It uses stock nixpkgs packages when versions match. Otherwise it builds
+  the pinned source with the nixpkgs recipe, or uses the official Composer
+  PHAR. A first source build can take time. Composer must report the same
+  PHP version as the CLI. The four tools are built and checked together
+  before switching. Review the local pins, flake lock and Devbox changes
+  together. `gh`, `jq`, `ripgrep` and Hunk still follow Devbox's nixpkgs.
+- **ARM64 CLI tools** (`devbox/cli-v*`) — Devbox installs DuckDB, ast-grep,
   .NET SDK, AWS Session Manager Plugin and Google `gwscli` from pinned upstream
   binaries on macOS and Linux. It builds gawk, Poppler and FFmpeg from source.
-  HarfBuzz uses 15.2.0 on Linux and nixpkgs' 14.5.1 on macOS because the newer
-  version fails CoreText tests. The macOS FFmpeg build lacks the
+  HarfBuzz follows stable releases on Linux but stays on nixpkgs on macOS
+  because 15.2.0 fails CoreText tests. The macOS FFmpeg build lacks the
   `yadif_videotoolbox` filter and `libcurl` protocol. Devbox provides `hb-shape`
   and `hb-subset` but not `hb-view`, `hb-raster` or `hb-vector` on macOS.
   Keep Homebrew HarfBuzz if you need those tools or OpenJDK depends on it.
@@ -1383,11 +1393,16 @@ duplicate silently shadows the brew copy and forks behavior.
   Retire those copies after checking
   their dependents: Homebrew can reject upgrades of these now-forbidden
   packages. Nothing is uninstalled automatically.
-  For a new release, verify the upstream archives and hashes (the `gwscli`
-  URL is mutable), update the recipes, and give the flake a new directory
-  name in the repository and Devbox configuration. Devbox can reuse the old
-  package if only the contents change. `update-tools` copies the checked-in
-  flakes before updating the profile; it does not select new upstream releases.
+  `update-tools` checks stable releases for the current ARM64 host using
+  Homebrew formula/cask metadata, GitHub releases, Microsoft's SDK index and
+  the `gws-plugin` provenance manifest. Linux needs `gpg` for new AWS plugin
+  signatures. The Google download URL is mutable; a changed checksum alone
+  never updates a pin. Nix checks the archive digest and builds each candidate
+  before `update-tools` checks the executable's version. Failed candidates
+  keep their previous pins and the command reports failure.
+  Successful upgrades rename the flake directory and update `devbox.json`
+  to avoid stale Devbox cache entries. Review the local changes together
+  with `devbox.lock` before committing. Run on each OS to update both pins.
 - **npm and npx** (`scripts/update-toolchains`) — Node comes with a read-only
   npm in the Nix store. When it lags, `update-tools` installs `npm@latest`
   into `~/.npm-global`, ahead of that bundled copy on PATH. Open a new shell
@@ -1422,11 +1437,11 @@ duplicate silently shadows the brew copy and forks behavior.
 - **Zsh plugins and Hunk** — Devbox supplies both on macOS and Linux. Run
   `scripts/devbox` and then `scripts/link` to switch the `hunk-review` links
   before retiring the Homebrew copies. Open a new Zsh pane to load the plugins.
-- **Apple Silicon** — `devbox/mac-tools-v1` pins GNU sed, coreutils, `ax`,
-  `sentry` and `sonar`. Use `gsed`, `gls` and `gdate` for the GNU versions;
-  `sed`, `ls` and `date` stay native. `update-tools` does not bump these pins.
-  To upgrade, update the nixpkgs pin or release URLs and checksums, then bump
-  the flake directory version and its Devbox key. Never `--zap` SonarQube CLI.
+- **Apple Silicon** — `update-tools` also tracks `ax`, `sentry` and `sonar`
+  in `devbox/mac-tools-v*`. GNU sed and coreutils still require a manual
+  nixpkgs bump and a new flake directory and Devbox key. Use `gsed`, `gls`
+  and `gdate` for the GNU versions; `sed`, `ls` and `date` stay native.
+  Never `--zap` SonarQube CLI.
 - **Linux** — Devbox supplies herdr on Linux only. apt
   owns only the cloud-init base packages, Docker CE (`scripts/apps`; not the snap), Ghostty (the distro
   build links the host GPU drivers), and Claude Code (its

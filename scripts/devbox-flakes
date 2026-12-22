@@ -8,4 +8,7 @@ for flake in "$root"/devbox/*/flake.nix; do
 	dest=$1/${src##*/}
 	mkdir -p "$dest"
 	cp "$src"/*.nix "$src/flake.lock" "$dest/"
+	for pins in "$src"/*.json; do
+		if [[ -f $pins ]]; then cp "$pins" "$dest/"; fi
+	done
 done

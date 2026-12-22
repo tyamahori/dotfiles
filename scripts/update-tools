@@ -109,7 +109,17 @@ if has devbox; then
 				nix_gc=false
 			}
 	fi
-	("$here/devbox-flakes" "$global" && cd "$global" && devbox global update) || fail $? "devbox global update"
+	update_devbox() {
+		"$here/devbox-flakes" "$global" && cd "$global" || return 1
+		case "$(uname -m)" in
+		arm64 | aarch64 | x86_64) BUN_OPTIONS='' "$HOME/.bun/bin/bun" "$here/devbox-releases.ts" "$global" ;;
+		*) devbox global update ;;
+		esac
+	}
+	(update_devbox) || {
+		fail $? "devbox global update"
+		nix_gc=false
+	}
 	lock="$repo/devbox/devbox.lock"
 	local_flakes='to_entries[] | select(.key | startswith("path:./"))'
 	if [ -f "$lock" ] && ! jq -e "all(.packages | $local_flakes; .value.resolved == .key)" "$lock" >/dev/null; then
@@ -318,7 +328,7 @@ if has nix-collect-garbage; then
 	if $nix_gc; then
 		run nix-collect-garbage -d
 	else
-		echo "update-tools: skipping nix-collect-garbage until the devbox closure is rooted" >&2
+		echo "update-tools: skipping nix-collect-garbage after a Devbox update or GC root failure" >&2
 	fi
 fi
 
