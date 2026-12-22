@@ -95,8 +95,8 @@ in that environment.
 
 #### Searchable Tab completion
 
-`fzf-tab` comes from `.Brewfile` on macOS and from devbox on Linux; it uses the
-`fzf` supplied by devbox. Run `reload` after installation, or open a new Zsh pane.
+Devbox supplies `fzf-tab` and `fzf` on both macOS and Linux.
+Run `reload` after installation, or open a new Zsh pane.
 
 Press `Tab` after a command, option prefix, or path to open the completion
 menu, then type to filter candidates. `Enter` inserts the selected candidate;
@@ -509,11 +509,7 @@ in Codex and trust the updated definition before relying on it.
 
 ### Sentry CLI (macOS)
 
-The Brewfile installs the stable `getsentry/tools/sentry` formula. If Homebrew
-refuses the untrusted tap, run `brew trust --formula getsentry/tools/sentry`
-to trust just this formula, then retry the install.
-
-`update-tools` upgrades the CLI through Homebrew. `scripts/agent-tools`
+Devbox installs the pinned upstream `sentry` binary. `scripts/agent-tools`
 refreshes the [bundled skill](https://cli.sentry.dev/agentic-usage/) from that
 same binary during setup and updates. Open a new agent session to discover
 `sentry-cli`. Run `sentry auth login` in your terminal to connect your account.
@@ -1423,8 +1419,15 @@ duplicate silently shadows the brew copy and forks behavior.
   `HOMEBREW_FORBIDDEN_FORMULAE` and `HOMEBREW_FORBIDDEN_CASKS`, so brew
   refuses duplicates (`scripts/brew-layering.test.ts` fails when the lists and
   the owners disagree).
-- **Linux** — the Brewfile's zsh plugins, herdr and hunk are Devbox packages restricted with
-  `--platform x86_64-linux,aarch64-linux`, so macOS keeps the brew copy. apt
+- **Zsh plugins and Hunk** — Devbox supplies both on macOS and Linux. Run
+  `scripts/devbox` and then `scripts/link` to switch the `hunk-review` links
+  before retiring the Homebrew copies. Open a new Zsh pane to load the plugins.
+- **Apple Silicon** — `devbox/mac-tools-v1` pins GNU sed, coreutils, `ax`,
+  `sentry` and `sonar`. Use `gsed`, `gls` and `gdate` for the GNU versions;
+  `sed`, `ls` and `date` stay native. `update-tools` does not bump these pins.
+  To upgrade, update the nixpkgs pin or release URLs and checksums, then bump
+  the flake directory version and its Devbox key. Never `--zap` SonarQube CLI.
+- **Linux** — Devbox supplies herdr on Linux only. apt
   owns only the cloud-init base packages, Docker CE (`scripts/apps`; not the snap), Ghostty (the distro
   build links the host GPU drivers), and Claude Code (its
   signed repository ships releases ahead of nixpkgs; upgrade with

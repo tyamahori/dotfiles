@@ -493,11 +493,10 @@ test("a failed Pi update sets the exit status even when Bun itself upgraded", ()
   expect(run("Linux", "none").exitCode).toBe(7);
 });
 
-test("refreshes the bundled gwscli skill but refuses to overwrite a linked skill", () => {
+test("refreshes Devbox Sentry and gwscli skills but refuses to overwrite a linked gwscli skill", () => {
   const { home, bin, run } = sandbox();
   copyFileSync(join(import.meta.dir, "agent-tools"), join(home, "scripts/agent-tools"));
   stub(join(home, "scripts/playwright-setup"), "exit 0");
-  stub(join(bin, "brew"), '[ "$1" != --prefix ] || echo "$HOME/.local"');
   stub(join(bin, "npx"), "exit 0");
   // A ~/.local/bin/plannotator or openhack install triggers an upstream update check.
   const tools = join(home, "tools");
@@ -513,6 +512,13 @@ test("refreshes the bundled gwscli skill but refuses to overwrite a linked skill
   writeFileSync(join(skills, "plannotator-review/SKILL.md"), "keep");
   const profile = join(home, ".local/share/devbox/global/default/.devbox/nix/profile/default/bin");
   mkdirSync(profile, { recursive: true });
+  stub(join(bin, "sentry"), "exit 4");
+  stub(
+    join(profile, "sentry"),
+    `[[ $* == "cli setup --no-modify-path --no-completions" ]] || exit 2
+mkdir -p "$HOME/.agents/skills/sentry-cli"
+printf bundled >"$HOME/.agents/skills/sentry-cli/SKILL.md"`,
+  );
   stub(join(bin, "gwscli"), "exit 4");
   stub(
     join(profile, "gwscli"),
@@ -535,6 +541,7 @@ printf bundled >"$4/gwscli/SKILL.md"`,
   const updated = run("Darwin", "none", [tools]);
   expect(updated.exitCode, updated.stderr.toString()).toBe(0);
   expect(readFileSync(file, "utf8")).toBe("bundled");
+  expect(readFileSync(join(skills, "sentry-cli/SKILL.md"), "utf8")).toBe("bundled");
   const claude = join(home, ".claude/skills/gwscli");
   const assistant = join(ide, "aia/agents/.agents/skills/gwscli");
   for (const dir of [claude, assistant]) expect(realpathSync(join(dir, "SKILL.md"))).toBe(realpathSync(file));

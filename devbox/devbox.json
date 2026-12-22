@@ -22,6 +22,9 @@
     "path:./cli-v1#cli": {
       "platforms": ["aarch64-darwin", "aarch64-linux"]
     },
+    "path:./mac-tools-v1#tools": {
+      "platforms": ["aarch64-darwin"]
+    },
     "path:./semgrep#semgrep": {
       "excluded_platforms": ["aarch64-linux"]
     },
@@ -79,10 +82,7 @@
       "version":   "latest",
       "platforms": ["x86_64-linux"]
     },
-    "hunk": {
-      "version":   "latest",
-      "platforms": ["x86_64-linux", "aarch64-linux"]
-    },
+    "hunk":                   "latest",
     "glow":                   "latest",
     "ripgrep":                "latest",
     "fd":                     "latest",
@@ -95,22 +95,10 @@
       "version":   "latest",
       "platforms": ["x86_64-linux"]
     },
-    "zsh-completions": {
-      "version":   "latest",
-      "platforms": ["x86_64-linux", "aarch64-linux"]
-    },
-    "zsh-autosuggestions": {
-      "version":   "latest",
-      "platforms": ["x86_64-linux", "aarch64-linux"]
-    },
-    "zsh-fzf-tab": {
-      "version":   "latest",
-      "platforms": ["x86_64-linux", "aarch64-linux"]
-    },
-    "zsh-syntax-highlighting": {
-      "version":   "latest",
-      "platforms": ["x86_64-linux", "aarch64-linux"]
-    },
+    "zsh-completions":        "latest",
+    "zsh-autosuggestions":    "latest",
+    "zsh-fzf-tab":            "latest",
+    "zsh-syntax-highlighting": "latest",
     "unzip": {
       "version":   "latest",
       "platforms": ["x86_64-linux", "aarch64-linux"]

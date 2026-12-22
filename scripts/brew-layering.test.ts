@@ -26,6 +26,8 @@ const DEVBOX_TO_BREW: Record<string, string | string[]> = {
     "cask:session-manager-plugin",
     "cask:gwscli",
   ],
+  "path:./mac-tools-v1#tools": ["gnu-sed", "coreutils", "ax", "sentry", "cask:sonarqube-cli"],
+  "zsh-fzf-tab": "fzf-tab",
   awscli2: "awscli",
   "github-copilot-cli": "cask:copilot-cli",
   "github:NixOS/nixpkgs/nixpkgs-unstable#php85Packages.composer": "composer",

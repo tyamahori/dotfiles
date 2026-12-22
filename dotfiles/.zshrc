@@ -54,23 +54,16 @@ _cache_completion herdr herdr completion zsh
 _cache_completion devbox devbox completion zsh
 unfunction _cache_completion
 
-# zsh プラグインは macOS では Homebrew、Linux では devbox global から入る。
-if [[ $OSTYPE == darwin* ]]; then
-  _plugin_share="${HOMEBREW_PREFIX:-/opt/homebrew}/share"
-  _fzf_tab="${HOMEBREW_PREFIX:-/opt/homebrew}/opt/fzf-tab/share/fzf-tab/fzf-tab.zsh"
-else
-  _plugin_share="$HOME/.local/share/devbox/global/default/.devbox/nix/profile/default/share"
-  _fzf_tab="$_plugin_share/fzf-tab/fzf-tab.zsh"
-fi
+_plugin_share="$HOME/.local/share/devbox/global/default/.devbox/nix/profile/default/share"
+_fzf_tab="$_plugin_share/fzf-tab/fzf-tab.zsh"
 
 typeset -U fpath FPATH
 fpath=(
   "$_comp_cache_dir"
   "$HOME"/.grok/completions/zsh(N-/)
   "$HOME"/.docker/completions(N-/)
-  "$HOME"/.local/share/devbox/global/default/.devbox/nix/profile/default/share/zsh/site-functions(N-/)
-  "$_plugin_share"/zsh-completions(N-/)
   "$_plugin_share"/zsh/site-functions(N-/)
+  "${HOMEBREW_PREFIX:-/opt/homebrew}"/share/zsh/site-functions(N-/)
   $fpath
 )
 unset _comp_cache_dir
