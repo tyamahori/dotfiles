@@ -193,8 +193,6 @@
       "command(yarn)",
       "command(zizmor)",
       "read_file(/nix)",
-      "read_file(/opt/homebrew/Cellar/hunk)",
-      "read_file(/opt/homebrew/opt/hunk)",
       "read_file(@HOME@/.agents/skills)",
       "read_file(@HOME@/.bun)",
       "read_file(@HOME@/.config/agent-launcher)",

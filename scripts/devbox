@@ -15,7 +15,7 @@ set -euo pipefail
 # Both are symlinked into the global project; devbox writes through the
 # links, so `devbox global add/rm/update` edits the repo copies directly.
 # Per-OS packages use "platforms": mas has no Linux build, and macOS uses
-# system zsh and sqlite plus Homebrew's herdr and hunk. git/curl on
+# system zsh and sqlite plus Homebrew's herdr. git/curl on
 # Linux come from apt (cloud-init/ubuntu.yaml); ghostty, Claude Code and
 # Docker CE come from apt via scripts/apps.
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)

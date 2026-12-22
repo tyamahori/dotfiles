@@ -179,8 +179,7 @@ test("antigravity permissions allow shared skill symlink targets and scoped CLIs
   for (const required of [
     "read_file(@HOME@/.agents/skills)",
     "read_file(@HOME@/.local/share/terminal-browser/app/skills)",
-    "read_file(/opt/homebrew/opt/hunk)",
-    "read_file(/opt/homebrew/Cellar/hunk)",
+    "read_file(/nix)",
     "command(hunk session list)",
     "command(hunk session comment add)",
     "command(opensrc path)",

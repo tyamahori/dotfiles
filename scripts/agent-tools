@@ -19,13 +19,11 @@ link_gwscli() {
 
 # Package managers update the CLIs, but not their bundled agent skills.
 if [[ $(uname) == Darwin ]]; then
-	if command -v brew >/dev/null 2>&1; then
-		sentry="$(brew --prefix)/opt/sentry/bin/sentry"
-		if [[ -x $sentry ]]; then
-			(cd "$HOME" && "$sentry" cli setup --no-modify-path --no-completions)
-		fi
+	profile_bin="$HOME/.local/share/devbox/global/default/.devbox/nix/profile/default/bin"
+	if [[ -x $profile_bin/sentry ]]; then
+		(cd "$HOME" && "$profile_bin/sentry" cli setup --no-modify-path --no-completions)
 	fi
-	gwscli="$HOME/.local/share/devbox/global/default/.devbox/nix/profile/default/bin/gwscli"
+	gwscli="$profile_bin/gwscli"
 	if [[ -x $gwscli ]]; then
 		skills="$HOME/.agents/skills"
 		if [[ -L $skills/gwscli || -L $skills/gwscli/SKILL.md ]]; then
