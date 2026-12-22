@@ -118,9 +118,7 @@ if [ ! -x "$HOME/.local/bin/omp" ]; then
 	sh "$installer" --binary
 fi
 
-# ax (web fetch CLI the shared agent instructions call) is a Homebrew tap on
-# macOS and absent from nixpkgs, so Linux takes the upstream release binary
-# verified against the release's checksums.txt.
+# Devbox supplies ax on macOS. Linux verifies the upstream release against checksums.txt.
 if ! command -v ax >/dev/null 2>&1; then
 	case "$(uname -m)" in
 	x86_64) ax_arch=x64 ;;

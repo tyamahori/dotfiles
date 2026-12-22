@@ -24,7 +24,7 @@ cdpath=("$HOME" "$HOME/project")
 
 # 補完。fpath は前にある方が優先。devbox の nix profile は
 # `devbox global shellenv` が PATH にしか載せないので、そこにある
-# gh/jj/uv/pnpm/aws/gcloud/task の補完は明示しないと一切効かない。
+# gh/aws/gcloud/task などの補完は明示しないと一切効かない。
 #
 # CLI 補完のキャッシュ。毎起動の eval はツールの起動コスト（omp は ~1秒）が
 # 乗るため、バイナリが更新されたときだけ再生成して fpath に載せる。
@@ -52,28 +52,21 @@ _cache_completion() {
 _cache_completion omp omp completions zsh
 _cache_completion herdr herdr completion zsh
 _cache_completion devbox devbox completion zsh
+_cache_completion jj jj util completion zsh
 unfunction _cache_completion
 
-# zsh プラグインは macOS では Homebrew、Linux では devbox global から入る。
-if [[ $OSTYPE == darwin* ]]; then
-  _plugin_share="${HOMEBREW_PREFIX:-/opt/homebrew}/share"
-  _fzf_tab="${HOMEBREW_PREFIX:-/opt/homebrew}/opt/fzf-tab/share/fzf-tab/fzf-tab.zsh"
-else
-  _plugin_share="$HOME/.local/share/devbox/global/default/.devbox/nix/profile/default/share"
-  _fzf_tab="$_plugin_share/fzf-tab/fzf-tab.zsh"
-fi
+_plugin_share="$HOME/.local/share/devbox/global/default/.devbox/nix/profile/default/share"
+_fzf_tab="$_plugin_share/fzf-tab/fzf-tab.zsh"
 
 typeset -U fpath FPATH
 fpath=(
   "$_comp_cache_dir"
   "$HOME"/.grok/completions/zsh(N-/)
   "$HOME"/.docker/completions(N-/)
-  "$HOME"/.local/share/devbox/global/default/.devbox/nix/profile/default/share/zsh/site-functions(N-/)
-  "$_plugin_share"/zsh-completions(N-/)
   "$_plugin_share"/zsh/site-functions(N-/)
+  "${HOMEBREW_PREFIX:-/opt/homebrew}"/share/zsh/site-functions(N-/)
   $fpath
 )
-unset _comp_cache_dir
 
 # compinit は dump が古いか fpath のファイル数が変わると再生成（~600ms）、
 # それ以外でも compaudit 込みで ~60ms かかる。dump が24時間以内なら -C で
@@ -82,9 +75,9 @@ unset _comp_cache_dir
 (( $+functions[disable-fzf-tab] )) && disable-fzf-tab
 autoload -Uz compinit
 if [[ -n ~/.zcompdump(#qN.mh-24) ]]; then compinit -C; else compinit; fi
-# clap 生成の _jj は初回呼び出しで本体関数を定義して compdef し直すだけなので、
-# そのままだと各シェルで最初の TAB が空振りする。先に一度呼んで定義させる。
-(( $+functions[_jj] )) && _jj
+# 古い dump に _jj がなくても最初の Tab から使えるよう、起動時は登録だけ行う。
+[[ -r "$_comp_cache_dir/_jj" ]] && compdef -a _jj jj
+unset _comp_cache_dir
 
 zstyle ':completion:*' menu select                                  # 候補を矢印キーで選ぶ
 zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}' 'r:|[._-]=* r:|=*'  # 大小無視、区切り文字の途中一致

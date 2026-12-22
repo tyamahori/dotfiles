@@ -1,0 +1,5 @@
+{
+  "ax": { "version": "0.1.25", "hash": "sha256-lGM/nWHHQ8/89R5TOCidl0whQo77cL0plebG7BPgYsE=" },
+  "sentry": { "version": "4.9.0", "hash": "sha256-vUl/ltrpHeVOBpPTxax/QqVhAKde/dw1hyuApc7I3rw=" },
+  "sonar": { "version": "1.15.0.19232", "hash": "sha256-PPQzWXJVM/pGkfOvhT25YgY0glOx20iPA73C56faT6I=" }
+}

@@ -36,8 +36,8 @@ tmux/herdr; undo with `sudo rm /etc/pam.d/sudo_local`.
 with `gsettings set`, one non-default key per line; find a key with
 `dconf watch /` while changing it in the GUI.
 
-Versions: devbox packages are pinned by `devbox/devbox.lock` (the local flakes under
-`devbox/` by their own `flake.lock` and recipes), and npm OMP
+Versions: Devbox packages are pinned by `devbox/devbox.lock` or their local
+flake's lock and host-specific JSON, and npm OMP
 plugins by the versions in `scripts/omp-plugins`' `plugins` array (it reinstalls the declared
 version on drift, so it can downgrade). Everything else setup installs
 (Homebrew formulae and casks, Claude Code (apt) and Codex (npm) on Linux, OMP marketplace plugins, OMP and other
@@ -96,8 +96,8 @@ in that environment.
 
 #### Searchable Tab completion
 
-`fzf-tab` comes from `.Brewfile` on macOS and from devbox on Linux; it uses the
-`fzf` supplied by devbox. Run `reload` after installation, or open a new Zsh pane.
+Devbox supplies `fzf-tab` and `fzf` on both macOS and Linux.
+Run `reload` after installation, or open a new Zsh pane.
 
 Press `Tab` after a command, option prefix, or path to open the completion
 menu, then type to filter candidates. `Enter` inserts the selected candidate;
@@ -276,8 +276,9 @@ alongside Biome formatting, oxlint correctness, dclint and canonical Compose
 checks, JSON formatting, shellcheck (including sourced `# shellcheck shell=`
 libraries), and the Bun and Python skill test suites.
 Any finding, tool error, or missing scanner fails the job. Release-downloaded
-linters use the versions `devbox/devbox.lock` resolves (`scripts/ci-pins.test.ts`
-guards against drift); semgrep uses the version pinned in the workflow. The job
+linters use `devbox/devbox.lock` or the developer flake's Linux x86-64
+pins (`scripts/ci-pins.test.ts` guards against drift); semgrep uses the
+version pinned in the workflow. The job
 covers this repository only: other repositories get the hooks, not this CI.
 Whether a failure blocks a merge depends on branch protection, which these
 files do not configure.
@@ -510,11 +511,7 @@ in Codex and trust the updated definition before relying on it.
 
 ### Sentry CLI (macOS)
 
-The Brewfile installs the stable `getsentry/tools/sentry` formula. If Homebrew
-refuses the untrusted tap, run `brew trust --formula getsentry/tools/sentry`
-to trust just this formula, then retry the install.
-
-`update-tools` upgrades the CLI through Homebrew. `scripts/agent-tools`
+Devbox installs the pinned upstream `sentry` binary. `scripts/agent-tools`
 refreshes the [bundled skill](https://cli.sentry.dev/agentic-usage/) from that
 same binary during setup and updates. Open a new agent session to discover
 `sentry-cli`. Run `sentry auth login` in your terminal to connect your account.
@@ -1184,9 +1181,17 @@ git add -- <files you chose>
 
 # Update every machine-global tool: brew (or the OMP binary on Linux), devbox
 # global, agent tooling, AI plugins and skills, Bun/uv/npm globals, then
-# restart stale sessions; commit devbox/devbox.lock afterwards
+# restart stale sessions and publish successful Devbox updates
 update-tools
 ```
+
+On `main` tracking `origin/main`, `update-tools` automatically commits and
+pushes `devbox/devbox.lock` together with any verified flake moves, pins and
+`devbox.json` changes from that run. Unrelated staged files stay staged.
+No changes means no commit. Start with `devbox/` clean and the branch in
+sync. Otherwise, or if an update fails, review the local changes manually.
+If a push fails, the commit stays local: check `git status` and the remote
+before pushing it yourself.
 
 ### Mac storage
 
@@ -1325,8 +1330,8 @@ This command does not schedule updates or upgrade installed tools.
    `devbox global update`. Before each update, `update-tools` roots the devbox
    profile it is about to replace at
    `~/.local/state/update-tools/devbox-previous`, so sessions started before
-   the update can keep spawning from it until the next run; when that root
-   cannot be made, the GC is skipped. Rollback to an older generation is gone
+   the update can keep spawning from it until the next run. GC is skipped if
+   rooting or the Devbox update fails. Rollback to an older generation is gone
    afterwards. Devbox owns the Nix packages, so the default Nix profile stays
    empty and needs no `nix profile upgrade`.
 10. Reports any AI CLI (claude, codex, omp, pi, herdr, grok, cursor-agent,
@@ -1371,11 +1376,36 @@ duplicate silently shadows the brew copy and forks behavior.
   platform in `devbox/devbox.lock`. Default for anything a project or CI also
   pins. Add or remove with `devbox global add/rm` (the files are symlinked, so
   the repo copies change); restrict OS-specific packages with `--platform`.
-- **ARM64 CLI tools** (`devbox/cli-v1`) — Devbox installs DuckDB, ast-grep,
+- **Runtimes** (`devbox/runtimes-v*`) — run `./scripts/devbox` once after
+  switching to this flake. `update-tools` checks upstream for stable Go,
+  the newest Node.js LTS, stable PHP and stable Composer on the current
+  host (Apple Silicon, Linux ARM64 or Linux x86-64).
+  It uses stock nixpkgs packages when versions match. Otherwise it builds
+  the pinned source with the nixpkgs recipe, or uses the official Composer
+  PHAR. A first source build can take time. Composer must report the same
+  PHP version as the CLI. `gopls` tracks its stable Go module release and
+  builds with the same Go as the CLI. All five are checked together before
+  switching. `jq` and `ripgrep` still follow Devbox's nixpkgs.
+- **Developer tools** (`devbox/developer-v*`) — run `./scripts/devbox` once
+  to install the new flake. On the same hosts as the runtimes, `update-tools`
+  tracks stable upstream versions of `ccusage`, GitHub Copilot CLI, `gh`,
+  Hunk (including its skills), Jujutsu (`jj`), `uv`, `pnpm`, Delve
+  (`dlv`), Pyright, `tsc`, `zizmor` and `gitleaks`. Linux also tracks `herdr`;
+  macOS keeps its existing Homebrew installation. Pyright starts with the
+  pinned nixpkgs build until npm publishes a newer version.
+  Only the global `tsc` follows npm's `typescript@latest`, using the matching
+  native package. Project dependencies and the language server's private
+  TypeScript 6 installation stay separate.
+  Updates apply only to the current host. CI downloads `zizmor` and
+  `gitleaks` with the same archive hashes as the Linux x86-64 profile.
+  Run the update on that platform to advance the CI pins.
+  As with ARM64 tools, failed candidates keep their previous versions.
+  The flake and Devbox files are published together (see Maintenance).
+- **ARM64 CLI tools** (`devbox/cli-v*`) — Devbox installs DuckDB, ast-grep,
   .NET SDK, AWS Session Manager Plugin and Google `gwscli` from pinned upstream
   binaries on macOS and Linux. It builds gawk, Poppler and FFmpeg from source.
-  HarfBuzz uses 15.2.0 on Linux and nixpkgs' 14.5.1 on macOS because the newer
-  version fails CoreText tests. The macOS FFmpeg build lacks the
+  HarfBuzz follows stable releases on Linux but stays on nixpkgs on macOS
+  because 15.2.0 fails CoreText tests. The macOS FFmpeg build lacks the
   `yadif_videotoolbox` filter and `libcurl` protocol. Devbox provides `hb-shape`
   and `hb-subset` but not `hb-view`, `hb-raster` or `hb-vector` on macOS.
   Keep Homebrew HarfBuzz if you need those tools or OpenJDK depends on it.
@@ -1388,11 +1418,15 @@ duplicate silently shadows the brew copy and forks behavior.
   Retire those copies after checking
   their dependents: Homebrew can reject upgrades of these now-forbidden
   packages. Nothing is uninstalled automatically.
-  For a new release, verify the upstream archives and hashes (the `gwscli`
-  URL is mutable), update the recipes, and give the flake a new directory
-  name in the repository and Devbox configuration. Devbox can reuse the old
-  package if only the contents change. `update-tools` copies the checked-in
-  flakes before updating the profile; it does not select new upstream releases.
+  `update-tools` checks stable releases for the current ARM64 host using
+  Homebrew formula/cask metadata, GitHub releases, Microsoft's SDK index and
+  the `gws-plugin` provenance manifest. Linux needs `gpg` for new AWS plugin
+  signatures. The Google download URL is mutable; a changed checksum alone
+  never updates a pin. Nix checks the archive digest and builds each candidate
+  before `update-tools` checks the executable's version. Failed candidates
+  keep their previous pins and the command reports failure.
+  Successful upgrades rename the flake directory and update `devbox.json`
+  to avoid stale Devbox cache entries. Run on each OS to update both pins.
 - **npm and npx** (`scripts/update-toolchains`) — Node comes with a read-only
   npm in the Nix store. When it lags, `update-tools` installs `npm@latest`
   into `~/.npm-global`, ahead of that bundled copy on PATH. Open a new shell
@@ -1424,8 +1458,15 @@ duplicate silently shadows the brew copy and forks behavior.
   `HOMEBREW_FORBIDDEN_FORMULAE` and `HOMEBREW_FORBIDDEN_CASKS`, so brew
   refuses duplicates (`scripts/brew-layering.test.ts` fails when the lists and
   the owners disagree).
-- **Linux** — the Brewfile's zsh plugins, herdr and hunk are Devbox packages restricted with
-  `--platform x86_64-linux,aarch64-linux`, so macOS keeps the brew copy. apt
+- **Zsh plugins and Hunk** — Devbox supplies both on macOS and Linux. Run
+  `scripts/devbox` and then `scripts/link` to switch the `hunk-review` links
+  before retiring the Homebrew copies. Open a new Zsh pane to load the plugins.
+- **Apple Silicon** — `update-tools` also tracks `ax`, `sentry` and `sonar`
+  in `devbox/mac-tools-v*`. GNU sed and coreutils still require a manual
+  nixpkgs bump and a new flake directory and Devbox key. Use `gsed`, `gls`
+  and `gdate` for the GNU versions; `sed`, `ls` and `date` stay native.
+  Never `--zap` SonarQube CLI.
+- **Linux** — Devbox supplies herdr on Linux only. apt
   owns only the cloud-init base packages, Docker CE (`scripts/apps`; not the snap), Ghostty (the distro
   build links the host GPU drivers), and Claude Code (its
   signed repository ships releases ahead of nixpkgs; upgrade with

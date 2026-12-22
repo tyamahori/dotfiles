@@ -15,7 +15,7 @@ const ALLOWED_BREW_BUILD_DEPS = new Set(["go", "cmake", "nodejs", "harfbuzz"]);
 // in Homebrew Cask (`cask:<token>`). Any new macOS-applicable devbox package not
 // listed here defaults to a formula with the same name.
 const DEVBOX_TO_BREW: Record<string, string | string[]> = {
-  "path:./cli-v1#cli": [
+  "path:./cli#cli": [
     "ast-grep",
     "duckdb",
     "ffmpeg",
@@ -26,13 +26,26 @@ const DEVBOX_TO_BREW: Record<string, string | string[]> = {
     "cask:session-manager-plugin",
     "cask:gwscli",
   ],
+  "path:./mac-tools#tools": ["gnu-sed", "coreutils", "ax", "sentry", "cask:sonarqube-cli"],
+  "zsh-fzf-tab": "fzf-tab",
   awscli2: "awscli",
-  "github-copilot-cli": "cask:copilot-cli",
-  "github:NixOS/nixpkgs/nixpkgs-unstable#php85Packages.composer": "composer",
-  "github:NixOS/nixpkgs/nixpkgs-unstable#typescript": "typescript",
+  "path:./developer#developer": [
+    "ccusage",
+    "cask:copilot-cli",
+    "gh",
+    "hunk",
+    "jj",
+    "uv",
+    "pnpm",
+    "delve",
+    "pyright",
+    "typescript",
+    "zizmor",
+    "gitleaks",
+  ],
+  "path:./runtimes#runtimes": ["go", "gopls", "nodejs", "php", "composer"],
   gnumake: "make",
   "google-cloud-sdk": "cask:gcloud-cli",
-  jujutsu: "jj",
   "path:./semgrep#semgrep": "semgrep",
   typos: "typos-cli",
   "yq-go": "yq",
@@ -78,7 +91,8 @@ test("every macOS-applicable devbox package is forbidden in homebrew/brew.env un
 
   for (const [pkg, spec] of Object.entries(devbox.packages)) {
     if (!appliesOnMacos(spec)) continue;
-    for (const target of [DEVBOX_TO_BREW[pkg] ?? pkg].flat()) {
+    const key = pkg.replace(/-v\d+#/, "#");
+    for (const target of [DEVBOX_TO_BREW[key] ?? pkg].flat()) {
       if (ALLOWED_BREW_BUILD_DEPS.has(target)) continue;
       const cask = target.startsWith("cask:");
       const token = cask ? target.slice("cask:".length) : target;

@@ -266,7 +266,7 @@ commandのexit statusと、失敗時に表示されるScanner logの`QUALITY GAT
 `sonar-quality-gate`は、このmachineのlocal Server起動、認証、project登録、Scanner実行をまとめる入口である。
 内部ではMacならContainer内の、VMならhost上の`sonar-scanner`がrepository全体を解析する。
 
-Homebrew caskの`sonarqube-cli`が提供する`sonar`は別のcommandであり、このQuality Gateでは使わない。
+macOS で Devbox が提供する `sonar`（SonarQube CLI）は別のコマンドで、この Quality Gate では使わない。
 `sonar`のserverless analysisはSecrets detectionに限定されるため、通常の完了前検査を置き換えない。
 
 最終更新日：2026-12-14

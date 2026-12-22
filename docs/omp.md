@@ -135,7 +135,9 @@ Herdr の外では、ターミナルから直接 `pi-review` を使えます。
 Python、Go、TypeScript の language server は `omp/lsp.json` で user-wide に設定しています。
 Git リポジトリのルートから起動すれば、設定ファイルのないリポジトリでも Pyright、gopls、`tsc-lsp` を利用できます。
 Go module では `go.work` または `go.mod` もプロジェクトルートの検出に使います。
-TypeScript は `scripts/devbox` が入れる `typescript`（7 系のネイティブ版、nixpkgs-unstable を直接指定）の `tsc --lsp --stdio` を、`omp/lsp.json` の `tsc-lsp` で起動します。built-in の `typescript-native` は、`tsc` の隣に npm 形式の `package.json` がないと 7 系と判定せず外されるため、nix の配置（`bin/tsc -> ../lib/typescript/tsc`）では起動しません。そこで無効化し、同じ内容を別名で定義しています。7 系は `tsserver.js` を同梱しないので、それを fork する `typescript-language-server` は入れていません。`tsconfig.json` のないリポジトリ（この dotfiles など）では開いたファイル単位の推論プロジェクトになるので、ファイルをまたぐ参照検索は取りこぼします。
+`omp/lsp.json` の `tsc-lsp` は、Devbox が入れるグローバルの `tsc` を `tsc --lsp --stdio` で起動します。`update-tools` は npm の `typescript@latest` と同じ版のネイティブパッケージを取得します。組み込みの `typescript-native` は Nix の配置では `tsc` の隣に `package.json` がなく、7 系と判定できないため無効にしています。
+macOS で `scripts/cli-setup` が入れる `typescript-language-server` は、互換性のため専用の TypeScript 6 を使います。グローバルの `tsc` を更新しても、この専用版は変わりません。
+`tsconfig.json` のないリポジトリ（この dotfiles など）では開いたファイル単位の推論プロジェクトになるので、ファイルをまたぐ参照検索は取りこぼします。
 Bash と YAML は built-in 定義（root marker は `.git`）のまま、`scripts/devbox` が入れる `bash-language-server` と `yaml-language-server` で自動検出されます。
 `omp/config.yml` の `lsp.diagnosticsOnEdit: true` で、`edit` のたびに型・lint 診断を返します。
 `omp/config.yml` の `tools.commandDocs: builtins` で、`lsp`・`ast_edit`・`debug` などの組み込みツールの `--help` を最初からプロンプトに載せています。これらは bash コマンド（`lsp …`、`ast_edit …`）として呼び出し、`--help` を読まずにそのまま使えます。MCP のツールは必要なときだけ `--help` を読みます。

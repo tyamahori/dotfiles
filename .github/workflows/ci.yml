@@ -47,18 +47,29 @@ jobs:
           echo "4bec99880b5826776df4e1bf46f51c80258bd4807281e4bd6a0dba4212dbcef2  $RUNNER_TEMP/oxlint.tgz" | sha256sum -c -
           tar xzf "$RUNNER_TEMP/oxlint.tgz" -C "$RUNNER_TEMP"
           install -m 755 "$RUNNER_TEMP/oxlint-x86_64-unknown-linux-gnu" "$bin/oxlint"
-          curl -fsSLo "$RUNNER_TEMP/gitleaks.tgz" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
-          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c -
-          tar xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$bin" gitleaks
-          curl -fsSLo "$RUNNER_TEMP/zizmor.tgz" https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-x86_64-unknown-linux-gnu.tar.gz
-          echo "3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43  $RUNNER_TEMP/zizmor.tgz" | sha256sum -c -
-          tar xzf "$RUNNER_TEMP/zizmor.tgz" -C "$bin" zizmor
           echo "$bin" >>"$GITHUB_PATH"
           # Same version devbox.lock resolves locally; pipx puts it in ~/.local/bin.
           pipx install semgrep==1.179.0
           bun install --frozen-lockfile --ignore-scripts
           bun install --frozen-lockfile --cwd tools/dclint
 
+      - name: Install security CLIs
+        shell: bash
+        run: |
+          flake=$(jq -er '.packages | keys[] | capture("^path:\\./(?<dir>developer-v[0-9]+)#developer$").dir' devbox/devbox.json)
+          pins="devbox/$flake/x86_64-linux.json"
+          for tool in gitleaks zizmor; do
+            version=$(jq -er --arg t "$tool" '.[$t].version | select(test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))' "$pins")
+            case "$tool" in
+              gitleaks) url="https://github.com/gitleaks/gitleaks/releases/download/v$version/gitleaks_${version}_linux_x64.tar.gz" ;;
+              zizmor) url="https://github.com/zizmorcore/zizmor/releases/download/v$version/zizmor-x86_64-unknown-linux-gnu.tar.gz" ;;
+            esac
+            hash=$(jq -er --arg t "$tool" --arg url "$url" '.[$t] | select(.url == $url) | .hash' "$pins")
+            archive="$RUNNER_TEMP/$tool.tgz"
+            curl --proto '=https' --max-time 120 -fsSLo "$archive" "$url"
+            test "sha256-$(openssl dgst -sha256 -binary "$archive" | openssl base64 -A)" = "$hash"
+            tar xzf "$archive" -C "$HOME/.local/bin" "$tool"
+          done
       # The security scans the pre-commit hooks apply to staged changes, run
       # over the whole repository and with no baseline: any finding fails, and
       # so does a missing scanner. Each stays local (--metrics=off, --offline).

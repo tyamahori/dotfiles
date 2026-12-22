@@ -33,6 +33,33 @@ test.skipIf(!zsh)("a completion cache follows a nix store update (new path, mtim
   expect(run("2")).toBe("#compdef tool v2\n");
 });
 
+test.skipIf(!zsh)("a stale jj autoload stays quiet and a newly installed jj completes on first use", () => {
+  const home = join(dir, "jj-home");
+  const bin = join(home, "bin");
+  mkdirSync(bin, { recursive: true });
+  symlinkSync(zshrc, join(home, ".zshrc"));
+  writeFileSync(join(home, ".zcompdump"), "autoload -Uz _jj\n_comps[jj]=_jj\n");
+  const start = (command: string) => {
+    const r = Bun.spawnSync([zsh!, "--no-globalrcs", "-ic", command], {
+      env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, TERM: "dumb" },
+    });
+    expect(r.stderr.toString()).not.toContain("_jj");
+    expect(r.exitCode).toBe(0);
+    return r.stdout.toString();
+  };
+  expect(start("exit 0")).toBe("");
+  writeFileSync(join(home, ".zcompdump"), "# no jj when this dump was created\n");
+  writeFileSync(
+    join(bin, "jj"),
+    `#!/bin/sh
+[ "$*" = "util completion zsh" ] || exit 1
+printf '%s\\n' '#compdef jj' 'print -r -- bookmark'
+`,
+    { mode: 0o755 },
+  );
+  expect(start('"${_comps[jj]}"')).toBe("bookmark\n");
+});
+
 // The fixture HOME has no completion dump, so this start runs a full compinit
 // (about 1,000 file opens). It takes ~0.4 s alone, but in a run of every test
 // file those opens have stalled past the default 5 s; nothing here asserts speed.

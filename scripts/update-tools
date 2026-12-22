@@ -92,8 +92,14 @@ run "$here/update-toolchains"
 # Devbox resolves local flakes relative to the caller's directory and may
 # write absolute paths into their lock entries (README).
 nix_gc=true
+devbox_snapshot=
 if has devbox; then
 	devbox_start=$SECONDS
+	if "$here/devbox-publish.sh" "$repo" "${job_dir:?missing update scratch directory}" prepare; then
+		devbox_snapshot="$job_dir/snapshot/devbox"
+	else
+		echo "update-tools: Devbox auto-publish skipped; check main, origin/main and local devbox/ changes" >&2
+	fi
 	global=$(devbox global path)
 	# Devbox keeps one profile generation, so the update below leaves the old
 	# closure unrooted. A session started before it may still spawn from that
@@ -109,7 +115,17 @@ if has devbox; then
 				nix_gc=false
 			}
 	fi
-	("$here/devbox-flakes" "$global" && cd "$global" && devbox global update) || fail $? "devbox global update"
+	update_devbox() {
+		"$here/devbox-flakes" "$global" && cd "$global" || return 1
+		case "$(uname -m)" in
+		arm64 | aarch64 | x86_64) BUN_OPTIONS='' "$HOME/.bun/bin/bun" "$here/devbox-releases.ts" "$global" "$devbox_snapshot" ;;
+		*) devbox global update ;;
+		esac
+	}
+	(update_devbox) || {
+		fail $? "devbox global update"
+		nix_gc=false
+	}
 	lock="$repo/devbox/devbox.lock"
 	local_flakes='to_entries[] | select(.key | startswith("path:./"))'
 	if [ -f "$lock" ] && ! jq -e "all(.packages | $local_flakes; .value.resolved == .key)" "$lock" >/dev/null; then
@@ -119,6 +135,13 @@ if has devbox; then
 				fail $? "devbox.lock local flake restore"
 				rm -f "$tmp"
 			}
+	fi
+	if [[ -n $devbox_snapshot && $status == 0 ]]; then
+		if [[ ! -f $lock || -L $lock ]] || ! jq -e '.packages | type == "object"' "$lock" >/dev/null; then
+			fail 1 "invalid Devbox lock"
+		else
+			cp "$lock" "$devbox_snapshot/devbox.lock" || fail $? "Devbox lock snapshot"
+		fi
 	fi
 	record_time devbox "$((SECONDS - devbox_start))"
 fi
@@ -318,7 +341,7 @@ if has nix-collect-garbage; then
 	if $nix_gc; then
 		run nix-collect-garbage -d
 	else
-		echo "update-tools: skipping nix-collect-garbage until the devbox closure is rooted" >&2
+		echo "update-tools: skipping nix-collect-garbage after a Devbox update or GC root failure" >&2
 	fi
 fi
 
@@ -335,5 +358,8 @@ for tool in claude codex omp pi herdr grok agy agent cursor-agent kiro-cli portl
 	fi
 done
 record_time "PATH check" "$((SECONDS - path_start))"
+if [[ -n $devbox_snapshot && $status == 0 ]]; then
+	"$here/devbox-publish.sh" "$repo" "$job_dir" publish || fail $? "Devbox commit/push; review devbox/ and git status"
+fi
 show_times
 exit "$status"

@@ -1,37 +1,33 @@
 {
   "$schema": "https://raw.githubusercontent.com/jetify-com/devbox/0.16.0/.schema/devbox.schema.json",
   "packages": {
-    "go":                     "latest",
+    "path:./runtimes-v2#runtimes": {
+      "platforms": ["aarch64-darwin", "aarch64-linux", "x86_64-linux"]
+    },
+    "path:./developer-v2#developer": {
+      "platforms": ["aarch64-darwin", "aarch64-linux", "x86_64-linux"]
+    },
     "cmake":                  "latest",
     "gnumake":                "latest",
     "go-task":                "latest",
-    "pnpm":                   "latest",
     "direnv":                 "latest",
     "git-lfs":                "latest",
-    "nodejs":                 "latest",
-    "uv":                     "latest",
-    "jujutsu":                "latest",
-    "ccusage":                "latest",
     "google-cloud-sdk":       "latest",
-    "gopls":                  "latest",
-    "pyright":                "latest",
     "terraform-ls":           "latest",
-    "gh":                     "latest",
     "awscli2":                "latest",
-    "github-copilot-cli":     "latest",
     "path:./cli-v1#cli": {
       "platforms": ["aarch64-darwin", "aarch64-linux"]
+    },
+    "path:./mac-tools-v1#tools": {
+      "platforms": ["aarch64-darwin"]
     },
     "path:./semgrep#semgrep": {
       "excluded_platforms": ["aarch64-linux"]
     },
     "ruff":                   "latest",
     "actionlint":             "latest",
-    "zizmor":                 "latest",
-    "gitleaks":               "latest",
     "oxlint":                 "latest",
     "biome":                  "latest",
-    "delve":                  "latest",
     "git-absorb":             "latest",
     "hyperfine":              "latest",
     "bash-language-server":   "latest",
@@ -55,21 +51,11 @@
       "version":   "latest",
       "platforms": ["x86_64-linux", "aarch64-linux"]
     },
-    "herdr": {
-      "version":   "latest",
-      "platforms": ["x86_64-linux", "aarch64-linux"]
-    },
     "jq":                     "latest",
     "sqlite": {
       "version":   "latest",
       "platforms": ["x86_64-linux", "aarch64-linux"]
     },
-    "php": {
-      "version":        "latest",
-      "disable_plugin": true
-    },
-    "github:NixOS/nixpkgs/nixpkgs-unstable#php85Packages.composer": "",
-    "github:NixOS/nixpkgs/nixpkgs-unstable#typescript":             "",
     "node-gyp": {
       "version":   "latest",
       "platforms": ["x86_64-linux", "aarch64-linux"]
@@ -78,10 +64,6 @@
     "ast-grep": {
       "version":   "latest",
       "platforms": ["x86_64-linux"]
-    },
-    "hunk": {
-      "version":   "latest",
-      "platforms": ["x86_64-linux", "aarch64-linux"]
     },
     "glow":                   "latest",
     "ripgrep":                "latest",
@@ -95,22 +77,10 @@
       "version":   "latest",
       "platforms": ["x86_64-linux"]
     },
-    "zsh-completions": {
-      "version":   "latest",
-      "platforms": ["x86_64-linux", "aarch64-linux"]
-    },
-    "zsh-autosuggestions": {
-      "version":   "latest",
-      "platforms": ["x86_64-linux", "aarch64-linux"]
-    },
-    "zsh-fzf-tab": {
-      "version":   "latest",
-      "platforms": ["x86_64-linux", "aarch64-linux"]
-    },
-    "zsh-syntax-highlighting": {
-      "version":   "latest",
-      "platforms": ["x86_64-linux", "aarch64-linux"]
-    },
+    "zsh-completions":        "latest",
+    "zsh-autosuggestions":    "latest",
+    "zsh-fzf-tab":            "latest",
+    "zsh-syntax-highlighting": "latest",
     "unzip": {
       "version":   "latest",
       "platforms": ["x86_64-linux", "aarch64-linux"]

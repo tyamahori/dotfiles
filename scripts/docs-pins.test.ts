@@ -285,7 +285,8 @@ test("every local flake devbox.json installs has its own flake.lock, and the gui
   expect(flakes.length).toBeGreaterThan(0);
   expect(flakes.filter((name) => !existsSync(join(root, "devbox", name, "flake.lock")))).toEqual([]);
   // devbox.lock records only that a local flake resolves to its path.
-  expect(/Versions: [^\n]*\n[^\n]*`flake\.lock`/.test(read("README.md"))).toBe(true);
+  const versions = /^Versions: [\s\S]*?(?=\n\n)/m.exec(read("README.md"))?.[0] ?? "";
+  expect(versions).toMatch(/local\s+flake's lock/);
   expect(/版は[^\n]*`devbox\/devbox\.lock`[^\n]*`flake\.lock`/.test(read("docs/new-machine.md"))).toBe(true);
 });
 

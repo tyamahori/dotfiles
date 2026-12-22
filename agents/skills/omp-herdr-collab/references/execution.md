@@ -179,7 +179,7 @@ workspace を作る。coordinator の作業ツリーと干渉せず、Herdr の�
 
 ### hunk による live 案内（任意・presentation 層）
 
-レビュー対象の checkout で hunk TUI（`brew "hunk"`）が開いているときだけ、
+レビュー対象の checkout で hunk TUI（Devbox 版）が開いているときだけ、
 coordinator は指摘を画面上で案内してよい。台帳が唯一の正本で、hunk の
 コメントは live session 限りの表示にすぎない。
 
