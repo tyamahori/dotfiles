@@ -130,6 +130,13 @@ function probe(output: string, name: string, pins: Pins, home: string) {
   return [command, realpathSync(exe)] as const;
 }
 
+// These groups can advance from nixpkgs alone, without an upstream pin change.
+function refreshRecipe(stage: string, dir: string) {
+  if (dir === "git") return refreshInput(stage, "gitPkgs");
+  if (dir === "mac-tools") return refreshInput(stage, "macPkgs");
+  return false;
+}
+
 async function verifyGroup(stage: string, home: string, project: Project, dir: string) {
   const file = pinFile(dir, project);
   if (!file) return [];
@@ -139,8 +146,8 @@ async function verifyGroup(stage: string, home: string, project: Project, dir: s
   const original = readFileSync(path);
   try {
     const { pins, changed } = await prepare(stage, project, dir, path);
-    const recipe = dir === "git" && refreshInput(stage, "gitPkgs");
-    if (!changed && !recipe) return [];
+    const recipeChanged = refreshRecipe(stage, dir);
+    if (!changed && !recipeChanged) return [];
     if (dir === "runtimes") refreshInput(stage, "runtimesPkgs");
     const output = build(stage, dir === "mac-tools" ? "tools" : dir);
     if (dir === "git") {

@@ -123,24 +123,21 @@ then end the turn (measured).
 
 ## Context and tool output
 
-- Select paths, ranges, records and fields at the source instead of parsing
-  display text with `awk`/`grep`/`head`. Prefer native Git views or
-  `git status -sb` and `git log -n 5 --oneline -- <path>` for overviews.
-  Use `gh --json`/`--jq` or JSON projection. Limits give partial evidence;
-  for complete results fetch all pages or use an uncapped query.
-- Prefer native read/search/glob to `cat`, `sed -n`, `grep` or `find`; otherwise
-  use bounded reads and scoped `rg`/`fd`. On denial switch tools, never bypass.
-- Keep short text filters when needed. Preserve test summaries, exit status
-  and stdout/stderr failure details; `tail` or `|| true` proves nothing.
-  Judge correctness from the patch and rationale from the commit body,
-  never from a diffstat or subject.
-- Reuse evidence already in context. Re-read only changed sources, missing
-  sections, freshness-sensitive facts, or snapshots needed for anchored
-  edits. After compaction, recover requirements from sources; don't guess.
-- Pass bulky material as a file path.
-- Use non-interactive output and keep TUIs out of pipelines.
-- Don't switch models mid-session; the new model starts with an empty cache.
-  Start fresh with a handoff instead. Automatic quota fallback is exempt.
+- Filter at source before parsing display text: paths, ranges, `gh --json`/`--jq`,
+  JSON projection, native Git views or `git status -sb` and
+  `git log -n 5 --oneline -- <path>`. For completeness remove limits or paginate.
+- Prefer native read/search/glob, else bounded reads and scoped `rg`/`fd`.
+  On denial switch tools, never bypass.
+- Keep simple filters and builtins. On macOS use explicit Nix names for GNU
+  features (`gdiff -Z`, `gdate -d`, `gsed`, `gawk`, `gsort`, `gstat`).
+  Keep BSD flags on BSD tools. Never shadow system commands.
+- Preserve test summaries, exit status and stdout/stderr errors; `tail` or
+  `|| true` proves nothing. Judge patches and commit bodies, not stats or titles.
+- Reuse evidence. Re-read only changed, missing or time-sensitive material
+  or edit anchors. After compaction recover requirements from sources.
+- Pass large inputs by path. Keep pipelines non-interactive and TUI-free.
+- Don't switch models mid-session (cold cache); hand off to a fresh session.
+  Automatic quota fallback is exempt.
 
 ## Web content
 

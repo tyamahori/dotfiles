@@ -1500,10 +1500,11 @@ duplicate silently shadows the brew copy and forks behavior.
 - **Zsh plugins and Hunk** — Nix supplies both on macOS and Linux. Run
   `scripts/nix-setup` and then `scripts/link` to switch the `hunk-review` links
   before retiring the Homebrew copies. Open a new Zsh pane to load the plugins.
-- **Apple Silicon** — `update-tools` also tracks `ax`, `sentry` and `sonar`
-  in `nix/mac-tools`. GNU sed and coreutils require a manual bump of
-  `macPkgs` in `nix/flake.nix` and its lock. Use `gsed`, `gls`
-  and `gdate` for the GNU versions; `sed`, `ls` and `date` stay native.
+- **Apple Silicon** — `update-tools` tracks `ax`, `sentry` and `sonar`
+  in `nix/mac-tools` and checks for newer GNU coreutils, sed and diffutils
+  through `macPkgs` even when those apps are unchanged. Use `gdiff -Z`
+  to ignore trailing whitespace, `gdate -d` for GNU date parsing and `gsed`
+  for GNU sed. The unprefixed `diff`, `date`, `sed` and `ls` stay native.
   Never `--zap` SonarQube CLI.
 - **Linux** — Nix supplies herdr on Linux only. apt
   owns only the cloud-init base packages, Docker CE (`scripts/apps`; not the snap), Ghostty (the distro

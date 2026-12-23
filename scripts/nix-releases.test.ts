@@ -63,6 +63,14 @@ echo /nix/store/hash-openssl-${ssl}/lib/libcrypto.so.3`,
   return ssl;
 }
 
+function macFixture(root: string, candidate: string) {
+  for (const dir of ["developer", "runtimes"]) writeFileSync(join(root, dir, "aarch64-darwin.json"), "{}");
+  writeFileSync(join(root, "cli/darwin.json"), "{}");
+  mkdirSync(join(root, "mac-tools"));
+  writeFileSync(join(root, "mac-tools/darwin.json"), JSON.stringify({ ax: pin }));
+  stub(join(candidate, "bin/ax"), `echo "ax ${pin.version}"`);
+}
+
 function fixture(scenario: string) {
   const home = mkdtempSync(join(temp, "fixture-"));
   const root = join(home, "nix");
@@ -88,6 +96,7 @@ function fixture(scenario: string) {
     mkdirSync(join(root, dir));
     writeFileSync(join(root, dir, file), JSON.stringify(pins));
   }
+  if (scenario.startsWith("mac ")) macFixture(root, candidate);
   writeFileSync(join(root, "developer/x86_64-linux.json"), JSON.stringify({ gh: pin }));
   writeFileSync(join(root, "runtimes/x86_64-linux.json"), "{}");
   cpSync(root, snapshot, { recursive: true });
@@ -133,7 +142,7 @@ for arg in "$@"; do
 done
 if [ "$1" = flake ]; then
   input="$3"
-  if [ "$input" = nixpkgs ] || { [ "$input" = gitPkgs ] && { [ "$SCENARIO" = recipe ] || [ "$SCENARIO" = transport ]; }; } || [ "$input" = runtimesPkgs ]; then
+  if [ "$input" = nixpkgs ] || [ "$input" = macPkgs ] || { [ "$input" = gitPkgs ] && { [ "$SCENARIO" = recipe ] || [ "$SCENARIO" = transport ]; }; } || [ "$input" = runtimesPkgs ]; then
     INPUT="$input" perl -pi -e 's/("\\Q$ENV{INPUT}\\E":\\{"locked":\\{"lastModified":)(\\d+)/$1 . ($ENV{SCENARIO} eq "older" ? 0 : $2+1)/e' "$dir/flake.lock"
   fi
   exit 0
@@ -146,6 +155,7 @@ if [ "$1" = profile ]; then
 fi
 [ "$SCENARIO" != build ] || exit 2
 case "$*" in *'#cli '*) [ "$SCENARIO" != 'cli build' ] || exit 2;; esac
+case "$*" in *'#tools '*) [ "$SCENARIO" != 'mac build' ] || exit 2;; esac
 case " $* " in
   *" --profile "*)
     if [ "$SCENARIO" = inactive ]; then exit 0; fi
@@ -188,10 +198,12 @@ mock.module(${JSON.stringify(join(import.meta.dir, "release-feeds.ts"))}, () => 
   if (process.env.SCENARIO === "checksum") return {...current, hash:"sha256-drift"};
   if (process.env.SCENARIO === "prerelease") return {...current, version:"5.4.3-rc1"};
   if (process.env.SCENARIO === "older pin") return {...current, version:"5.4.1"};
+  if (process.env.SCENARIO.startsWith("mac ")) return current;
   return process.env.SCENARIO === "recipe" || process.env.SCENARIO === "transport" ? current : updated;
 }}));
 import { updateReleases } from ${JSON.stringify(join(import.meta.dir, "nix-releases.ts"))};
-const project = {root:process.env.HOME + "/nix",snapshot:["dirty","repeat"].includes(process.env.SCENARIO) ? undefined : process.env.HOME + "/snapshot",profile:process.env.HOME + "/profile",platform:"linux",arch:process.env.SCENARIO === "developer" ? "x64" : "arm64"};
+const platform = process.env.SCENARIO.startsWith("mac ") ? "darwin" : "linux";
+const project = {root:process.env.HOME + "/nix",snapshot:["dirty","repeat"].includes(process.env.SCENARIO) ? undefined : process.env.HOME + "/snapshot",profile:process.env.HOME + "/profile",platform,arch:process.env.SCENARIO === "developer" ? "x64" : "arm64"};
 await updateReleases(project);
 if (process.env.SCENARIO === "repeat") await updateReleases(project);
 `,
@@ -224,6 +236,24 @@ test("with a symlinked TMPDIR the verified upgrade publishes only changed files 
   expect(nodes.runtimesPkgs.locked.lastModified).toBe(1);
   expect(nodes.hadolintPkgs.locked.lastModified).toBe(1);
   expect(nodes.masPkgs.locked.lastModified).toBe(1);
+  expect(nodes.macPkgs.locked.lastModified).toBe(1);
+});
+
+test("macOS advances the GNU tools recipe even when the app versions are unchanged", () => {
+  const { root, snapshot, result } = fixture("mac recipe");
+  expect(result.exitCode, result.stderr.toString()).toBe(0);
+  expect(JSON.parse(read(join(root, "flake.lock"))).nodes.macPkgs.locked.lastModified).toBe(2);
+  expect(read(join(snapshot, "flake.lock"))).toBe(read(join(root, "flake.lock")));
+  expect(JSON.parse(read(join(root, "mac-tools/darwin.json"))).ax).toEqual(pin);
+});
+
+test("a failed macOS tools build retains the previous recipe while regular packages advance", () => {
+  const { root, result } = fixture("mac build");
+  expect(result.exitCode).not.toBe(0);
+  expect(result.stderr.toString()).toContain("#tools");
+  const nodes = JSON.parse(read(join(root, "flake.lock"))).nodes;
+  expect(nodes.macPkgs.locked.lastModified).toBe(1);
+  expect(nodes.nixpkgs.locked.lastModified).toBe(2);
 });
 
 test("Git recipe-only updates are verified without changing Git pins", () => {

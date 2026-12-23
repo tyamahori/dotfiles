@@ -26,7 +26,7 @@ const NIX_TO_BREW: Record<string, string | string[]> = {
     "cask:session-manager-plugin",
     "cask:gwscli",
   ],
-  "nix:tools": ["gnu-sed", "coreutils", "ax", "sentry", "cask:sonarqube-cli"],
+  "nix:tools": ["gnu-sed", "coreutils", "diffutils", "ax", "sentry", "cask:sonarqube-cli"],
   awscli2: "awscli",
   bashInteractive: "bash",
   "nix:git": "git",

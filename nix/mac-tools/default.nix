@@ -23,6 +23,12 @@ in pkgs.runCommand "mac-tools-v1" {
     ln -s "g$name" "$out/bin/$name"
   done
   ln -s ${pkgs.gnused}/bin/sed "$out/bin/gsed"
+  ln -s ${pkgs.diffutils}/bin/diff "$out/bin/gdiff"
+  printf 'a \n' > spaced
+  printf 'a\n' > plain
+  "$out/bin/gdiff" -Z spaced plain
+  "$out/bin/gsed" -z 's/ //g' spaced | "$out/bin/gdiff" - plain
+  test "$("$out/bin/gdate" -u -d @0 +%F)" = 1970-01-01
   mkdir -p "$out/share/man/man1"
   ln -s ${pkgs.gnused}/share/man/man1/sed.1.gz "$out/share/man/man1/gsed.1.gz"
   # nixpkgs omits this completion to avoid a collision with tmuxp.

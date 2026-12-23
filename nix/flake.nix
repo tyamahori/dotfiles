@@ -11,7 +11,7 @@
     developerPkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
     semgrepPkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
     cliPkgs.url = "github:NixOS/nixpkgs/1e69be93f90631933f1b6cb823bc985c152d2575";
-    macPkgs.url = "github:NixOS/nixpkgs/1e69be93f90631933f1b6cb823bc985c152d2575";
+    macPkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
   };
 
   outputs = inputs:
