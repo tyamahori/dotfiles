@@ -118,7 +118,7 @@ launchctl print-disabled "gui/$(id -u)"
 | `~/.jbcontext/` | 本体、config.json、JetBrains AIトークン | 復元しない（5節。残っている環境だけにある） |
 | `~/.omp/agent/agent.db` ほか | OMPの資格情報とセッション履歴 | 再ログイン（履歴は持ち越さない） |
 | `~/.codex/auth.json` など各CLIの資格情報 | エージェントCLIのログイン状態 | 再ログイン |
-| `~/.openhack/` | OpenHack の設定、APIキー、スキャン/ペンテスト履歴 | 初回起動時のプロバイダ設定で再作成 |
+| `~/.openhack/`、`~/.openhack-team/`、`~/.openhack-personal/` | OpenHack の設定、APIキー、スキャン/ペンテスト履歴 | 初回起動時のプロバイダ設定で再作成 |
 | `git/sensitive-patterns.local` | pre-commitガードの追加パターン | 必要になったら再作成 |
 | `~/.wakeup` | 別プロジェクトのsleepwatcherフック | そのプロジェクト側の手順で再リンク |
 | launchdのdisable状態 | ジョブごとの有効と無効の選択 | 6節 |
@@ -150,4 +150,4 @@ sleepwatcher本体はBrewfileで入るが、サービスの起動は手動：`br
 | launchd | `launchctl list \| grep tyamahori` | 6節で選んだジョブだけが載る |
 | SonarQube | dotfiles内で`sonar-quality-gate` | ローカルServerが起動し、Quality Gateが返る |
 
-最終更新：2026-08-29（クリーンセットアップでの通し実行は未経験）。
+クリーンセットアップでの通し実行は未経験。

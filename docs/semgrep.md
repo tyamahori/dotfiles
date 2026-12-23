@@ -127,5 +127,3 @@ dotfilesを`~/dotfiles`へ配置済みなら通常は発生しない。
 
 `semgrep scan`はrule fileをparseできないと失敗する。
 指摘との区別は、出力末尾のScan Summaryとexit statusで判断する。
-
-最終更新日：2026-11-08

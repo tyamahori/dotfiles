@@ -14,7 +14,7 @@ import { introductions, skillLifecycle } from "./agent-reform-lifecycle.ts";
 const bytes = (text: string) => Buffer.byteLength(text);
 const read = (root: string, path: string) => readFileSync(join(root, path), "utf8");
 
-type Budget = { files: Record<string, number>; skillDescriptions: number };
+type Budget = { files: Record<string, number>; skillDescriptions: number; codexDeveloperInstructions: number };
 export const budget = (root: string) => JSON.parse(read(root, "agents/instruction-budget.json")) as Budget;
 
 /** Always-loaded files against their budget, and the sections of each by size. */

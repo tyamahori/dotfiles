@@ -4,5 +4,6 @@
     "omp/APPEND_SYSTEM.md": 2250,
     "AGENTS.md": 900
   },
-  "skillDescriptions": 10300
+  "skillDescriptions": 10300,
+  "codexDeveloperInstructions": 700
 }

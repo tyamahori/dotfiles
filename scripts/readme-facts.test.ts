@@ -164,3 +164,54 @@ test("README states how many scheduled and manual readings mac-clean keeps", () 
   expect(scheduledPrior + 1).toBe(scheduledKept);
   expect(manualSlice).toBe(manualKept);
 });
+
+test("README quotes the Claude Code apt upgrade as update-tools prints it", () => {
+  const quoted = capture(read("README.md").replace(/\s+/g, " "), /upgrade with `(sudo apt[^`]+claude-code)`/, "README");
+  expect(read("scripts/update-tools")).toContain(`run: ${quoted}"`);
+});
+
+test("README counts the Strix skills agent-tools installs and the policy lists", () => {
+  const stated = number(capture(readme(), /all (\w+) skills from `usestrix\/strix`/, "README"));
+  const installed = [...read("scripts/agent-tools").matchAll(/^\s*"[\w-]+ usestrix\/strix"$/gm)].length;
+  const policy = JSON.parse(read("agents/skill-policy.json")).manualPacks.strix.length;
+  expect([installed, policy]).toEqual([stated, stated]);
+});
+
+test("README states the oxlint limits .oxlintrc.json sets", () => {
+  const stated = /complexity (\d+), nesting depth (\d+), (\d+)-line functions, (\d+) parameters/.exec(readme());
+  expect(stated).not.toBeNull();
+  const rules = JSON.parse(read(".oxlintrc.json")).rules;
+  const max = (rule: string) => rules[rule][1].max;
+  expect((stated as RegExpExecArray).slice(1).map(Number)).toEqual([
+    max("eslint/complexity"),
+    max("eslint/max-depth"),
+    max("eslint/max-lines-per-function"),
+    max("eslint/max-params"),
+  ]);
+});
+
+test("README states the Playwright versions tools/playwright pins", () => {
+  const pinned = JSON.parse(read("tools/playwright/package.json")).devDependencies as Record<string, string>;
+  const stated = Object.fromEntries(
+    [...readme().matchAll(/`(@playwright\/(?:cli|mcp))@(\d+\.\d+\.\d+)`/g)].map((match) => [match[1], match[2]]),
+  );
+  expect(stated).toEqual(pinned);
+});
+
+test("README states the diff size below which commit-msg-why accepts a subject-only message", () => {
+  const stated = capture(readme(), /subject-only messages for changes over (\d+) lines/, "README");
+  const coded = capture(read("git/global-hooks/checks/commit-msg-why"), /\(\(changed <= (\d+)\)\)/, "commit-msg-why");
+  expect(stated).toBe(coded);
+});
+
+test("README states mac-clean's ranking size and its notification thresholds", () => {
+  const text = readme();
+  const top = number(capture(text, /ranks the (\w+) largest increases/, "README"));
+  expect(read("scripts/mac-clean.ts")).toContain(`.slice(0, ${top})`);
+  const [upper, lower] = capture(text, /\(below (\d+ GB or below \d+) GB\)/, "README").split(" GB or below ");
+  const growth = capture(text, /grows by at least (\d+) GB in a week/, "README");
+  const storage = read("scripts/mac-storage.ts");
+  expect(storage).toContain(`free < ${lower}e9`);
+  expect(storage).toContain(`free < ${upper}e9`);
+  expect(storage).toContain(`bytes >= ${growth}e9`);
+});
