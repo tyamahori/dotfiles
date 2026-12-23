@@ -1385,8 +1385,9 @@ duplicate silently shadows the brew copy and forks behavior.
   `nix/packages.nix` selects recipes and `nix/flake.lock` pins them. Run
   `./scripts/nix-setup` and open a new shell. The default Nix profile stays
   separate. `update-tools` keeps old generations and does not run Nix GC.
-  On macOS, Nix also supplies GnuPG 2.5, NSS tools (`certutil`), OpenSSL 4.1,
-  WebP, LZ4, XZ and Zstandard. GnuPG uses a macOS dialog by default. For
+  On macOS, Nix also supplies `aws2-wrap`, `rclone`, GnuPG 2.5, NSS tools
+  (`certutil`), OpenSSL 4.1, WebP, LZ4, XZ and Zstandard.
+  GnuPG uses a macOS dialog by default. For
   terminal-only sessions, the profile also provides `bin/pinentry` (curses).
   For Java on macOS, set the IDE's JDK home to
   `~/.local/state/nix/profiles/dotfiles/libexec/jdk` (JDK 27).
@@ -1470,8 +1471,8 @@ duplicate silently shadows the brew copy and forks behavior.
   binaries on macOS and Linux. It builds gawk, Poppler and FFmpeg from source.
   HarfBuzz follows stable releases on Linux but stays on nixpkgs on macOS
   because 15.2.0 fails CoreText tests. The macOS FFmpeg build lacks the
-  `yadif_videotoolbox` filter and `libcurl` protocol. Nix provides `hb-shape`
-  and `hb-subset` but not `hb-view`, `hb-raster` or `hb-vector` on macOS.
+  `yadif_videotoolbox` filter and `libcurl` protocol. On macOS, Nix provides
+  `hb-info`, `hb-shape`, `hb-subset`, `hb-view`, `hb-raster` and `hb-vector`.
   Run `./scripts/nix-setup` and open a new shell. Check `type -a dotnet ffmpeg`
   and `dotnet --list-runtimes`. Zsh sets `DOTNET_ROOT` for apphosts unless
   already set. Before the next `update-tools`, check `brew list` for old copies

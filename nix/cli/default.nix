@@ -5,7 +5,11 @@ let
   source = import ./source.nix pkgs pins;
   cloud = import ./cloud.nix pkgs pins;
   # 15.2.0 fails the CoreText shaping tests on macOS.
-  harfbuzz = if pkgs.stdenv.hostPlatform.isDarwin then pkgs.harfbuzz else source.harfbuzz;
+  harfbuzz = if pkgs.stdenv.hostPlatform.isDarwin then pkgs.harfbuzz.override {
+    withCairo = true;
+    withRaster = true;
+    withVector = true;
+  } else source.harfbuzz;
 in pkgs.buildEnv {
   name = "upstream-cli-v1";
   pathsToLink = [ "/bin" "/share/dotnet" ];
