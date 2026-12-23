@@ -632,8 +632,9 @@ commands cannot read `.env` files: `sandbox.filesystem.denyRead` plus the
 outside it through the regular permission flow, where `denyRead` no longer
 applies. `excludedCommands` keeps a few commands
 outside: `docker *` (Docker cannot run in the sandbox) and `make *` (caps
-reaches Docker through `make`), plus `gh *` and the `git` subcommands listed
-in `claude/settings.json`, which fail inside it (`gh` cannot read its denied
+reaches Docker through `make`), plus `gh *`, the four read-only PR commands
+below, and the `git` subcommands listed in `claude/settings.json`. These fail
+inside it (`gh` cannot read its denied
 `hosts.yml`, and SSH remotes fail under the macOS sandbox). Excluded commands follow the regular permission flow:
 those matching a `permissions.allow` rule (`gh api *`, `gh pr *`,
 `git fetch *`, `git pull *`, `docker compose *`, `docker exec *`, ...) run
@@ -774,6 +775,25 @@ at `~/.gemini/config/plugins/dotfiles`); OMP uses extensions in
   `handoff_switch` tool, the extension fills `/handoff-switch <path>` into
   the editor after the current response and submits it, which opens a fresh
   session and feeds it the note.
+- **Read-only PR commands** — `scripts/link` installs four commands that use
+  the existing `gh` login. Run `pr-status 123` for the base and head SHAs,
+  checks, review and merge state; `pr-comments 123` for unresolved threads
+  with replies and the PR conversation; `pr-failures 123` for failed checks
+  and failed-step logs from GitHub Actions; `pr-wait 123` to return the
+  status when the head, CI conclusion, reviews, comments or open threads
+  change. Closed and merged PRs return immediately. Append `-R owner/repo`
+  for another repository, then `--interval 60` to change the wait interval
+  (default 300 seconds). Each prints JSON; a nonzero exit means retrieval
+  failed. A null CI state or log means no result is available. Cancelled
+  and stale checks are not failed jobs; use `ci` for the overall result.
+  For long logs, `log` and `tail` are excerpts with `omittedBytes` removed.
+  Use `gh run view -R owner/repo --job <jobId> --log-failed` for the full
+  failed steps. A log fetch error sets `logError: true` and exits nonzero
+  but preserves the other jobs. The summary does not authorize merging.
+  Claude Code, Codex and Antigravity CLI allow these four commands without
+  prompting. Claude Code also excludes them from its sandbox for `gh` access.
+  In Antigravity, request the same command outside the sandbox if necessary.
+  Restart OMP after updating so `pr-wait` runs without a tool timeout.
 - **done contract** — `scripts/done-contract` lets the agent declare a task's
   goal, acceptance checks, and scope before the first edit; the `Stop` hook
   (Claude Code, Codex, Grok Build, Antigravity CLI) and

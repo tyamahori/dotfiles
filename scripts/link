@@ -296,6 +296,9 @@ ln -snfv "${REPO_ROOT}/scripts/tool-restart" "$HOME/.local/bin/tool-restart"
 ln -snfv "${REPO_ROOT}/scripts/update-tools" "$HOME/.local/bin/update-tools"
 ln -snfv "${REPO_ROOT}/scripts/agent-eval" "$HOME/.local/bin/agent-eval"
 ln -snfv "${REPO_ROOT}/scripts/done-contract" "$HOME/.local/bin/done-contract"
+for command_name in pr-status pr-comments pr-failures pr-wait; do
+	ln -snfv "${REPO_ROOT}/scripts/pr-cli" "$HOME/.local/bin/$command_name"
+done
 ln -snfv "${REPO_ROOT}/scripts/agent-batch" "$HOME/.local/bin/agent-batch"
 ln -snfv "${REPO_ROOT}/scripts/agent-reform" "$HOME/.local/bin/agent-reform"
 mkdir -p "$HOME/.codex"

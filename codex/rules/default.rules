@@ -52,6 +52,10 @@ prefix_rule(
 prefix_rule(pattern=["git", "reset", "--hard"], decision="prompt")
 prefix_rule(pattern=["git", "clean"], decision="prompt")
 prefix_rule(pattern=["gh", "pr"], decision="allow", match=["gh pr merge 1", "gh pr close 1"])
+prefix_rule(pattern=["pr-comments"], decision="allow", match=["pr-comments 1"])
+prefix_rule(pattern=["pr-failures"], decision="allow", match=["pr-failures 1"])
+prefix_rule(pattern=["pr-status"], decision="allow", match=["pr-status 1 -R owner/repo"])
+prefix_rule(pattern=["pr-wait"], decision="allow", match=["pr-wait 1 --interval 60"])
 
 # Agent collaboration (omp-herdr-collab): peers are driven through herdr.
 prefix_rule(pattern=["herdr"], decision="allow")

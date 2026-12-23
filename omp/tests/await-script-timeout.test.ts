@@ -33,16 +33,20 @@ test("short sync checks and named services are left alone", () => {
 
 test("commands that only name an await script stay synchronous", () => {
   for (const command of [
-    "shellcheck agents/skills/github-pr-respond/scripts/await-pr-change.sh",
-    "git add scripts/await-pr-change.sh",
-    "chmod +x ./await-pr-change.sh",
-    'git commit -m "fix await-pr-change.sh typo"',
+    "shellcheck scripts/await-event.sh",
+    "git add scripts/await-event.sh",
+    "chmod +x ./await-event.sh",
+    'git commit -m "fix await-event.sh typo"',
+    "echo pr-wait",
+    "pr-status 1",
+    "pr-wait-other 1",
   ]) {
     expect(call({ command })).toBeUndefined();
   }
   // ...while running it after another command still counts.
-  const chained = "cd ~/repo && ./scripts/await-pr-change.sh o r 1";
-  expect(call({ command: chained })?.input).toEqual({ command: chained, timeout: 0 });
+  for (const command of ["cd ~/repo && ./scripts/await-event.sh", "pr-wait 1 -R o/r &", "~/.local/bin/pr-wait 2"]) {
+    expect(call({ command })?.input).toEqual({ command, timeout: 0 });
+  }
 });
 
 test("named finite jobs drop name and ready instead of being rejected", () => {

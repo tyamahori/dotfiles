@@ -329,6 +329,10 @@
       "Bash(gh pr *)",
       "Bash(gh repo *)",
       "Bash(gh run *)",
+      "Bash(pr-comments *)",
+      "Bash(pr-failures *)",
+      "Bash(pr-status *)",
+      "Bash(pr-wait *)",
       "Bash(claude mcp *)",
       "Bash(codex exec *)",
       "Bash(docker compose *)",
@@ -397,7 +401,11 @@
       "git pull *",
       "git push *",
       "git worktree *",
-      "make *"
+      "make *",
+      "pr-comments *",
+      "pr-failures *",
+      "pr-status *",
+      "pr-wait *"
     ],
     "filesystem": {
       "denyRead": [

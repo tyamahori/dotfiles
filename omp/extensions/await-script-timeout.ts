@@ -1,11 +1,11 @@
-// `await-*.sh`(イベントや状態変化が起きるまで終わらない待機スクリプト)を呼ぶ bash を、
+// `pr-wait` と `await-*.sh`（イベントや状態変化を待つコマンド）を呼ぶ bash を、
 // 常にタイムアウト無効で実行させる。omp 19.4.10 で bash は `async` を受け付けなくなった
 // ので、モデルが付けた `async` も外す。
 // bash の既定タイムアウト(300秒)で待機が切られると、変化がないのに結果配信で
 // セッションが起き、context 全体を読み直すターンが数分おきに積み上がる
 // (2026-10-01〜02 の見張りで 341 回起床し、イベントは約 5 回だった)。
 // skill に「timeout: 0 を付ける」と書くだけでは、モデルが引数を落とし続けたので、
-// ここで引数を書き換える。対象を await-*.sh に限るのは、一般の async ジョブは
+// ここで引数を書き換える。対象を待機コマンドに限るのは、一般の async ジョブは
 // ハングしたときにタイムアウトで止まってほしいからである(wait-ready.sh のような
 // 数秒で返る同期チェックと名前で区別する)。
 //
@@ -14,7 +14,7 @@
 // モデルは有限ジョブに名札を付けるつもりで name を足しており、拒否のあとは name を
 // 外して同じコマンドを送り直していた。その再試行を省くため name と、サービス専用の
 // ready を外す。別の extension に分けないのは、
-// name を外した後の入力に await-*.sh の規則を当てる順序を保証するためである。
+// name を外した後の入力に待機の規則を当てる順序を保証するためである。
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -25,14 +25,14 @@ type ExtensionHandlerApi = {
 };
 
 // スクリプトを実行する位置(行頭か ; & | ( の直後。bash などの前置きは可)の
-// await-*.sh だけを対象にする。git add・shellcheck・コミットメッセージのように
+// 待機コマンドだけを対象にする。git add・shellcheck・コミットメッセージのように
 // 名前に触れるだけのコマンドまで、タイムアウトなしの async にしないため。
 function runsAwaitScript(command: string): boolean {
   return command.split(/[;&|(\n]/).some((segment) => {
     const words = segment.trim().replace(/^(?:(?:bash|sh|zsh|exec|nohup)\s+)+/, "");
     const quote = words[0];
     const script = quote === '"' || quote === "'" ? words.slice(1, words.indexOf(quote, 1)) : words.split(/\s/, 1)[0];
-    return /(?:^|\/)await-[\w-]+\.sh$/.test(script);
+    return /(?:^|\/)(?:await-[\w-]+\.sh|pr-wait)$/.test(script);
   });
 }
 

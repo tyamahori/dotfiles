@@ -164,6 +164,23 @@ test("each rule of the policy check rejects the nearest wrong input", () => {
   ).toEqual(["~/.agents/skills/a/SKILL.md", "~/.agents/skills/b/SKILL.md"]);
 });
 
+test("Claude and Antigravity allow exactly four pr-* commands and keep gh credentials denied", () => {
+  const commands = ["pr-comments", "pr-failures", "pr-status", "pr-wait"];
+  const claude = JSON.parse(readFileSync(resolve(repoRoot, "claude/settings.json"), "utf8"));
+  const agy = JSON.parse(readFileSync(resolve(repoRoot, "antigravity/permissions.json"), "utf8"));
+  expect(claude.permissions.allow.filter((s: string) => s.startsWith("Bash(pr-")).sort()).toEqual(
+    commands.map((s) => `Bash(${s} *)`),
+  );
+  expect(claude.sandbox.excludedCommands.filter((s: string) => s.startsWith("pr-")).sort()).toEqual(
+    commands.map((s) => `${s} *`),
+  );
+  expect(claude.permissions.deny).toContain("Read(~/.config/gh/hosts.yml)");
+  expect(agy.permissions.allow.filter((s: string) => s.startsWith("command(pr-")).sort()).toEqual(
+    commands.map((s) => `command(${s})`),
+  );
+  expect(agy.permissions.deny).toContain("read_file(@HOME@/.config/gh)");
+});
+
 test("antigravity permissions allow shared skill symlink targets and scoped CLIs without opening dangerous commands", () => {
   const perms = JSON.parse(readFileSync(resolve(repoRoot, "antigravity/permissions.json"), "utf8")) as {
     permissions: { allow: string[]; ask: string[]; deny: string[] };

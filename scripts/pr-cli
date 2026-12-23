@@ -1,0 +1,3 @@
+#!/bin/bash
+# Called through the four pr-* links. Never load a project's Bun config or .env.
+exec bun run --config=/dev/null --no-install --no-env-file "$(dirname "$(realpath "$0")")/pr-cli.ts" "${0##*/}" "$@"

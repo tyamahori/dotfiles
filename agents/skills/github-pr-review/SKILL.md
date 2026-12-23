@@ -20,8 +20,10 @@ description: GitHub PR へレビューを投稿するときに使う。PR の固
 
 ## 1. PR を固定する
 
-1. merged / closed になっていないか、対象スレッドが解決済みでないかを確認する。
-   GitHub API が返す `base.sha` と `head.sha` を記録し、この2つの SHA 間の差分を
+1. `pr-status <N> [-R owner/repo]` で `state` が OPEN かを確認し、`pr-comments <N>`
+   で対象の未解決スレッドを確認する。別リポジトリでは両方に `-R owner/repo` を付ける。
+   取得失敗を未解決ゼロと扱わない。`pr-status` の `base` と `head` をそれぞれ
+   `base.sha` と `head.sha` として記録し、この2つの SHA 間の差分を
    対象として固定する。ローカルの未コミット変更は対象に含めない。
 2. 差分は固定した base 基準で読む。base は main とは限らない（develop 宛ての PR
    もある）。`git diff <base.sha> <head.sha>` のように両方を固定 SHA で指定し、
@@ -29,8 +31,9 @@ description: GitHub PR へレビューを投稿するときに使う。PR の固
    で読む。ローカルの base や head のブランチ先端、現在の作業ツリーを比較元・
    比較先にしてはならない。
 3. 既存の議論と作者の説明を全件確認する。PR 本文と、各コミットの件名だけで
-   なく本文も読む。`--paginate` を付けてレビュー、レビュー本文に紐づくインライン
-   コメント、通常の PR コメントをすべて取得する。変更ファイルに適用される
+   なく本文も読む。通常の PR コメントは `pr-comments` の `comments` で確認する。
+   `threads` は未解決だけなので、`gh api --paginate` でレビューと解決済みを含む
+   インラインコメントをすべて取得する。変更ファイルに適用される
    `REVIEW.md`・`CLAUDE.md`・`AGENTS.md`（`## Code Review Rules` などのレビュー
    規則）も読む。サブディレクトリのものはその配下のファイルにだけ適用する。
    これらは `verified-review` の手順 2 でルールの出典になり、手順 6 で重複を
