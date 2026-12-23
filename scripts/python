@@ -9,11 +9,8 @@ if ! command -v uv >/dev/null 2>&1; then
 	exit 1
 fi
 
-# Install the latest available CPython and register it as the global
-# python / python3. uv writes the shims to ~/.local/bin, which .zprofile puts
-# ahead of other pythons (e.g. the nix one) on PATH.
-# --preview-features silences the "experimental" notice on --default.
-uv python install --default --preview-features python-install-default
+# Request Python 3 explicitly so a project's .python-version cannot pin the global default.
+uv python install 3 --upgrade --default --preview-features python-install-default
 
 # Debug adapter for OMP's debug tool (Python targets). Go uses delve from
 # scripts/nix-setup; there is no uv-managed equivalent, so debugpy lives here.

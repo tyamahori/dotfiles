@@ -6,17 +6,11 @@ const root = resolve(import.meta.dir, "..");
 
 type NixPackages = { common: string[]; darwin: string[] };
 
-// Homebrew dependencies of the Brewfile, OpenJDK and Python (homebrew/brew.env).
+// Homebrew build dependencies of the Brewfile (homebrew/brew.env).
 const ALLOWED_BREW_BUILD_DEPS: Record<string, true> = {
   go: true,
   cmake: true,
   nodejs: true,
-  harfbuzz: true,
-  lz4: true,
-  "openssl@4": true,
-  webp: true,
-  xz: true,
-  zstd: true,
 };
 
 // Nix attributes whose Homebrew counterpart has a different formula name or
@@ -55,6 +49,7 @@ const NIX_TO_BREW: Record<string, string | string[]> = {
   gnumake: "make",
   gnupg_25_experimental: "gnupg",
   "google-cloud-sdk": "cask:gcloud-cli",
+  jdk27: "openjdk",
   libwebp: "webp",
   nss_latest: "nss",
   openssl_4_1: "openssl@4",

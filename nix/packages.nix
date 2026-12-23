@@ -6,6 +6,10 @@ let
   # Release downloads and the Biome schema must advance with their CI pins.
   package = name:
     if name == "mas" then inputs.masPkgs.legacyPackages.${system}.mas
+    else if name == "jdk27" then p.linkFarm "jdk27-profile" {
+      bin = "${p.jdk27.home}/bin";
+      "libexec/jdk" = p.jdk27.home;
+    }
     else if name == "nss_latest" then p.nss_latest.tools
     else if ci ? ${name} then
       let

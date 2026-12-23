@@ -1367,10 +1367,12 @@ duplicate silently shadows the brew copy and forks behavior.
   On macOS, Nix also supplies GnuPG 2.5, NSS tools (`certutil`), OpenSSL 4.1,
   WebP, LZ4, XZ and Zstandard. GnuPG uses a macOS dialog by default. For
   terminal-only sessions, the profile also provides `bin/pinentry` (curses).
-  Keep the Homebrew libraries required by OpenJDK or Python.
-  Before removing either runtime,
-  check IDE SDK paths and virtual environments: `brew autoremove --dry-run`
-  cannot see those references.
+  For Java on macOS, set the IDE's JDK home to
+  `~/.local/state/nix/profiles/dotfiles/libexec/jdk` (JDK 27).
+  `update-tools` sets global `python` and `python3` to the latest stable
+  Python 3 available through uv. Project `.python-version` files still apply
+  to `uv run`. Before removing an old runtime, check IDE SDK paths and
+  virtual environments: `brew autoremove --dry-run` cannot see those references.
   Nix supplies `sonar-scanner` on macOS and Linux. The macOS quality gate
   still runs its scanner in a container; `sonar` is a separate CLI.
   To switch binaries back, run
@@ -1426,7 +1428,6 @@ duplicate silently shadows the brew copy and forks behavior.
   because 15.2.0 fails CoreText tests. The macOS FFmpeg build lacks the
   `yadif_videotoolbox` filter and `libcurl` protocol. Nix provides `hb-shape`
   and `hb-subset` but not `hb-view`, `hb-raster` or `hb-vector` on macOS.
-  Keep Homebrew HarfBuzz if you need those tools or OpenJDK depends on it.
   Run `./scripts/nix-setup` and open a new shell. Check `type -a dotnet ffmpeg`
   and `dotnet --list-runtimes`. Zsh sets `DOTNET_ROOT` for apphosts unless
   already set. Before the next `update-tools`, check `brew list` for old copies
