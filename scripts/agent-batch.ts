@@ -63,12 +63,25 @@ function strings(value: unknown, field: string): string[] {
   return value as string[];
 }
 
+function frontMatter(path: string, text: string): Record<string, unknown> {
+  try {
+    const meta = Bun.YAML.parse(text);
+    if (meta !== null && typeof meta === "object" && !Array.isArray(meta)) return meta as Record<string, unknown>;
+  } catch (error) {
+    // A YAML mistake is the brief's author's to fix, not a crash of the runner.
+    throw new UsageError(
+      `${path}: the front matter is not valid YAML: ${error instanceof Error ? error.message : error}`,
+    );
+  }
+  throw new UsageError(`${path}: the front matter must be a YAML mapping (goal, checks, scope)`);
+}
+
 export function parseBrief(path: string): Brief {
   const slug = basename(path).replace(/\.md$/, "");
   if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) throw new UsageError(`${path}: name the brief <lowercase-and-dashes>.md`);
   const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(readFileSync(path, "utf8"));
   if (!match) throw new UsageError(`${path}: a brief starts with a front matter block (goal, checks, scope)`);
-  const meta = Bun.YAML.parse(match[1]) as Record<string, unknown>;
+  const meta = frontMatter(path, match[1]);
   if (typeof meta.goal !== "string" || !meta.goal.trim()) throw new UsageError(`${path}: goal is required`);
   if (!match[2].trim()) throw new UsageError(`${path}: the body, which is the prompt, is empty`);
   const checks = strings(meta.checks, "checks");
@@ -274,6 +287,15 @@ function numberFlag(flags: Map<string, string>, name: string, fallback: number):
   return value;
 }
 
+/** How many agents run at once: below one, no worker would start and the summary would have no rows. */
+function jobsFlag(flags: Map<string, string>): number {
+  const value = numberFlag(flags, "--jobs", 3);
+  if (!Number.isInteger(value)) throw new UsageError("--jobs takes a whole number, 1 or more");
+  return value;
+}
+
+const OPTIONS = new Set(["--agent", "--agent-cmd", "--jobs", "--timeout-minutes", "--help"]);
+
 function agentCommand(flags: Map<string, string>): string[] {
   const custom = flags.get("--agent-cmd");
   const agent = custom ? custom.trim().split(/\s+/) : AGENTS[flags.get("--agent") ?? "claude"];
@@ -282,16 +304,26 @@ function agentCommand(flags: Map<string, string>): string[] {
   return agent;
 }
 
-async function main(args: string[]): Promise<number> {
+function parseArgs(args: string[]): { flags: Map<string, string>; briefs: string[] } {
   const flags = new Map<string, string>();
   const briefs: string[] = [];
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
-    if (arg.startsWith("--")) {
-      index += 1;
-      flags.set(arg, args[index] ?? "");
-    } else briefs.push(resolve(arg));
+    if (!arg.startsWith("--")) {
+      briefs.push(resolve(arg));
+      continue;
+    }
+    // An unknown option used to be dropped together with the argument after it,
+    // so a mistyped flag in front of a brief skipped that brief and ran the rest.
+    if (!OPTIONS.has(arg)) throw new UsageError(`unknown option ${arg}; see agent-batch --help`);
+    index += 1;
+    flags.set(arg, args[index] ?? "");
   }
+  return { flags, briefs };
+}
+
+async function main(args: string[]): Promise<number> {
+  const { flags, briefs } = parseArgs(args);
   if (briefs.length === 0 || flags.has("--help")) throw new UsageError(USAGE);
   const missing = briefs.find((brief) => !existsSync(brief));
   if (missing) throw new UsageError(`no such brief: ${missing}`);
@@ -309,7 +341,7 @@ async function main(args: string[]): Promise<number> {
   const settings: Settings = {
     root: top.output,
     agent: agentCommand(flags),
-    jobs: numberFlag(flags, "--jobs", 3),
+    jobs: jobsFlag(flags),
     timeoutMinutes: numberFlag(flags, "--timeout-minutes", 60),
   };
   console.error("agent-batch: keep this machine awake (lid open) until the summary prints.");

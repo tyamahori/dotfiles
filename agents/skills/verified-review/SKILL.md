@@ -147,7 +147,7 @@ SHA のコードと検証の再実行で行う。rebase だけの書換えなら
 | GitHub の PR | `github-pr-review`（SHA 固定、スレッド、ラベル、投稿、配送確認） | 手順 2〜7 |
 | ローカルの差分・ブランチ・コミット | この skill 単独。報告は手順 8 の形で会話に返す | 全手順 |
 | Herdr の cross-review（reviewer 側） | `omp-herdr-collab` の reviewer 手順（台帳の形式） | 手順 2〜7 |
-| Copilot review の前 | `copilot-preflight`（契約の掃き出しと履歴の集計） | 全手順 |
+| Copilot review の前 | `copilot-preflight`（対象の固定と履歴の集計） | 手順 2〜8 |
 | 設計文書 | `software-design` の `references/design-docs.md` | 使わない（動かす対象がない） |
 
 レビューはコードを変更しない。修正まで行うのは明示的に頼まれたときだけで、

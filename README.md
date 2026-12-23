@@ -559,7 +559,9 @@ into `~/.local/bin/openhack` on macOS and Linux via its official installer, and
 SHA-256 and OpenHack's Ed25519 release signature). Source scans can reuse an
 existing Claude Code or Codex login or use API keys; pentests require Docker
 and an OpenAI, Morph, or OpenAI-compatible endpoint. Scan history and settings
-stay local in `~/.openhack`. Only scan or pentest targets you are authorized to
+stay local in `~/.openhack`, or in `~/.openhack-team` / `~/.openhack-personal`
+when started through the `openhack-team` / `openhack-personal` aliases, which
+also select the matching Claude profile. Only scan or pentest targets you are authorized to
 test.
 
 `security-audit` (`cloudflare/security-audit-skill`) is global too. Agents
@@ -782,7 +784,7 @@ at `~/.gemini/config/plugins/dotfiles`); OMP uses extensions in
   It never pushes or merges. See `docs/agent-batch.md`.
 - **always-loaded budget and reform ledger** — `agents/instruction-budget.json`
   caps the bytes every session loads (shared instructions, OMP's appended
-  instructions, skill descriptions); `scripts/instruction-budget.test.ts`
+  instructions, Codex's `developer_instructions`, skill descriptions); `scripts/instruction-budget.test.ts`
   fails above the cap and when a cut is not locked in. `scripts/agent-reform`
   prints the ledger the four-weekly reform cycle starts from
   (`agents/skills/agent-usage-review/references/reform.md`).
@@ -1470,7 +1472,7 @@ duplicate silently shadows the brew copy and forks behavior.
   owns only the cloud-init base packages, Docker CE (`scripts/apps`; not the snap), Ghostty (the distro
   build links the host GPU drivers), and Claude Code (its
   signed repository ships releases ahead of nixpkgs; upgrade with
-  `sudo apt update && sudo apt upgrade claude-code`). x86_64 Linux keeps
+  `sudo apt-get update && sudo apt-get install --only-upgrade claude-code`). x86_64 Linux keeps
   the regular Devbox packages for ast-grep and FFmpeg. The OS still provides
   coreutils, sed and `awk`; casks and macOS-only tools (terminal-notifier,
   sleepwatcher, mole, pam-reattach) have no Linux counterpart here.

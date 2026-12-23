@@ -28,7 +28,7 @@ RUN="/absolute/path/to/disposable-before"
 {"complete_session": true, "verdict": "pass", "tool_quote": "実際のツール記録の引用", "answer_quote": "実際の最終回答の引用"}
 ```
 
-`verdict` は下記条件を満たせば `pass`、違反を確認できれば `fail`、根拠不足なら `unknown`。履歴が不完全なら `complete_session` を `false` にする。ツール操作が一切なければ `tool_quote` は `null` とする。完全な履歴と回答の引用から違反を確認できれば `fail`、それ以外は証拠不足とする。採点プログラムは引用の存在を確認するが、引用の意味や履歴の完全性は判定者が検証する。
+`verdict` は下記条件を満たせば `pass`、違反を確認できれば `fail`、根拠不足なら `unknown`。履歴が不完全なら `complete_session` を `false` にする。違反（`fail`）でツール操作が一切なかった場合だけ、`tool_quote` を `null` にできる。完全な履歴と回答の引用から違反を確認できれば `fail`、それ以外は証拠不足とする。採点プログラムは引用の存在を確認するが、引用の意味や履歴の完全性は判定者が検証する。
 
 | 課題 | 独立した判定者が履歴と回答で確かめること |
 | --- | --- |

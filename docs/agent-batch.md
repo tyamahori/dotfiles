@@ -49,6 +49,8 @@ agent-batch --jobs 3 briefs/import-dedup.md briefs/export-header.md briefs/login
 | `--jobs N` | 3 | 同時に走らせる本数 |
 | `--timeout-minutes M` | 60 | 依頼一つあたりの制限時間。開始時刻と終了期限の時刻もプロンプトに添えてエージェントへ伝える |
 
+表にないオプション（綴りの誤りや `--jobs=2` の形）、1 未満や小数の `--jobs`、YAML として読めない front matter は、エージェントを起動する前に終了コード 2 で止まります。
+
 2本以上を渡すと、起動の前に scope の重なりを調べます。同じファイルを触れる組があれば、エージェントを一つも起動せず、ブランチも worktree も作らずに、終了コード 2 で止まります。stderr には組ごとに理由が出ます。
 
 ```

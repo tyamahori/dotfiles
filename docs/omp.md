@@ -703,7 +703,7 @@ authored skill 以外のサードパーティ skill は原則として dotfiles 
 例外は、機械共通のワークフローとして global に維持する skill です。宣言の正本は `scripts/agent-tools` の `global_skills` 配列で、新しいマシンでは `scripts/agent-tools` が未導入のものを入れます。
 個別の導入対象は[スキル早見表](skills.md)を参照してください。マーケティング用は一括で導入し、Plannotator 付属のスキルは専用インストーラーが入れます。macOS では `scripts/cli-setup` が Portless の CLI 本体を Bun で入れます。
 **diagnosing-bugs**（mattpocock/skills）は pstack 由来の Hillclimb と「前提を疑う」節を足したため、`agents/skills/` に vendoring し、差分を `local.patch` に置いています（README「Vendored third-party skills」）。
-更新はまとめて `npx -y skills@latest update -g` で行います。`@latest` を外すと、PATH 上の同名の別コマンドが実行されることがあります。
+更新はまとめて `npx -y skills@latest update -g -y` で行います。`@latest` を外すと、PATH 上の同名の別コマンドが実行されることがあります。
 sureforge は「Use SureForge for this task」（高リスクなら「in full mode」）と指示したときだけ使います。
 ローカル差分と `cross-reviewer` のレビューには `verified-review` を使い、PR への投稿には `github-pr-review` を使います。旧 `evidence-code-review` が残っていても、OMP は `skills.ignoredSkills` で読み込み対象から外します。隔離環境を作るときは `~/.omp/agent/skills` だけを複製せず、`~/.agents/skills` の `verified-review` も含めてください。
 

@@ -225,6 +225,16 @@
       "reason": "`hunk diff --watch` is the human's review surface; agents never launch it. Ask the user to open it (Herdr: cmd+r beside the current pane, cmd+shift+r in a new tab), then use the `hunk-review` skill against the live session."
     },
     {
+      "id": "hunk-comment-clear",
+      "matcher": "command",
+      "commands": [
+        { "executables": ["hunk"], "subcommand": "session comment clear", "noArgPattern": "^(?:-h|--help)$" }
+      ],
+      "clients": ["claude", "codex", "omp", "agy"],
+      "replacement": { "type": "native-tool" },
+      "reason": "`hunk session comment clear` is blocked: it deletes the review comments the user left in the live session. Address each comment and leave it in place; if the comments really should go, ask the user to clear them."
+    },
+    {
       "id": "playwright-close-all",
       "matcher": "command",
       "commands": [{ "executables": ["playwright-cli"], "anyArgPattern": "^(?:close-all|kill-all)$" }],

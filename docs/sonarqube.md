@@ -268,5 +268,3 @@ commandのexit statusと、失敗時に表示されるScanner logの`QUALITY GAT
 
 macOS で Devbox が提供する `sonar`（SonarQube CLI）は別のコマンドで、この Quality Gate では使わない。
 `sonar`のserverless analysisはSecrets detectionに限定されるため、通常の完了前検査を置き換えない。
-
-最終更新日：2026-12-14

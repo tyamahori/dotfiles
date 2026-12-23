@@ -22,7 +22,7 @@ npm install -g @openai/codex
 # Claude Code from Anthropic's signed apt repo, latest channel to match the
 # claude-code@latest cask. nixpkgs trails releases and the read-only store
 # blocks self-update; apt verifies the repo signature on every upgrade
-# (`sudo apt upgrade claude-code`). The key is checked against the fingerprint
+# (`sudo apt-get install --only-upgrade claude-code`). The key is checked against the fingerprint
 # published at code.claude.com/docs/en/setup before apt trusts it.
 claude_list=/etc/apt/sources.list.d/claude-code.list
 if [ ! -f "$claude_list" ]; then

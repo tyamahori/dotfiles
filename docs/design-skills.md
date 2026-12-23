@@ -60,7 +60,7 @@
 ## 導入と更新
 
 `frontend-design`（anthropics/skills）、`unslop`（heydamir/unslop）、`prototype`（emilkowalski/skills）、`archify` はサードパーティの global skill で、`scripts/agent-tools` の `global_skills` 配列で宣言しています。
-未導入のものは `scripts/agent-tools` が入れ、更新は他の global skill とまとめて `npx -y skills@latest update -g` で行います。
+未導入のものは `scripts/agent-tools` が入れ、更新は他の global skill とまとめて `npx -y skills@latest update -g -y` で行います。
 `--agent '*'` は付けません。50 個近い他ツールの dot ディレクトリに symlink を撒くためです。
 `prototype` は上流の `disable-model-invocation: true` を維持しており、OMP では `/skill:prototype` に対象と比べたい点を添えて呼び出します。
 比較中も元の事実と数値は固定し、架空のデータで埋めず、静止画や PDF でも意味が伝わる構成を保ちます。

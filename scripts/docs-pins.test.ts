@@ -204,10 +204,17 @@ test("docs/skills.md has one row for each authored skill", () => {
   expect(rows.toSorted()).toEqual(readdirSync(join(root, "agents/skills")).toSorted());
 });
 
-test("README quotes the global skills update exactly as update-tools runs it", () => {
-  const quoted = [...read("README.md").matchAll(/`(npx -y skills@latest update[^`]*)`/g)].map((match) => match[1]);
-  expect(quoted.length).toBeGreaterThan(0);
-  expect(quoted.filter((command) => !read("scripts/update-tools").includes(`run ${command}\n`))).toEqual([]);
+test("README and the guides quote the global skills update exactly as update-tools runs it", () => {
+  const guides = readdirSync(join(root, "docs"))
+    .filter((name) => name.endsWith(".md"))
+    .map((name) => `docs/${name}`);
+  const quoted = ["README.md", ...guides].flatMap((file) =>
+    [...read(file).matchAll(/`(npx -y skills@latest update[^`]*)`/g)].map((match) => `${file}: ${match[1]}`),
+  );
+  // README twice, and the three guides that send the reader to it.
+  expect(quoted.length).toBeGreaterThanOrEqual(4);
+  const runs = read("scripts/update-tools");
+  expect(quoted.filter((entry) => !runs.includes(`run ${entry.slice(entry.indexOf(": ") + 2)}\n`))).toEqual([]);
 });
 
 // `~/dotfiles/…` is how agent text names this repository from any working
@@ -302,4 +309,74 @@ test("docs/omp.md states the independent check's limits as the code has them", (
   const version = /^const VERSION = (\d+);$/m.exec(read("scripts/omp-quality-weekly.ts"))?.[1];
   expect(version).toBeDefined();
   expect(guide).toContain(`第 ${version} 版では`);
+});
+
+test("no guide carries a hand-written last-updated date", () => {
+  // Three guides had one, and each was months behind its own Git history.
+  const stamped = readdirSync(join(root, "docs"))
+    .filter((name) => name.endsWith(".md"))
+    .filter((name) => /最終更新日?[:：]/.test(read(`docs/${name}`)));
+  expect(stamped).toEqual([]);
+});
+
+test("README and the new-machine guide name every OpenHack state directory the shell aliases use", () => {
+  const homes = [...read("dotfiles/.zshrc").matchAll(/OPENHACK_HOME="\$HOME\/([\w.-]+)"/g)].map((match) => match[1]);
+  expect(homes.length).toBeGreaterThan(0);
+  for (const file of ["README.md", "docs/new-machine.md"]) {
+    const text = read(file);
+    expect(homes.filter((home) => !text.includes(`~/${home}`)).map((home) => `${file}: ~/${home}`)).toEqual([]);
+  }
+});
+
+test("each OMP agent file runs on a model role omp/config.yml defines", () => {
+  const config = read("omp/config.yml");
+  const agents = readdirSync(join(root, "omp/agents")).filter((name) => name.endsWith(".md"));
+  expect(agents.length).toBeGreaterThan(0);
+  const unknown = agents.flatMap((name) => {
+    const role = /^model: "@([\w-]+)"$/m.exec(read(`omp/agents/${name}`))?.[1];
+    return role === undefined || new RegExp(`^ {2,4}${role}: `, "m").test(config) ? [] : [`${name}: @${role}`];
+  });
+  expect(unknown).toEqual([]);
+});
+
+test("a cited step of verified-review is one of its numbered steps", () => {
+  // Other skills hand over by number ("手順 2〜7", "steps 2 to 7"); a step inserted
+  // into verified-review would shift every one of them without a failing check.
+  const steps = [...read("agents/skills/verified-review/SKILL.md").matchAll(/^(\d+)\. /gm)].map((match) =>
+    Number(match[1]),
+  );
+  expect(steps).toEqual(steps.map((_, index) => index + 1));
+  const citing = authoredSkillDocs().filter((file) => !file.endsWith("verified-review/SKILL.md"));
+  const cited = citing.flatMap((file) => {
+    const text = read(file);
+    if (!text.includes("verified-review")) return [];
+    const lines = text.split("\n").filter((line) => line.includes("verified-review"));
+    return lines.flatMap((line) =>
+      [...line.matchAll(/(?:手順 ?|steps? )(\d+)(?:(?:〜| to )(\d+))?/g)].flatMap((match) =>
+        [match[1], match[2]].filter((step) => step !== undefined).map((step) => ({ file, step: Number(step) })),
+      ),
+    );
+  });
+  expect(cited.length).toBeGreaterThanOrEqual(8);
+  expect(cited.filter(({ step }) => !steps.includes(step))).toEqual([]);
+  // The report is the step every caller borrows; it must stay where they point.
+  const report = /^(\d+)\. \*\*報告する。\*\*/m.exec(read("agents/skills/verified-review/SKILL.md"))?.[1];
+  expect(report).toBe("8");
+});
+
+test("the severity thresholds the review skills state are the ones review-flow.py enforces", () => {
+  const code = read("agents/skills/omp-herdr-collab/scripts/review-flow.py");
+  const high = /"high" if depth >= (\d+) else "mid" if product >= (\d+) else "low"/.exec(code);
+  expect(high).not.toBeNull();
+  const [, depth, product] = high as RegExpExecArray;
+  for (const file of [
+    "agents/skills/verified-review/SKILL.md",
+    "agents/skills/omp-herdr-collab/templates/reviewer-instructions.md",
+    "agents/skills/omp-herdr-collab/templates/reviewer-instructions-panel.md",
+  ]) {
+    const text = read(file).replace(/\s+/g, " ");
+    expect(
+      `${file}: ${new RegExp(`深刻度 ${depth} 以上は high、それ以外で積が? ?${product} 以上は mid`).test(text)}`,
+    ).toBe(`${file}: true`);
+  }
 });
