@@ -1,0 +1,34 @@
+#!/bin/bash
+set -euo pipefail
+
+if [[ $# != 0 || ! -e .git || $(git rev-parse --show-toplevel) != "$(pwd -P)" ]]; then
+	echo 'Run dev-env-init without arguments at the Git project root.' >&2
+	exit 1
+fi
+
+if [[ -e .envrc || -L .envrc || -L .tyamahori || -e .tyamahori/nix || -L .tyamahori/nix ]]; then
+	echo 'Existing .envrc, .tyamahori/nix or symlink; merge the templates manually.' >&2
+	exit 1
+fi
+for path in .envrc .tyamahori/nix/flake.nix .tyamahori/nix/flake.lock .direnv/flake-profile; do
+	if ! git check-ignore -q -- "$path"; then
+		echo "Not ignored by Git: $path. Check your global excludes first." >&2
+		exit 1
+	fi
+done
+
+# A missing sample or a failed download must leave the project ready to retry.
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+# Nix path inputs reject symlink ancestors such as /var on macOS.
+stage=$(cd "$stage" && pwd -P)
+mkdir "$stage/nix"
+cp "$HOME/.envrc.sample" "$stage/.envrc"
+cp "$HOME/.flake.nix.sample" "$stage/nix/flake.nix"
+nix flake lock "path:$stage/nix"
+
+mkdir -p .tyamahori
+mkdir .tyamahori/nix
+mv "$stage/nix/flake.nix" "$stage/nix/flake.lock" .tyamahori/nix/
+mv -n "$stage/.envrc" .envrc
+echo 'Review .envrc and customize .tyamahori/nix/flake.nix, then run direnv allow.'

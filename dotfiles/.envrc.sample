@@ -1,7 +1,6 @@
-# Select a shell from the trusted dotfiles checkout, not the project's flake.
 set -e
-watch_file "$HOME/dotfiles/nix/flake.nix" "$HOME/dotfiles/nix/flake.lock"
-use flake "path:$HOME/dotfiles/nix#php85" --no-update-lock-file
+watch_file .tyamahori/nix/flake.nix .tyamahori/nix/flake.lock
+use flake "path:$PWD/.tyamahori/nix" --no-update-lock-file
 
 export COMPOSER_HOME="$PWD/.direnv/.composer"
 PATH_add "$COMPOSER_HOME/vendor/bin"

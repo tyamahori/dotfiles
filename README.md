@@ -1397,13 +1397,23 @@ duplicate silently shadows the brew copy and forks behavior.
   itself, it keeps its chosen shell so it can finish loading. To use Nix there,
   set the terminal's shell to `$HOME/.local/state/nix/profiles/dotfiles/bin/zsh`.
   Open a new pane after updates and check `echo $ZSH_VERSION`.
-- **Project shells** — copy `~/.envrc.sample` into a project as `.envrc`
-  (merge with existing settings), select `php85`, `php86` or `python314`,
-  review the file and run `direnv allow`. Both PHP shells pair the CLI with
-  Composer. The PHP 8.6 shell also includes Redis, Xdebug, Task and flyctl.
-  Leaving the directory restores the global tools. For scripts use
-  `direnv exec . php -v`; non-interactive Zsh does not run the direnv hook.
-  Node projects use pnpm's runtime selection instead.
+- **Private project shells** — run `dev-env-init` at a Git project root
+  after `scripts/link`. It copies `~/.envrc.sample` and `~/.flake.nix.sample`
+  to `.envrc` and `.tyamahori/nix/flake.nix`, then locks the inputs locally.
+  It refuses existing files or paths that Git would track. If the project
+  already has an `.envrc`, merge only into a private file; leave shared files
+  alone. Keep only Nix sources in `.tyamahori/nix/`: Nix copies that directory
+  into the store. Keep secrets and virtual environments outside it.
+  Edit the local package list (PHP and Composer by default), review both
+  files and run `direnv allow`. Leaving the directory restores global tools.
+  Use `direnv exec . php -v` in scripts; Node versions still come from pnpm.
+  After changing inputs, run `nix flake lock "path:$PWD/.tyamahori/nix"`.
+  To upgrade just this project, run `nix flake update --flake "path:$PWD/.tyamahori/nix"`.
+  Template updates never overwrite existing projects. Back up `.envrc` and
+  `.tyamahori/nix/` together and copy both to new worktrees. Git ignores
+  them and the `.direnv/` cache. If an older `.envrc` selects a shell from
+  `dotfiles/nix`, replace that selection with the local template and move
+  the package list into the project's Flake; the shared shells are gone.
 - **Git** (`nix/git`) — `update-tools` checks stable Git and curl,
   OpenSSL 3.5 LTS patches, the Mozilla CA bundle from curl.se and nixpkgs
   even when Git hasn't changed. These source pins are shared across the
