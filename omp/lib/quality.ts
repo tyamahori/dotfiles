@@ -224,16 +224,19 @@ export function rejectPrivateKey(text: string) {
     throw new QualityFailure("input/restricted", "restricted evidence");
 }
 
+const secret =
+  /\b(?:sk-[\w-]{16,}|gh[pousr]_\w{20,}|Bearer [\w.-]{12,})|(?:password|passwd|api[_-]?key|(?:access|refresh)[_-]?token)\\?["']?\s*[:=]\s*\S|\b(?:secret|token)\\?["']?\s*[:=]\s*(?:\\?["'`]|[\w./+-]{12,})|^[+-]?\s*(?:token|secret)\s*=\s*\S/im;
+const restricted = () => new QualityFailure("input/restricted", "restricted evidence");
+
+export function rejectRestricted(value: string) {
+  rejectPrivateKey(value);
+  if (secret.test(value)) throw restricted();
+}
+
 function prepare(packet: Packet) {
   if (!packet.requests.length || !packet.requests.every(nonempty) || !nonempty(packet.answer))
     throw new QualityFailure("input/missing", "missing inputs");
-  const secret =
-    /\b(?:sk-[\w-]{16,}|gh[pousr]_\w{20,}|Bearer [\w.-]{12,})|(?:password|passwd|api[_-]?key|(?:access|refresh)[_-]?token)\\?["']?\s*[:=]\s*\S|\b(?:secret|token)\\?["']?\s*[:=]\s*(?:\\?["'`]|[\w./+-]{12,})|^[+-]?\s*(?:token|secret)\s*=\s*\S/im;
-  const restricted = () => new QualityFailure("input/restricted", "restricted evidence");
-  for (const value of [...packet.requests, packet.answer]) {
-    rejectPrivateKey(value);
-    if (secret.test(value)) throw restricted();
-  }
+  for (const value of [...packet.requests, packet.answer]) rejectRestricted(value);
   const evidence = packet.evidence.map((source, i) => {
     rejectPrivateKey(source);
     if (!secret.test(source)) return source;

@@ -287,6 +287,85 @@ test("refuses sensitive, binary, oversized and symlink changes", () => {
   expect(() => changes(dir, before, snapshot(dir), [])).toThrow();
 });
 
+test("large Composer evidence preserves JSON strings, repeated keys, exact numbers and the original binding", () => {
+  repo();
+  const before = snapshot(dir);
+  const file = join(dir, "composer.lock");
+  const item = String.raw`{"name":"vendor/example","version":"v1","note":"@0 \"a b\"","id":9007199254740993,"id":1}`;
+  const json = `{"packages":[${Array(3).fill(item).join(",")}],"packages-dev":[]}`;
+  writeFileSync(file, json.padEnd(1024 * 1024));
+  const [record] = changes(dir, before, snapshot(dir), []);
+  const [, header, dictionary, body] = record.text.split("\n");
+  expect(header).toContain("SHA256");
+  const strings: string[] = JSON.parse(dictionary.slice("strings=".length));
+  expect(strings).toContain("vendor/example");
+  const decoded = body.replace(/"(?:[^"\\]|\\.)*"|@(\d+)/g, (token, index) =>
+    index === undefined ? token : JSON.stringify(strings[Number(index)]),
+  );
+  expect(decoded).toBe(json);
+  const padded = json.padEnd(140000);
+  writeFileSync(file, padded);
+  const [withoutBom] = changes(dir, before, snapshot(dir), []);
+  writeFileSync(file, `\uFEFF${padded}`);
+  const [withBom] = changes(dir, before, snapshot(dir), []);
+  expect(withBom.text).not.toBe(withoutBom.text);
+  writeFileSync(file, json.padEnd(1024 * 1024 - 1));
+  expect(changes(dir, before, snapshot(dir), [])[0].text).not.toBe(record.text);
+  writeFileSync(file, json.padEnd(1024 * 1024 + 1));
+  expect(() => changes(dir, before, snapshot(dir), [])).toThrow();
+});
+
+test("large lock edits send just the hunk for both tracked and already dirty baselines", () => {
+  repo();
+  const file = join(dir, "composer.lock");
+  const original = `{"packages":[\n${'{"name":"unrelated"},\n'.repeat(7000)}{"name":"old"}]}`;
+  writeFileSync(file, original);
+  writeFileSync(join(dir, ".gitattributes"), "composer.lock -diff\n");
+  git("add", "composer.lock", ".gitattributes");
+  git("commit", "-qm", "lock");
+  for (const name of ["first", "second"]) {
+    const before = snapshot(dir);
+    writeFileSync(file, original.replace("old", name));
+    const [record] = changes(dir, before, snapshot(dir), []);
+    expect(record.kind).toBe("patch");
+    expect(record.text).toContain(`+{"name":"${name}"}`);
+    expect(record.text.length).toBeLessThan(500);
+  }
+});
+
+test("the 128 KiB evidence limit counts compressed bytes and never substitutes a full lock for a big patch", () => {
+  const file = join(dir, "composer.lock");
+  const before = snapshot(dir);
+  const write = (size: number) => {
+    writeFileSync(file, JSON.stringify({ packages: [], data: "x".repeat(size) }).padEnd(150000));
+  };
+  write(1);
+  const [initial] = changes(dir, before, snapshot(dir), [file]);
+  const overhead = Buffer.byteLength(initial.text) - "composer.lock:\n".length - 1;
+  write(128 * 1024 - overhead);
+  const [exact] = changes(dir, before, snapshot(dir), [file]);
+  expect(Buffer.byteLength(exact.text.split("\n").slice(1).join("\n"))).toBe(128 * 1024);
+  write(128 * 1024 - overhead + 1);
+  expect(() => changes(dir, before, snapshot(dir), [file])).toThrow("evidence too large");
+  rememberEdits(dir, before, [file]);
+  write(2);
+  expect(() => changes(dir, before, snapshot(dir), [file])).toThrow("patch too large");
+});
+
+test("large Composer locks refuse invalid input, uncompressible evidence and restricted values", () => {
+  const file = join(dir, "composer.lock");
+  const before = snapshot(dir);
+  for (const text of ["{", "{}", JSON.stringify({ packages: [], data: "界".repeat(44000) })]) {
+    writeFileSync(file, text.padEnd(140000));
+    expect(() => changes(dir, before, snapshot(dir), [file])).toThrow();
+  }
+  const key = ["-----BEGIN", "PRIVATE KEY-----"].join(" ");
+  for (const field of [`"note":"${key}"`, '"pass\\u0077ord":"fixture"', '"token":"fixture"']) {
+    writeFileSync(file, `{"packages":[],${field}}`.padEnd(140000));
+    expect(() => changes(dir, before, snapshot(dir), [file])).toThrow("restricted evidence");
+  }
+});
+
 test("does not follow a symlinked directory from an explicit edit", () => {
   repo();
   const before = snapshot(dir);

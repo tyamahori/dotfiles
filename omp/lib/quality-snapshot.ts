@@ -3,13 +3,15 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpat
 import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
-import { type FileRecord, QualityFailure, rejectPrivateKey } from "./quality.ts";
+import { type FileRecord, QualityFailure, rejectPrivateKey, rejectRestricted } from "./quality.ts";
 
 const ROOT = "\0root";
 const HEAD = "\0head";
 const LIMIT = 128 * 1024;
 const OUTPUT_LIMIT = 1024 * 1024;
 const decoder = new TextDecoder("utf-8", { fatal: true });
+// Preserve a leading BOM in the bytes bound to the full lock verdict.
+const lockDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 function git(cwd: string, args: string[], allowed: number[] = [0], maxBuffer = 2 * 1024 * 1024): string {
   const result = spawnSync(
@@ -96,11 +98,15 @@ function content(root: string, name: string): string | undefined {
   return readText(path);
 }
 
+function readLimit(path: string) {
+  return basename(path) === "composer.lock" ? OUTPUT_LIMIT : LIMIT;
+}
+
 function readText(path: string): string {
   const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const stat = fstatSync(fd);
-    if (!stat.isFile() || stat.size > LIMIT) throw new Error("Unsupported workspace change");
+    if (!stat.isFile() || stat.size > readLimit(path)) throw new Error("Unsupported workspace change");
     const buffer = Buffer.allocUnsafe(stat.size + 1);
     let size = 0;
     while (size < buffer.length) {
@@ -109,7 +115,8 @@ function readText(path: string): string {
       size += count;
     }
     if (size !== stat.size || buffer.subarray(0, size).includes(0)) throw new Error("Unsupported workspace change");
-    return decoder.decode(buffer.subarray(0, size));
+    const utf8 = basename(path) === "composer.lock" ? lockDecoder : decoder;
+    return utf8.decode(buffer.subarray(0, size));
   } finally {
     closeSync(fd);
   }
@@ -368,12 +375,14 @@ function patchFor(root: string, name: string, head: string, text: string) {
     "--no-textconv",
     "--no-renames",
     "--unified=3",
+    ...(basename(name) === "composer.lock" ? ["--text"] : []),
     head,
     "--",
     `:(literal)${name}`,
   ]);
+  if (patch.includes("\0")) throw new Error("Binary workspace patch");
   if (!patch.includes("\n@@ ") || patch.includes("\nnew file mode ")) return;
-  rejectPrivateKey(git(root, ["cat-file", "blob", `${head}:${name}`], [0], LIMIT));
+  rejectPrivateKey(git(root, ["cat-file", "blob", `${head}:${name}`], [0], readLimit(name)));
   return patch;
 }
 
@@ -385,12 +394,49 @@ function localPatch(original: string, text: string) {
   return Bun.diff.createPatch(original, text, { context: 3 });
 }
 
+// Keep every JSON token, including duplicate keys and exact numbers. An unquoted
+// @N is unambiguous because it cannot occur outside a string in valid JSON.
+function compactLock(text: string) {
+  rejectRestricted(text);
+  const lock: unknown = JSON.parse(text.startsWith("\uFEFF") ? text.slice(1) : text);
+  if (!lock || typeof lock !== "object" || !("packages" in lock) || !Array.isArray(lock.packages))
+    throw new Error("Invalid Composer lock");
+  const seen = new Set<string>();
+  const refs = new Map<string, number>();
+  const json = text.replace(/"(?:[^"\\]|\\.)*"|\s+/g, (token) => {
+    if (!token.startsWith('"')) return "";
+    const value = JSON.stringify(JSON.parse(token));
+    if (value.length >= 8 && seen.has(value) && !refs.has(value)) refs.set(value, refs.size);
+    seen.add(value);
+    return value;
+  });
+  // Check the decoded spelling too, before references can separate a key from its value.
+  rejectRestricted(json);
+  const body = json.replace(/"(?:[^"\\]|\\.)*"/g, (value) => {
+    const index = refs.get(value);
+    return index === undefined ? value : `@${index}`;
+  });
+  const dictionary = [...refs.keys()].join(",");
+  return `Composer lock SHA256 ${fingerprint(text)}; unquoted @N = strings[N] (zero-based)\nstrings=[${dictionary}]\n${body}`;
+}
+
+function sourceRecord(name: string, text: string, patch?: string): FileRecord {
+  let body = patch || text;
+  if (basename(name) === "composer.lock" && Buffer.byteLength(body) > LIMIT) {
+    // A large patch must not turn into a full file exposing unrelated local content.
+    if (patch) throw new Error("Composer lock patch too large");
+    body = compactLock(text);
+    if (Buffer.byteLength(body) > LIMIT) throw new Error("Composer lock evidence too large");
+  }
+  return { kind: patch ? "patch" : "full", text: `${name}:\n${body}` };
+}
+
 function fileRecord({ before, root }: Workspace, name: string, text: string | undefined): FileRecord {
   if (text === undefined) return { kind: "deleted", text: `${name}: [deleted]` };
   const original = before.originals.get(name);
   const head = before.has(name) ? undefined : before.get(HEAD);
   const patch = original !== undefined ? localPatch(original, text) : head && patchFor(root, name, head, text);
-  return { kind: patch ? "patch" : "full", text: `${name}:\n${patch || text}` };
+  return sourceRecord(name, text, patch);
 }
 
 function codexRecord(path: string, previous: string, rest: string) {
@@ -422,7 +468,7 @@ function externalGitRecord(root: string, name: string, head: string): FileRecord
   }
   const change = head === "new" ? text : patchFor(root, name, head, text);
   if (change === undefined) throw new Error("No verifiable external patch");
-  return { kind: head === "new" ? "full" : "patch", text: `${label}:\n${change}` };
+  return sourceRecord(label, text, head === "new" ? undefined : change);
 }
 
 type Workspace = { root: string; base: string; before: Snapshot; after: Map<string, string> };
