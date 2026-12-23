@@ -34,6 +34,13 @@ if [[ $CODEX_SANDBOX == seatbelt && -z $UV_CACHE_DIR && $TMPDIR == /* && -O $TMP
   export UV_CACHE_DIR="${TMPDIR%/}/codex-uv-${${CODEX_THREAD_ID:-sandbox}:t}"
 fi
 
+# pnpm's project-aware node shim lives in its platform-specific global bin.
+if [[ $OSTYPE == darwin* ]]; then
+  export PNPM_HOME=${PNPM_HOME:-$HOME/Library/pnpm}
+else
+  export PNPM_HOME=${PNPM_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/pnpm}
+fi
+
 # Non-login `zsh -c` launched by GUI apps (Antigravity.app, IDEs) inherits
 # launchd's bare PATH (/usr/bin:/bin:/usr/sbin:/sbin) and skips .zprofile.
 # Insert existing user toolchain directories ahead of /usr/bin without
@@ -48,6 +55,7 @@ if [[ ! -o login ]] && (( ${path[(I)/usr/bin]} )); then
     path=(
       "${prefix[@]}"
       $HOME/.npm-global/bin(N-/)
+      $PNPM_HOME/bin(N-/)
       $HOME/go/bin(N-/)
       $HOME/.local/bin(N-/)
       $HOME/.orbstack/bin/orb(N-*:h)

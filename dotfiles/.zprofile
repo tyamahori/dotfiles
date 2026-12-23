@@ -17,6 +17,7 @@
 typeset -U path PATH
 path=(
         $HOME/.npm-global/bin
+        $PNPM_HOME/bin
         $HOME/go/bin
         $HOME/.local/bin
         $HOME/.orbstack/bin/orb(N-*:h)

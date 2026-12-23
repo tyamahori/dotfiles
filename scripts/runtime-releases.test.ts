@@ -4,7 +4,6 @@ import { createRuntimeRelease } from "./runtime-releases";
 const hex = "11".repeat(32);
 const hash = "sha256-ERERERERERERERERERERERERERERERERERERERERERE=";
 const goUrl = "https://go.dev/dl/?mode=json";
-const nodeUrl = "https://nodejs.org/dist/index.json";
 const phpUrl = "https://www.php.net/releases/index.php?json";
 const composerUrl = "https://getcomposer.org/versions";
 
@@ -47,36 +46,6 @@ test("Go refuses a digest for a different archive", async () => {
     [goUrl]: [{ version: "go1.12.0", stable: true, files: [{ filename: "go1.12.0.linux-arm64.tar.gz", sha256: hex }] }],
   });
   await expect(release("go")).rejects.toThrow();
-});
-
-test("Node chooses the newest LTS instead of a newer Current or prerelease", async () => {
-  const version = "26.15.1";
-  const release = fixture(
-    {
-      [nodeUrl]: [
-        { version: "v27.0.0", lts: false },
-        { version: "v26.99.0-rc1", lts: "LTS" },
-        { version: "v24.20.0", lts: "Older" },
-        { version: `v${version}`, lts: "Current LTS" },
-      ],
-    },
-    {
-      [`https://nodejs.org/dist/v${version}/SHASUMS256.txt`]: `${"22".repeat(32)}  node-v${version}-linux-arm64.tar.xz\n${hex}  node-v${version}.tar.xz\n`,
-    },
-  );
-  expect(await release("nodejs")).toEqual({ version, hash });
-});
-
-test("Node refuses missing or ambiguous source checksums", async () => {
-  const version = "26.15.1";
-  const url = `https://nodejs.org/dist/v${version}/SHASUMS256.txt`;
-  for (const text of [
-    `${hex}  node-v${version}.tar.gz\n`,
-    `${hex}  node-v${version}.tar.xz\n${hex}  node-v${version}.tar.xz\n`,
-  ]) {
-    const release = fixture({ [nodeUrl]: [{ version: `v${version}`, lts: "LTS" }] }, { [url]: text });
-    await expect(release("nodejs")).rejects.toThrow();
-  }
 });
 
 test("PHP discovers a new major series and uses its bz2 source digest", async () => {

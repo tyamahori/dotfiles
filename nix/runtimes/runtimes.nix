@@ -1,8 +1,7 @@
 pkgs: pins: let
-  inherit (pkgs.lib.versions) major majorMinor;
+  inherit (pkgs.lib.versions) majorMinor;
   goSeries = builtins.replaceStrings [ "." ] [ "_" ] (majorMinor pins.go.version);
   goBase = pkgs."go_${goSeries}" or pkgs.go;
-  nodeBase = pkgs."nodejs-slim_${major pins.nodejs.version}" or pkgs.nodejs-slim_latest;
   phpSeries = builtins.replaceStrings [ "." ] [ "" ] (majorMinor pins.php.version);
   phpBase = pkgs."php${phpSeries}" or pkgs.php;
 
@@ -28,18 +27,6 @@ pkgs: pins: let
     };
   });
 
-  # nodejs is a symlink join. Override the compiler input, not the join.
-  nodejs = if nodeBase.version == pins.nodejs.version then
-    checked pins.nodejs nodeBase.src.outputHash pkgs."nodejs_${major pins.nodejs.version}"
-  else
-    pkgs.nodejs.override {
-      nodejs-slim = (pkgs.callPackage (pkgs.path + "/pkgs/development/web/nodejs/nodejs.nix") {}) {
-        inherit (pins.nodejs) version;
-        sha256 = pins.nodejs.hash;
-        inherit (nodeBase) patches;
-      };
-    };
-
   php = if phpBase.version == pins.php.version then checked pins.php phpBase.unwrapped.src.outputHash phpBase else phpBase.buildEnv {
     inherit (pins.php) version hash;
   };
@@ -51,7 +38,7 @@ pkgs: pins: let
     pharHash = pins.composer.hash;
   };
 in {
-  inherit zsh go nodejs php composer;
+  inherit zsh go php composer;
   # The native completion module compiles against Zsh's source tree.
   zsh-fzf-tab = pkgs.zsh-fzf-tab.override { inherit zsh; };
   gopls = import ./gopls.nix pkgs go pins.gopls;

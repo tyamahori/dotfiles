@@ -102,8 +102,20 @@ if has nix; then
 	fi
 fi
 
-# Pick up npm and npx from the user prefix even with a minimal PATH.
-export PATH="$HOME/.npm-global/bin:$PATH"
+# Run global CLI updates outside any project's pinned runtime.
+cd "$HOME" || exit 1
+# shellcheck source=scripts/node-setup.sh
+source "$here/node-setup.sh" || exit 1
+if has pnpm; then
+	timed setup_node || {
+		fail $? "setup_node"
+		# Do not switch away from a working Nix Node before migration succeeds.
+		[[ ! -x $profile/bin/node ]] || nix_ready=false
+	}
+elif $nix_ready && [[ -x $profile/bin/node ]]; then
+	fail 1 "Node migration requires pnpm"
+	nix_ready=false
+fi
 run "$here/update-toolchains"
 
 nix_snapshot=

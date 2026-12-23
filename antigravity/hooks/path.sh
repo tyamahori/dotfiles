@@ -13,9 +13,13 @@ augment_agy_hook_path() {
 	before="${before#:}"
 	after="${after%:}"
 
-	local extra="" dir
+	local extra="" dir pnpm_home="${XDG_DATA_HOME:-$HOME/.local/share}/pnpm"
+	case "${OSTYPE:-}" in
+		darwin*) pnpm_home="$HOME/Library/pnpm" ;;
+	esac
 	for dir in \
 		"$HOME/.npm-global/bin" \
+		"${PNPM_HOME:-$pnpm_home}/bin" \
 		"$HOME/go/bin" \
 		"$HOME/.local/bin" \
 		"$HOME/.local/state/nix/profiles/dotfiles/bin" \

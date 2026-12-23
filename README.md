@@ -20,7 +20,7 @@ cd ~/project/dotfiles
 `scripts/setup` runs the following in order:
 
 1. `scripts/init` — install Homebrew (macOS) and Nix
-2. `scripts/nix-setup` — build `nix#default` into `~/.local/state/nix/profiles/dotfiles`, install Bun from its official distribution, and install lockfile-pinned dependencies for scripts and local hooks
+2. `scripts/nix-setup` — build `nix#default` into `~/.local/state/nix/profiles/dotfiles`, install Bun from its official distribution, and install lockfile-pinned dependencies for scripts and local hooks. `scripts/setup` then uses pnpm to install Node.js and sets up npm and npx in `~/.npm-global`
 3. `scripts/apps` — macOS: install the repository Brewfile; Linux: install Claude Code from Anthropic's signed apt repository (latest channel), Docker CE from Docker's signed apt repository (adding you to the `docker` group), and Ghostty from the Ubuntu archive when the release ships it (26.04 and later; skipped on the 24.04 VM) (asks for sudo), Codex with npm, OMP with its upstream installer, and `ax` from its upstream release binary. It stops if the Docker snap is installed: remove it first with `sudo snap remove --purge docker` (this deletes the snap's images and volumes), because its AppArmor profile can block dockerd's DNS lookups so every pull fails
 4. `scripts/cli-setup` (macOS) — install the [upstream CLIs](#package-layering); `scripts/pi-setup` (both platforms) — install Pi with Bun
 5. `scripts/python` — install the latest CPython via `uv`, register it as the global `python` / `python3`, and install or upgrade the debugpy and Strix CLI tools
@@ -1281,6 +1281,7 @@ This command does not schedule updates or upgrade installed tools.
 2. If Nix is installed but the `dotfiles` profile is missing, `update-tools`
    runs `scripts/nix-setup` first. The new tools are available to the rest of
    the update. Open a new shell afterwards to pick them up.
+   `update-tools` sets the global Node.js runtime to the latest stable release with pnpm.
    `scripts/update-toolchains` updates npm and npx, uv-managed Python
    patch releases, .NET global tools, and existing Go installs of `git-wt`
    and `runn`. It only replaces Go binaries with a matching package path
@@ -1381,14 +1382,14 @@ duplicate silently shadows the brew copy and forks behavior.
   Update `lintPkgs` separately from the regular package set, keeping
   `nix/ci-pins.json`, CI downloads and checksums in sync.
 - **Runtimes** (`nix/runtimes`) — `update-tools` checks upstream for stable Zsh, Go,
-  the newest Node.js LTS, stable PHP and stable Composer on the current
+  stable PHP and stable Composer on the current
   host (Apple Silicon, Linux ARM64 or Linux x86-64).
   It uses stock nixpkgs packages when versions match. Otherwise it builds
   the pinned source with the nixpkgs recipe, or uses the official Composer
   PHAR. A first source build can take time. Composer must report the same
   PHP version as the CLI. `gopls` tracks its stable Go module release and
   builds with the same Go as the CLI. Zsh uses the official release checksums;
-  fzf-tab builds its native module against the same Zsh source. All six runtimes
+  fzf-tab builds its native module against the same Zsh source. These runtimes
   are checked together before switching. `jq` and `ripgrep` follow nixpkgs.
   On macOS, interactive shells switch from Apple's Zsh to the Nix profile
   when Zsh loads `.zshenv` directly. The account shell stays `/bin/zsh`;
@@ -1445,10 +1446,13 @@ duplicate silently shadows the brew copy and forks behavior.
   before `update-tools` checks the executable's version. Failed candidates
   keep their previous pins and the command reports failure.
   Run on each OS to update both sets of pins.
-- **npm and npx** (`scripts/update-toolchains`) — Node comes with a read-only
-  npm in the Nix store. When it lags, `update-tools` installs `npm@latest`
-  into `~/.npm-global`, ahead of that bundled copy on PATH. Open a new shell
-  or run `rehash` if your shell still has the old path cached.
+- **Node.js, npm and npx** — Nix supplies pnpm. `scripts/setup` and `update-tools`
+  run `pnpm runtime set node latest -g` outside the project. This tracks the
+  latest stable Node.js, including Current releases. To pin a project, put an
+  exact version in `.node-version` or `.nvmrc` at its root. The pnpm shim
+  selects it automatically for `node`, `npm` and `npx` in that directory and
+  its children. `update-tools` keeps npm and npx current in `~/.npm-global`,
+  so global CLIs are shared across versions. Run `exec zsh -l` after migration.
 - **Official Bun** (`scripts/nix-setup`) — install to `~/.bun/bin` from
   `https://bun.com/install` so security updates do not wait for nixpkgs.
   `update-tools` updates it with `bun upgrade`. Do not add Bun back

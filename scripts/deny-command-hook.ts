@@ -106,8 +106,11 @@ export function augmentAgyGuiPath(currentPath: string, home = userHome()): strin
   const entries = currentPath.split(":").filter(Boolean);
   const usrIdx = entries.indexOf("/usr/bin");
   if (usrIdx === -1) return currentPath;
+  const dataHome =
+    process.platform === "darwin" ? join(home, "Library") : process.env.XDG_DATA_HOME || join(home, ".local/share");
   const candidates = [
     join(home, ".npm-global/bin"),
+    join(process.env.PNPM_HOME || join(dataHome, "pnpm"), "bin"),
     join(home, "go/bin"),
     join(home, ".local/bin"),
     join(home, ".local/state/nix/profiles/dotfiles/bin"),

@@ -592,6 +592,8 @@ test("Antigravity hook path bootstrap finds user toolchains from bare GUI PATH w
   const work = join(root, "gui-work");
   const devboxBin = join(home, ".local/state/nix/profiles/dotfiles/bin");
   const prefixGuard = join(root, "usr/binx");
+  const pnpmBin = join(home, process.platform === "darwin" ? "Library" : ".local/share", "pnpm/bin");
+  mkdirSync(pnpmBin, { recursive: true });
   mkdirSync(work, { recursive: true });
   mkdirSync(devboxBin, { recursive: true });
   mkdirSync(prefixGuard, { recursive: true });
@@ -676,7 +678,8 @@ exit 1
 
   expect(runGuiPath().exitCode).toBe(0);
   const seeded = readFileSync(launchdState, "utf8").split(":");
-  expect(seeded.indexOf(devboxBin)).toBeGreaterThanOrEqual(0);
+  expect(seeded).toContain(pnpmBin);
+  expect(seeded.indexOf(devboxBin)).toBeGreaterThan(seeded.indexOf(pnpmBin));
   expect(seeded.indexOf("/usr/bin")).toBeGreaterThan(seeded.indexOf(devboxBin));
 
   const customFront = join(root, "custom-front");

@@ -7,7 +7,7 @@ SCRIPT_DIR="$(cd -P "$(dirname "$0")" && pwd)"
 # ones, and on a fresh machine .zprofile is not linked yet. Expose here the
 # install locations later steps need: nix for setup and init re-runs, the user
 # bins where apps puts npm CLIs and omp (Linux), uv puts python, and Bun installs.
-export PATH="$HOME/.bun/bin:$HOME/.local/bin:$HOME/.npm-global/bin:/nix/var/nix/profiles/default/bin:$PATH"
+export PATH="$HOME/.bun/bin:$HOME/.local/bin:/nix/var/nix/profiles/default/bin:$PATH"
 
 "${SCRIPT_DIR}/init"
 if [ -x /opt/homebrew/bin/brew ]; then
@@ -16,6 +16,11 @@ fi
 "${SCRIPT_DIR}/nix-setup"
 export PATH="$HOME/.local/state/nix/profiles/dotfiles/bin:$PATH"
 export XDG_DATA_DIRS="$HOME/.local/state/nix/profiles/dotfiles/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+# Keep global installs outside the caller's project and its Node pin.
+cd "$HOME"
+# shellcheck source=scripts/node-setup.sh
+source "${SCRIPT_DIR}/node-setup.sh"
+setup_node
 "${SCRIPT_DIR}/apps"
 if [ "$(uname)" = Darwin ]; then
 	export PATH="$HOME/.local/bin:$HOME/.bun/bin:$PATH"

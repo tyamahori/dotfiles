@@ -30,7 +30,6 @@ const probes: Record<string, [string, string]> = {
   duckdb: ["duckdb", "-version"],
   gwscli: ["gwscli", "version"],
   go: ["go", "version"],
-  nodejs: ["node", "--version"],
   dlv: ["dlv", "version"],
   gopls: ["gopls", "version"],
   gitleaks: ["gitleaks", "version"],

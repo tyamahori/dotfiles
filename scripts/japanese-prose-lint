@@ -59,6 +59,11 @@ if ! uv run "$natural_lint" "$file" --json >"$natural_json"; then
   exit 2
 fi
 
+# Agents started before the Node migration still inherit the old PATH.
+if ! command -v node >/dev/null; then
+  # shellcheck source=scripts/node-setup.sh
+  source "$script_dir/node-setup.sh"
+fi
 set +e
 "$textlint" --config "$textlint_config" --format json "$file" >"$textlint_json" 2>"$textlint_stderr"
 textlint_status=$?

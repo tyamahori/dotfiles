@@ -10,7 +10,6 @@ type NixPackages = { common: string[]; darwin: string[] };
 const ALLOWED_BREW_BUILD_DEPS: Record<string, true> = {
   go: true,
   cmake: true,
-  nodejs: true,
 };
 
 // Nix attributes whose Homebrew counterpart has a different formula name or
@@ -45,7 +44,7 @@ const NIX_TO_BREW: Record<string, string | string[]> = {
     "zizmor",
     "gitleaks",
   ],
-  "nix:runtimes": ["zsh", "fzf-tab", "go", "gopls", "nodejs", "php", "composer"],
+  "nix:runtimes": ["zsh", "fzf-tab", "go", "gopls", "php", "composer"],
   gnumake: "make",
   gnupg_25_experimental: "gnupg",
   "google-cloud-sdk": "cask:gcloud-cli",

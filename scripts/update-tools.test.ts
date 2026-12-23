@@ -32,6 +32,7 @@ function sandbox() {
   mkdirSync(join(home, ".bun/bin"), { recursive: true });
   copyFileSync(resolve(import.meta.dir, "update-tools"), join(scripts, "update-tools"));
   copyFileSync(resolve(import.meta.dir, "nix-setup"), join(scripts, "nix-setup"));
+  copyFileSync(resolve(import.meta.dir, "node-setup.sh"), join(scripts, "node-setup.sh"));
   copyFileSync(resolve(import.meta.dir, "nix-publish.sh"), join(scripts, "nix-publish.sh"));
   copyFileSync(resolve(import.meta.dir, "update-jobs.sh"), join(scripts, "update-jobs.sh"));
   copyFileSync(resolve(import.meta.dir, "update-toolchains"), join(scripts, "update-toolchains"));
@@ -196,6 +197,33 @@ test("hook state older than a week is removed and newer state is kept", () => {
   }).toEqual({ oldSession: false, newSession: true, oldCount: false, newCount: true });
 });
 
+test("global Node updates ignore project pins and keep working npm and npx installs", () => {
+  const { home, bin, run } = sandbox();
+  const prefix = join(home, ".npm-global");
+  const pnpm = join(home, "pnpm");
+  mkdirSync(join(prefix, "bin"), { recursive: true });
+  stub(
+    join(bin, "pnpm"),
+    `[[ $PWD -ef $HOME && $* == 'runtime set node latest -g' ]] || exit 6
+mkdir -p "$PNPM_HOME/bin"
+ln -s "$HOME/runtime" "$PNPM_HOME/bin/node"`,
+  );
+  stub(join(home, "runtime"), 'pwd -P >>"$HOME/runtime.log"');
+  stub(join(prefix, "bin/npx"), "node");
+  stub(
+    join(prefix, "bin/npm"),
+    `case "$*" in
+  "config get prefix") echo "$HOME/.npm-global" ;;
+  --version|"view npm@latest version") echo 12.0.0 ;;
+  "update -g") node ;;
+  *) exit 8 ;;
+esac`,
+  );
+  expect(run("Linux", "none", [], { PNPM_HOME: pnpm }).exitCode).toBe(0);
+  const cwd = realpathSync(home);
+  expect(readFileSync(join(home, "runtime.log"), "utf8")).toBe(`${cwd}\n${cwd}\n`);
+});
+
 test("npm and npx switch from the bundled copy to the user prefix and stay current on rerun", () => {
   const { home, bin, run } = sandbox();
   stub(
@@ -265,6 +293,16 @@ test("the first update makes Go available before toolchain updates and reuses th
   }
   expect(readFileSync(join(home, "versions"), "utf8")).toBe(`${profile}/bin/go\n${profile}/bin/go\n`);
   expect(readFileSync(join(home, "releases"), "utf8")).toBe(`${profile}/bin/go\n${profile}/bin/go\n`);
+});
+
+test.each([true, false])("keeps Nix Node when migration fails (pnpm present: %p)", (present) => {
+  const { home, run } = firstNixUpdate();
+  const bin = join(home, "generation/bin");
+  stub(join(bin, "node"), "exit 0");
+  if (present) stub(join(bin, "pnpm"), "exit 42");
+  expect(run("Linux", "none").exitCode).toBe(present ? 42 : 1);
+  expect(existsSync(join(home, "releases"))).toBe(false);
+  expect(existsSync(join(home, "versions"))).toBe(true);
 });
 
 test("a failed Bun install leaves Go available but skips Nix releases", () => {

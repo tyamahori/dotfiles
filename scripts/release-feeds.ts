@@ -90,6 +90,6 @@ export async function releaseFeed(name: string, platform: Platform, current: Pin
   if (["duckdb", "ast-grep", "ax", "sentry"].includes(name)) return github(name, platform);
   if (name === "dotnet") return dotnet(platform);
   if (name === "gopls") return goplsRelease(current);
-  if (["zsh", "go", "nodejs", "php", "composer"].includes(name)) return runtimeRelease(name);
+  if (["zsh", "go", "php", "composer"].includes(name)) return runtimeRelease(name);
   return vendorFeed(name, platform, current);
 }

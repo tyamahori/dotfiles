@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-# OS application layer, after scripts/nix-setup (Linux needs its node).
+# OS application layer, after Nix and Node setup.
 # macOS: the Brewfile (including OMP); scripts/cli-setup owns upstream CLIs.
 # Linux: those CLIs have no Brewfile, so Claude Code and Docker CE come from
 # their apt repos and the rest are installed per user; Copilot CLI comes from
@@ -13,10 +13,6 @@ if [ "$(uname)" = Darwin ]; then
 	exit 0
 fi
 
-# Node.js lives in the read-only Nix store, so global installs go to
-# ~/.npm-global (on PATH via .zprofile and scripts/setup).
-mkdir -p ~/.npm-global
-npm config set prefix ~/.npm-global
 npm install -g @openai/codex
 
 # Claude Code from Anthropic's signed apt repo, latest channel to match the

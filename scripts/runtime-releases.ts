@@ -3,7 +3,6 @@ import { bytes, json, type Pin, sri, stable, versions } from "./release-http";
 type Transport = { json(url: string): Promise<unknown>; bytes(url: string, limit: number): Promise<Uint8Array> };
 type Archive = { filename: string; sha256: string };
 type Go = { version: string; stable: boolean; files: Archive[] };
-type Node = { version: string; lts: string | false };
 type Php = { version: string; source: Archive[] };
 
 function newest<T extends { version: string }>(candidates: T[]): T {
@@ -45,16 +44,6 @@ export function createRuntimeRelease(transport: Transport) {
             .map((r) => ({ version: r.version.slice(2), files: r.files })),
         );
         return { version, hash: archive(files, `go${version}.src.tar.gz`) };
-      }
-      case "nodejs": {
-        const entries = (await transport.json("https://nodejs.org/dist/index.json")) as Node[];
-        const { version } = newest(
-          entries
-            .filter((r) => typeof r.lts === "string" && r.lts && r.version.startsWith("v"))
-            .map((r) => ({ version: r.version.slice(1) })),
-        );
-        const files = await checksums(transport, `https://nodejs.org/dist/v${version}/SHASUMS256.txt`);
-        return { version, hash: archive(files, `node-v${version}.tar.xz`) };
       }
       case "php": {
         const entries = (await transport.json("https://www.php.net/releases/index.php?json")) as Record<string, Php>;

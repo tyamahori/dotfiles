@@ -7,8 +7,7 @@ cd "$HOME" || exit 1
 source "$here/update-jobs.sh" || exit 1
 has() { command -v "$1" >/dev/null 2>&1; }
 
-# Node's bundled npm lives in the read-only Nix store. The shell already
-# prefers this user prefix for both npm and npx.
+# Keep npm and npx in the same user prefix across Node releases.
 update_npm() {
 	local current latest
 	current=$(npm --version)
