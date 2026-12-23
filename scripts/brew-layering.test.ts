@@ -27,6 +27,7 @@ const NIX_TO_BREW: Record<string, string | string[]> = {
   "nix:tools": ["gnu-sed", "coreutils", "ax", "sentry", "cask:sonarqube-cli"],
   "zsh-fzf-tab": "fzf-tab",
   awscli2: "awscli",
+  bashInteractive: "bash",
   "nix:git": "git",
   "nix:developer": [
     "ccusage",
