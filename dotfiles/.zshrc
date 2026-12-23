@@ -273,6 +273,7 @@ export TERMINAL_BROWSER_FPS=30
 export TERMINAL_BROWSER_RENDER_SCALE=1
 alias ll='ls -la'
 alias reload='source ~/.zshrc'
+alias nix-curl='${commands[nix]:-/nix/var/nix/profiles/default/bin/nix} run --no-update-lock-file "path:$HOME/dotfiles/nix#curl" --'
 alias claude-team='CLAUDE_CONFIG_DIR=~/.claude-team claude'
 alias claude-personal='CLAUDE_CONFIG_DIR=~/.claude-personal claude'
 alias openhack-team='CLAUDE_CONFIG_DIR="$HOME/.claude-team" OPENHACK_HOME="$HOME/.openhack-team" openhack'

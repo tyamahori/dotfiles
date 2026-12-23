@@ -89,6 +89,8 @@ after installation to enable the shell integrations.
 
 `cd` is the only standard command replaced (by zoxide); `cat`, `ls`, `curl`, and
 `jq` are not aliased.
+In interactive Zsh, `nix-curl --version` runs the curl pinned for Git with
+its Mozilla CA bundle. Plain `curl` still uses the OS version.
 Use `bat` for human-readable output, not as a required step in scripts or agent
 pipelines. `xh` replaces HTTPie, not the OS curl or ax web-reading workflow.
 Before using xh with corporate endpoints, verify its certificate/proxy behavior
