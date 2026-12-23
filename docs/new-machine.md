@@ -32,7 +32,7 @@ cd ~/project/dotfiles
 - SSH鍵はまだ使えないのでHTTPSでクローンする（公開リポジトリなので認証も不要）。
 - 実行中にsudoパスワードを何度か求められる（Homebrew、Nixインストーラ）。
 - setupが呼ぶスクリプトは冪等なので、途中で失敗しても原因を直して `./scripts/setup` を再実行すればよい（4節以降の手作業は対象外）。
-- 版はdevboxのパッケージ（`devbox/devbox.lock`。`devbox/` のローカルflakeはそれぞれの `flake.lock` とレシピ）と、`scripts/omp-plugins` の `plugins` 配列に版を書いたnpm版OMP pluginだけを固定する。marketplace plugin（ponytail）・Brewfile・npm・各インストーラは最新を入れる（READMEの「Versions」）。
+- Nix のパッケージは `nix/flake.lock` と各モジュールの JSON で、npm 版 OMP plugin は `scripts/omp-plugins` の `plugins` 配列で版を固定する。marketplace plugin（ponytail）・Brewfile・npm・各インストーラは最新を入れる（README の「Versions」）。
 - 実行内容と順序はREADMEの「Setup」節のとおり。
 - 対象はApple Silicon Macのみ。Spotlightの索引を止めたい場合は、setup後に `./scripts/disable-spotlight` を別途実行する（戻すときは `sudo mdutil -a -i on`）。
 - sudo（update-tools 中の cask インストールなど）を指紋認証にしたい場合は `./scripts/touchid-sudo` を実行する（戻すときは `sudo rm /etc/pam.d/sudo_local`）。
@@ -133,7 +133,7 @@ sleepwatcher本体はBrewfileで入るが、サービスの起動は手動：`br
 | 確認 | コマンド | 期待する結果 |
 |---|---|---|
 | python | `zsh -lc 'which python'` | `~/.local/bin/python` |
-| devbox層 | `zsh -lc 'which go uv'` | devboxプロファイル配下のパス |
+| Nix | `zsh -lc 'which go uv'` | `~/.local/state/nix/profiles/dotfiles/bin` 配下のパス |
 | Bun公式配布版 | `zsh -lc 'which bun'` | `~/.bun/bin/bun` |
 | brew bundle | `brew bundle check --file dotfiles/.Brewfile` | 依存が満たされている |
 | リンク | `ls -l ~/dotfiles ~/.claude/CLAUDE.md` | 本リポジトリを指すsymlink |

@@ -7,11 +7,6 @@ cd "$HOME" || exit 1
 source "$here/update-jobs.sh" || exit 1
 has() { command -v "$1" >/dev/null 2>&1; }
 
-# Jetify's launcher may need the terminal to request sudo.
-if has devbox; then
-	timed devbox version update || fail $? "devbox version update"
-fi
-
 # Node's bundled npm lives in the read-only Nix store. The shell already
 # prefers this user prefix for both npm and npx.
 update_npm() {

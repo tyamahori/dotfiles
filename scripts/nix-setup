@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+repo_root=$(cd -- "$script_dir/.." && pwd)
+profile="$HOME/.local/state/nix/profiles/dotfiles"
+mkdir -p "$(dirname "$profile")"
+nix build --profile "$profile" --no-link --no-update-lock-file "path:$repo_root/nix#default"
+
+# Bun uses its upstream binary instead of nixpkgs.
+export PATH="$HOME/.bun/bin:$profile/bin:$PATH"
+if [ ! -x "$HOME/.bun/bin/bun" ]; then
+	installer="$(mktemp)"
+	trap 'rm -f "$installer"' EXIT
+	curl -fsSL https://bun.com/install -o "$installer"
+	BUN_INSTALL="$HOME/.bun" SHELL=/bin/sh bash "$installer"
+fi
+
+bun install --frozen-lockfile --ignore-scripts --cwd "$repo_root"
+bun install --frozen-lockfile --cwd "$repo_root/tools/japanese-prose-lint"
+bun install --frozen-lockfile --cwd "$repo_root/tools/dclint"

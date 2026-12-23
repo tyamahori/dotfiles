@@ -23,7 +23,6 @@ test.skipIf(process.platform !== "darwin").each([
       chmodSync(path, 0o755);
     };
     stub(join(home, "repo/scripts/audit-python-usage"), "echo '{}'");
-    stub(join(bin, "devbox"), ":");
     stub(join(bin, "gh"), gh);
     stub(join(bin, "osascript"), `printf '%s\\n' "$2" >> '${home}/notified'`);
 
@@ -40,11 +39,11 @@ test.skipIf(process.platform !== "darwin").each([
 });
 
 test.skipIf(process.platform !== "darwin")(
-  "resolves gh from the devbox global profile bin under launchd's minimal PATH without ~/.nix-profile",
+  "resolves gh from the Nix profile bin under launchd's minimal PATH without ~/.nix-profile",
   () => {
     const home = mkdtempSync(join(tmpdir(), "python-skill-review-"));
     try {
-      const devboxBin = join(home, ".local/share/devbox/global/default/.devbox/nix/profile/default/bin");
+      const devboxBin = join(home, ".local/state/nix/profiles/dotfiles/bin");
       const localBin = join(home, ".local/bin");
       mkdirSync(devboxBin, { recursive: true });
       mkdirSync(localBin, { recursive: true });

@@ -170,7 +170,7 @@
       ],
       "clients": ["claude", "codex", "omp", "agy"],
       "replacement": { "type": "native-tool" },
-      "reason": "Ad hoc global installs are blocked: every tool has an owning file. Ask the user first, then declare it there and run the owner — macOS tools: `~/.Brewfile` + `brew bundle --file ~/.Brewfile`; cross-platform toolchains: `~/dotfiles/devbox/devbox.json` + `~/dotfiles/scripts/devbox`; uv tools: `~/dotfiles/scripts/python`; npm CLIs: `~/dotfiles/scripts/apps`. System packages (`apt-get install`) change the machine for every session: report the missing tool and what you could not verify instead. Project-local installs (`npm install`, `uv add`, `go get`) stay allowed."
+      "reason": "Ad hoc global installs are blocked: every tool has an owning file. Ask the user first, then declare it there and run the owner — macOS tools: `~/.Brewfile` + `brew bundle --file ~/.Brewfile`; cross-platform toolchains: `~/dotfiles/nix/packages.nix` + `~/dotfiles/scripts/nix-setup`; uv tools: `~/dotfiles/scripts/python`; npm CLIs: `~/dotfiles/scripts/apps`. System packages (`apt-get install`) change the machine for every session: report the missing tool and what you could not verify instead. Project-local installs (`npm install`, `uv add`, `go get`) stay allowed."
     },
     {
       "id": "git-add-all",

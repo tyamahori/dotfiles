@@ -18,8 +18,7 @@ augment_agy_hook_path() {
 		"$HOME/.npm-global/bin" \
 		"$HOME/go/bin" \
 		"$HOME/.local/bin" \
-		"$HOME/.local/share/devbox/global/default/.devbox/nix/profile/default/bin" \
-		"$HOME/.local/share/devbox/global/default/.devbox/virtenv/runx/bin" \
+		"$HOME/.local/state/nix/profiles/dotfiles/bin" \
 		"$HOME/.bun/bin" \
 		"$HOME/.dotnet/tools" \
 		"/opt/homebrew/bin" \

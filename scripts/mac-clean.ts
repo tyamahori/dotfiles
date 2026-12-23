@@ -158,6 +158,7 @@ function scan() {
   sizes["Docker build cache"] = measured("Docker", () => dockerCache(home));
   if (
     lstatSync(join(home, ".nix-profile"), { throwIfNoEntry: false }) ||
+    lstatSync(join(home, ".local/state/nix/profiles/dotfiles"), { throwIfNoEntry: false }) ||
     lstatSync(join(home, ".local/share/devbox"), { throwIfNoEntry: false })
   ) {
     sizes["Nix store"] = measured("Nix", () => diskUsage(["/nix/store"]));

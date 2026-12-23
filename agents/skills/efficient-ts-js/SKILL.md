@@ -24,7 +24,7 @@ writing such code.
 | Existing project | Its runtime, package manager, lockfile and script commands. Do not replace Node with Bun or add a second lockfile. |
 | Ad-hoc work in an active JS Eval kernel | Reuse its imports and results; rerun only the failed cell. Follow the harness's language routing. |
 | Small standalone JS expression outside Eval | `bun --no-install -e 'console.log(JSON.stringify({ok: true}))'` |
-| Standalone JS/TS file on this machine | `bun run --no-install ./script.ts` (or `.js`); Bun is owned by `scripts/devbox`. |
+| Standalone JS/TS file on this machine | `bun run --no-install ./script.ts` (or `.js`); Bun is owned by `scripts/nix-setup`. |
 | Script that must run on Node | Use the target Node version and project module mode; `.mjs` makes standalone ESM explicit. |
 
 Use JS when types add nothing, TS for reusable transformations. No scaffolding

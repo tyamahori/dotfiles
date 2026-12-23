@@ -284,19 +284,6 @@ test("each skill's frontmatter name is its directory name, and it has a descript
   expect(wrong).toEqual([]);
 });
 
-test("every local flake devbox.json installs has its own flake.lock, and the guides say that is what pins it", () => {
-  const packages = (JSON.parse(read("devbox/devbox.json")) as { packages: Record<string, unknown> }).packages;
-  const flakes = Object.keys(packages)
-    .map((name) => /^path:\.\/([\w-]+)#/.exec(name)?.[1])
-    .filter((name) => name !== undefined);
-  expect(flakes.length).toBeGreaterThan(0);
-  expect(flakes.filter((name) => !existsSync(join(root, "devbox", name, "flake.lock")))).toEqual([]);
-  // devbox.lock records only that a local flake resolves to its path.
-  const versions = /^Versions: [\s\S]*?(?=\n\n)/m.exec(read("README.md"))?.[0] ?? "";
-  expect(versions).toMatch(/local\s+flake's lock/);
-  expect(/版は[^\n]*`devbox\/devbox\.lock`[^\n]*`flake\.lock`/.test(read("docs/new-machine.md"))).toBe(true);
-});
-
 test("docs/omp.md states the independent check's limits as the code has them", () => {
   const guide = read("docs/omp.md");
   const quality = read("omp/lib/quality.ts");

@@ -4,18 +4,16 @@ import { resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "..");
 
-type DevboxPackageSpec = string | { platforms?: string[]; excluded_platforms?: string[] };
-type DevboxConfig = { packages: Record<string, DevboxPackageSpec> };
+type NixPackages = { common: string[]; darwin: string[] };
 
 // Build/runtime dependencies that Homebrew formulae in dotfiles/.Brewfile may
 // pull in; documented in homebrew/brew.env.
 const ALLOWED_BREW_BUILD_DEPS = new Set(["go", "cmake", "nodejs", "harfbuzz"]);
 
-// Devbox keys whose Homebrew counterpart has a different formula name or lives
-// in Homebrew Cask (`cask:<token>`). Any new macOS-applicable devbox package not
-// listed here defaults to a formula with the same name.
-const DEVBOX_TO_BREW: Record<string, string | string[]> = {
-  "path:./cli#cli": [
+// Nix attributes whose Homebrew counterpart has a different formula name or
+// lives in Homebrew Cask (`cask:<token>`); other attributes use the same name.
+const NIX_TO_BREW: Record<string, string | string[]> = {
+  "nix:cli": [
     "ast-grep",
     "duckdb",
     "ffmpeg",
@@ -26,10 +24,11 @@ const DEVBOX_TO_BREW: Record<string, string | string[]> = {
     "cask:session-manager-plugin",
     "cask:gwscli",
   ],
-  "path:./mac-tools#tools": ["gnu-sed", "coreutils", "ax", "sentry", "cask:sonarqube-cli"],
+  "nix:tools": ["gnu-sed", "coreutils", "ax", "sentry", "cask:sonarqube-cli"],
   "zsh-fzf-tab": "fzf-tab",
   awscli2: "awscli",
-  "path:./developer#developer": [
+  "nix:git": "git",
+  "nix:developer": [
     "ccusage",
     "cask:copilot-cli",
     "gh",
@@ -43,20 +42,13 @@ const DEVBOX_TO_BREW: Record<string, string | string[]> = {
     "zizmor",
     "gitleaks",
   ],
-  "path:./runtimes#runtimes": ["go", "gopls", "nodejs", "php", "composer"],
+  "nix:runtimes": ["go", "gopls", "nodejs", "php", "composer"],
   gnumake: "make",
   "google-cloud-sdk": "cask:gcloud-cli",
-  "path:./semgrep#semgrep": "semgrep",
+  "nix:semgrep": "semgrep",
   typos: "typos-cli",
   "yq-go": "yq",
 };
-
-function appliesOnMacos(spec: DevboxPackageSpec): boolean {
-  if (typeof spec === "string") return true;
-  if (spec.excluded_platforms?.includes("aarch64-darwin")) return false;
-  if (spec.platforms && !spec.platforms.includes("aarch64-darwin")) return false;
-  return true;
-}
 
 function parseBrewEnv(text: string): { formulae: Set<string>; casks: Set<string> } {
   const vars = new Map<string, string>();
@@ -84,15 +76,14 @@ function parseBrewfile(text: string): { formulae: Set<string>; casks: Set<string
   return { formulae, casks };
 }
 
-test("every macOS-applicable devbox package is forbidden in homebrew/brew.env unless explicitly allowed", () => {
-  const devbox = JSON.parse(readFileSync(resolve(root, "devbox/devbox.json"), "utf8")) as DevboxConfig;
+test("every macOS Nix package is forbidden in homebrew/brew.env unless explicitly allowed", () => {
+  const packages = JSON.parse(readFileSync(resolve(root, "nix/packages.json"), "utf8")) as NixPackages;
   const forbidden = parseBrewEnv(readFileSync(resolve(root, "homebrew/brew.env"), "utf8"));
   const missing: string[] = [];
 
-  for (const [pkg, spec] of Object.entries(devbox.packages)) {
-    if (!appliesOnMacos(spec)) continue;
-    const key = pkg.replace(/-v\d+#/, "#");
-    for (const target of [DEVBOX_TO_BREW[key] ?? pkg].flat()) {
+  const localModules = ["nix:git", "nix:runtimes", "nix:developer", "nix:cli", "nix:tools", "nix:semgrep"];
+  for (const pkg of [...packages.common, ...packages.darwin, ...localModules]) {
+    for (const target of [NIX_TO_BREW[pkg] ?? pkg].flat()) {
       if (ALLOWED_BREW_BUILD_DEPS.has(target)) continue;
       const cask = target.startsWith("cask:");
       const token = cask ? target.slice("cask:".length) : target;

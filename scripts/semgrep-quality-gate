@@ -25,13 +25,13 @@ if [[ ! -f $config ]]; then
 fi
 
 command -v semgrep >/dev/null 2>&1 ||
-	fail "semgrep is required; run ~/dotfiles/scripts/devbox"
+	fail "semgrep is required; run ~/dotfiles/scripts/nix-setup"
 
 cd "$project_root"
 # --metrics=off keeps the scan fully local, which restricts --config to local
 # rule files: registry packs (p/...) refuse to load without metrics, so repos
 # vendor them into .semgrep.yaml instead (see docs/semgrep.md).
-# --disable-version-check: the version is pinned (devbox flake lock, CI), and
+# --disable-version-check: the version is pinned (Nix flake lock, CI), and
 # the check otherwise contacts semgrep.dev from a scan meant to stay local.
 # The rules file excludes itself because generic-language patterns would
 # otherwise match their own source text.

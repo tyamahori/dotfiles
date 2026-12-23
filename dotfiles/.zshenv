@@ -6,9 +6,15 @@
 [[ $TERM_PROGRAM == herdr ]] && export Q_TERM_DISABLED=1
 
 # Standalone apphosts cannot discover the SDK in the Nix store via PATH.
-if [[ -z $DOTNET_ROOT && -x $HOME/.local/share/devbox/global/default/.devbox/nix/profile/default/share/dotnet/dotnet ]]; then
-  export DOTNET_ROOT="$HOME/.local/share/devbox/global/default/.devbox/nix/profile/default/share/dotnet"
+if [[ -z $DOTNET_ROOT && -x $HOME/.local/state/nix/profiles/dotfiles/share/dotnet/dotnet ]]; then
+  export DOTNET_ROOT="$HOME/.local/state/nix/profiles/dotfiles/share/dotnet"
 fi
+
+# Keep the system defaults and inherited desktop data directories available.
+typeset -U xdg_data_dirs
+xdg_data_dirs=("$HOME/.local/state/nix/profiles/dotfiles/share" "${(@s.:.)${XDG_DATA_DIRS:-/usr/local/share:/usr/share}}")
+export XDG_DATA_DIRS="${(j.:.)xdg_data_dirs}"
+unset xdg_data_dirs
 
 # Codex can write to the user's temporary directory, not the host's uv cache.
 if [[ $CODEX_SANDBOX == seatbelt && -z $UV_CACHE_DIR && $TMPDIR == /* && -O $TMPDIR && -w $TMPDIR ]]; then
@@ -32,8 +38,8 @@ if [[ ! -o login ]] && (( ${path[(I)/usr/bin]} )); then
       $HOME/go/bin(N-/)
       $HOME/.local/bin(N-/)
       $HOME/.orbstack/bin/orb(N-*:h)
-      $HOME/.local/share/devbox/global/default/.devbox/nix/profile/default/bin(N-/)
-      $HOME/.local/share/devbox/global/default/.devbox/virtenv/runx/bin(N-/)
+      $HOME/.local/state/nix/profiles/dotfiles/bin(N-/)
+      /nix/var/nix/profiles/default/bin(N-/)
       $HOME/.bun/bin(N-/)
       $HOME/.dotnet/tools(N-/)
       /opt/homebrew/bin(N-/)

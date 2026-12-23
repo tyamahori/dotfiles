@@ -325,7 +325,7 @@ test("scripts/link wires the Antigravity plugin, Codex skill disables, Grok dedu
   expect(settings.permissions.allow).toContain("command(pytest)");
   expect(settings.permissions.allow).toContain("command(oxlint)");
   expect(settings.permissions.allow).toContain("read_file(/nix)");
-  expect(settings.permissions.allow).toContain(`read_file(${home}/.local/share/devbox)`);
+  expect(settings.permissions.allow).toContain(`read_file(${home}/.local/state/nix/profiles/dotfiles)`);
   expect(settings.permissions.allow).not.toContain("command(git push)");
   expect(settings.permissions.ask).toContain("command(git push)");
   expect(settings.permissions.ask).toContain("command(npm publish)");
@@ -590,7 +590,7 @@ test("sync-antigravity-settings imports clean ~/.claude/settings.local.json rule
 test("Antigravity hook path bootstrap finds user toolchains from bare GUI PATH without overriding prepended or hermetic PATHs", () => {
   const { root, home, cache } = sandboxHome();
   const work = join(root, "gui-work");
-  const devboxBin = join(home, ".local/share/devbox/global/default/.devbox/nix/profile/default/bin");
+  const devboxBin = join(home, ".local/state/nix/profiles/dotfiles/bin");
   const prefixGuard = join(root, "usr/binx");
   mkdirSync(work, { recursive: true });
   mkdirSync(devboxBin, { recursive: true });
@@ -727,7 +727,7 @@ test("Antigravity denies missing Bun, broken output, and failed processes even a
 test("Antigravity PreToolUse command guard resolves replacement binaries from user toolchains under bare GUI PATH", () => {
   const { root, home } = sandboxHome();
   const work = join(root, "deny-gui-work");
-  const devboxBin = join(home, ".local/share/devbox/global/default/.devbox/nix/profile/default/bin");
+  const devboxBin = join(home, ".local/state/nix/profiles/dotfiles/bin");
   const hermeticBin = join(root, "hermetic-bin");
   for (const d of [work, devboxBin, hermeticBin]) mkdirSync(d, { recursive: true });
   for (const tool of ["uv", "gh"]) {

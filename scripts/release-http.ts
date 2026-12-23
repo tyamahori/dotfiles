@@ -1,10 +1,55 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { spawnSync } from "node:child_process";
+
 export type Platform = "darwin" | "linux";
 export type Pin = { version: string; hash: string };
 
+// Scope the credential to one update, never to the environment inherited by builds.
+const githubToken = new AsyncLocalStorage<string>();
+
+export function withGitHubAuth<T>(run: () => Promise<T>): Promise<T> {
+  const result = spawnSync("gh", ["auth", "token", "--hostname", "github.com", "--no-refresh"], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+    timeout: 5000,
+    maxBuffer: 4096,
+  });
+  const token = result.status === 0 && !result.error ? result.stdout.trim() : "";
+  if (token && !/^[\w.~+/-]+=*$/.test(token)) throw new Error("Invalid GitHub CLI credential");
+  return githubToken.run(token, run);
+}
+
+function releaseTarget(url: string) {
+  const target = new URL(url);
+  if (target.protocol !== "https:" || target.username || target.password)
+    throw new Error("Expected HTTPS without credentials");
+  const github =
+    target.origin === "https://api.github.com" &&
+    /^\/repos\/[\w.-]+\/[\w.-]+\/releases(?:\/latest)?$/.test(target.pathname);
+  return { href: target.href, github };
+}
+
+function rateLimit(headers: Headers) {
+  const details = [];
+  for (const key of ["x-ratelimit-remaining", "x-ratelimit-reset", "retry-after"]) {
+    const value = headers.get(key);
+    if (value && /^\d{1,12}$/.test(value)) details.push(`${key}=${value}`);
+  }
+  return details.length ? ` (${details.join(", ")})` : "";
+}
+
 export async function bytes(url: string, limit: number): Promise<Uint8Array> {
-  if (new URL(url).protocol !== "https:") throw new Error(`Expected HTTPS: ${url}`);
-  const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(60_000) });
-  if (!response.ok || !response.body) throw new Error(`${url}: HTTP ${response.status}`);
+  const { href, github } = releaseTarget(url);
+  const token = github && githubToken.getStore();
+  const response = await fetch(href, {
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    redirect: "error",
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!response.ok || !response.body) {
+    const detail = github ? rateLimit(response.headers) : "";
+    throw new Error(`${url}: HTTP ${response.status}${detail}`);
+  }
   const chunks: Uint8Array[] = [];
   let size = 0;
   for await (const chunk of response.body) {

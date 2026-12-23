@@ -13,7 +13,6 @@ let script = readFileSync(resolve(import.meta.dir, "init"), "utf8");
 for (const [real, tool] of [
   ["/opt/homebrew/bin", "brew"],
   ["/nix/var/nix/profiles/default/bin", "nix"],
-  ["/usr/local/bin", "devbox"],
 ]) {
   const fake = join(dir, tool);
   mkdirSync(fake);

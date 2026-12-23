@@ -135,15 +135,15 @@ Herdr の外では、ターミナルから直接 `pi-review` を使えます。
 Python、Go、TypeScript の language server は `omp/lsp.json` で user-wide に設定しています。
 Git リポジトリのルートから起動すれば、設定ファイルのないリポジトリでも Pyright、gopls、`tsc-lsp` を利用できます。
 Go module では `go.work` または `go.mod` もプロジェクトルートの検出に使います。
-`omp/lsp.json` の `tsc-lsp` は、Devbox が入れるグローバルの `tsc` を `tsc --lsp --stdio` で起動します。`update-tools` は npm の `typescript@latest` と同じ版のネイティブパッケージを取得します。組み込みの `typescript-native` は Nix の配置では `tsc` の隣に `package.json` がなく、7 系と判定できないため無効にしています。
+`omp/lsp.json` の `tsc-lsp` は、Nix が入れるグローバルの `tsc` を `tsc --lsp --stdio` で起動します。`update-tools` は npm の `typescript@latest` と同じ版のネイティブパッケージを取得します。組み込みの `typescript-native` は Nix の配置では `tsc` の隣に `package.json` がなく、7 系と判定できないため無効にしています。
 macOS で `scripts/cli-setup` が入れる `typescript-language-server` は、互換性のため専用の TypeScript 6 を使います。グローバルの `tsc` を更新しても、この専用版は変わりません。
 `tsconfig.json` のないリポジトリ（この dotfiles など）では開いたファイル単位の推論プロジェクトになるので、ファイルをまたぐ参照検索は取りこぼします。
-Bash と YAML は built-in 定義（root marker は `.git`）のまま、`scripts/devbox` が入れる `bash-language-server` と `yaml-language-server` で自動検出されます。
+Bash と YAML は built-in 定義（root marker は `.git`）のまま、`scripts/nix-setup` が入れる `bash-language-server` と `yaml-language-server` で自動検出されます。
 `omp/config.yml` の `lsp.diagnosticsOnEdit: true` で、`edit` のたびに型・lint 診断を返します。
 `omp/config.yml` の `tools.commandDocs: builtins` で、`lsp`・`ast_edit`・`debug` などの組み込みツールの `--help` を最初からプロンプトに載せています。これらは bash コマンド（`lsp …`、`ast_edit …`）として呼び出し、`--help` を読まずにそのまま使えます。MCP のツールは必要なときだけ `--help` を読みます。
 調査で膨らんだ文脈は `checkpoint.enabled: true` の `checkpoint` → `rewind` で報告1件に畳めます。
 
-`debug` ツールのアダプタは Go が `delve`（`scripts/devbox`）、Python が `debugpy`（`scripts/python` の `uv tool install`）です。
+`debug` ツールのアダプタは Go が `delve`（`scripts/nix-setup`）、Python が `debugpy`（`scripts/python` の `uv tool install`）です。
 built-in の debugpy 定義は `python -m debugpy.adapter` を起動しますが、uv tool は隔離 venv なので `omp/dap.json` で `debugpy-adapter` 実行ファイルへ差し替えています。
 delve は built-in 定義のまま動きますが、`program` にディレクトリを渡すとき `/tmp` 配下は `/private/tmp` の symlink を `go build` が別パスと見なして「outside main module」で落ちます。`.go` ファイルを渡すか実パスを使ってください。
 
@@ -909,7 +909,7 @@ Python/Node の一行スクリプトがファイルを直接開く、絶対パ�
 五 CLI 共通のルール表は `agents/command-rules.json` です。
 Claude Code、Codex、Antigravity CLI は `scripts/deny-command-hook.ts`、OMP は `omp/extensions/deny-commands.ts` を通じて、同じ `scripts/command-policy.ts` の判定を使います。
 Copilot CLI も `scripts/link` が `~/.copilot/hooks/dotfiles.json` に置く preToolUse フックから同じスクリプトを呼び、Codex 向けのルールと文面に加えて、`copilot` client 専用のルールを使います。
-Claude Code・Codex・Copilot CLI・Antigravity CLI のフック実行には、`scripts/devbox` で導入する Bun が必要です。
+Claude Code・Codex・Copilot CLI・Antigravity CLI のフック実行には、`scripts/nix-setup` で導入する Bun が必要です。
 
 規則ごとの適用する CLI と、拒否時に示す代替手段は次で一覧できます。
 
@@ -938,7 +938,7 @@ bun ~/dotfiles/scripts/pr-template-check.ts 本文.md
 
 `deny-command-hook.ts` を呼ぶ PreToolUse フックには `onFailure: "block"` を付けています。Claude Code（`claude/settings.json`、2.1.295 以降）と Codex（`codex/hooks.json`、0.173.0 以降）の両方で Bash と Slack MCP の 2 つです。
 フックの起動に失敗したとき、0 と 2 以外の終了コードで終わったとき、時間切れになったときも、対象の操作を拒否します（[Claude Code の公式の説明](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)、[Codex #62831](https://github.com/openai/codex/pull/62831)）。
-フックの故障で拒否されたら、エラーの表示を見て、Bun（`~/.bun/bin/bun`。`scripts/devbox` で導入）、`~/dotfiles/scripts/deny-command-hook.ts` のパス、そこから読み込むファイルを直します。
+フックの故障で拒否されたら、エラーの表示を見て、Bun（`~/.bun/bin/bun`。`scripts/nix-setup` で導入）、`~/dotfiles/scripts/deny-command-hook.ts` のパス、そこから読み込むファイルを直します。
 フックを無効にすると判定なしで操作が実行されるので、無効にして回避しないでください。
 
 uv、ax、update-tools への誘導は、代替コマンドが実行可能な場合だけ発動します。

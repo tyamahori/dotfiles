@@ -11,7 +11,7 @@ rootの`sonar-project.properties`でopt-inと解析範囲を定義する。
 
 | 管理場所 | 対象 |
 | --- | --- |
-| dotfiles | Homebrew と Devbox の packages、OrbStack Compose、`sonar-quality-gate`、global agent instructions |
+| dotfiles | Homebrew と Nix のパッケージ、OrbStack Compose、`sonar-quality-gate`、global agent instructions |
 | macOS Keychain | local admin password、analysis token |
 | VMの`~/.config/sonar-quality-gate/token` | `devvm up`がVMごとに発行したanalysis token |
 | Docker volumes | SonarQubeの解析履歴とServer data |
@@ -266,5 +266,5 @@ commandのexit statusと、失敗時に表示されるScanner logの`QUALITY GAT
 `sonar-quality-gate`は、このmachineのlocal Server起動、認証、project登録、Scanner実行をまとめる入口である。
 内部ではMacならContainer内の、VMならhost上の`sonar-scanner`がrepository全体を解析する。
 
-macOS で Devbox が提供する `sonar`（SonarQube CLI）は別のコマンドで、この Quality Gate では使わない。
+macOS で Nix が提供する `sonar`（SonarQube CLI）は別のコマンドで、この Quality Gate では使わない。
 `sonar`のserverless analysisはSecrets detectionに限定されるため、通常の完了前検査を置き換えない。

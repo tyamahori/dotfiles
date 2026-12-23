@@ -163,7 +163,7 @@ if command -v herdr >/dev/null 2>&1; then
 fi
 
 # Link through the unversioned profile so hunk-review survives upgrades.
-hunk_skill="$HOME/.local/share/devbox/global/default/.devbox/nix/profile/default/skills/hunk-review"
+hunk_skill="$HOME/.local/state/nix/profiles/dotfiles/skills/hunk-review"
 if [[ -d $hunk_skill ]]; then
 	link_into_dirs "$hunk_skill" hunk-review "$HOME/.claude/skills" "$HOME/.codex/skills" "$HOME/.copilot/skills" "$HOME/.agents/skills"
 fi

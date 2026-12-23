@@ -6,11 +6,8 @@
 # ratio pulled from that report, so the notification and the review never
 # disagree on the numbers.
 set -euo pipefail
-# launchd env has no devbox profile, and ccusage (snapshot.sh) lives there.
-# The profile bin is addressed directly instead of `devbox global shellenv`:
-# under launchd that needs nix on PATH and fails otherwise, silently leaving
-# the ccusage sections of the report empty.
-export PATH="$HOME/.local/share/devbox/global/default/.devbox/nix/profile/default/bin:$HOME/.local/bin:$HOME/.bun/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+# launchd starts with a minimal PATH; ccusage lives in the Nix profile.
+export PATH="$HOME/.local/state/nix/profiles/dotfiles/bin:$HOME/.local/bin:$HOME/.bun/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 
 DAYS=7
 CHURN_WARN=25 # 8/16 の churn 50% 事件後、14% まで改善した実測に合わせた早期警戒線

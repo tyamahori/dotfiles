@@ -1,8 +1,5 @@
 # Kiro CLI pre block. Keep at the top of this file.
 [[ -f "${HOME}/Library/Application Support/kiro-cli/shell/zshrc.pre.zsh" ]] && builtin source "${HOME}/Library/Application Support/kiro-cli/shell/zshrc.pre.zsh"
-# devbox: .zprofile already loads it in login shells (~0.3s per run); only
-# non-login interactive shells without an inherited environment need it here.
-[[ -z $DEVBOX_PACKAGES_DIR ]] && command -v devbox >/dev/null 2>&1 && eval "$(devbox global shellenv)"
 
 
 
@@ -22,9 +19,13 @@ setopt HIST_REDUCE_BLANKS
 setopt AUTO_CD
 cdpath=("$HOME" "$HOME/project")
 
-# 補完。fpath は前にある方が優先。devbox の nix profile は
-# `devbox global shellenv` が PATH にしか載せないので、そこにある
-# gh/aws/gcloud/task などの補完は明示しないと一切効かない。
+# Non-login interactive shells also run the Nix installer's global zshrc.
+if [[ ! -o login ]] && (( ${path[(I)$HOME/.nix-profile/bin]} )); then
+  typeset -U path PATH
+  path=(${path:#$HOME/.nix-profile/bin} $HOME/.nix-profile/bin)
+fi
+
+# 補完。fpath は前にある方が優先。Nix profile 内の補完も明示する。
 #
 # CLI 補完のキャッシュ。毎起動の eval はツールの起動コスト（omp は ~1秒）が
 # 乗るため、バイナリが更新されたときだけ再生成して fpath に載せる。
@@ -51,11 +52,10 @@ _cache_completion() {
 }
 _cache_completion omp omp completions zsh
 _cache_completion herdr herdr completion zsh
-_cache_completion devbox devbox completion zsh
 _cache_completion jj jj util completion zsh
 unfunction _cache_completion
 
-_plugin_share="$HOME/.local/share/devbox/global/default/.devbox/nix/profile/default/share"
+_plugin_share="$HOME/.local/state/nix/profiles/dotfiles/share"
 _fzf_tab="$_plugin_share/fzf-tab/fzf-tab.zsh"
 
 typeset -U fpath FPATH

@@ -19,8 +19,8 @@ cd ~/project/dotfiles
 
 `scripts/setup` runs the following in order:
 
-1. `scripts/init` — install Homebrew (macOS), Nix, and Devbox
-2. `scripts/devbox` — link `devbox/devbox.json` and `devbox/devbox.lock` into devbox global, install the pinned packages (including `gh` and the Copilot CLI), install Bun from its official distribution, and install lockfile-pinned dependencies for scripts and local hooks
+1. `scripts/init` — install Homebrew (macOS) and Nix
+2. `scripts/nix-setup` — build `nix#default` into `~/.local/state/nix/profiles/dotfiles`, install Bun from its official distribution, and install lockfile-pinned dependencies for scripts and local hooks
 3. `scripts/apps` — macOS: install the repository Brewfile; Linux: install Claude Code from Anthropic's signed apt repository (latest channel), Docker CE from Docker's signed apt repository (adding you to the `docker` group), and Ghostty from the Ubuntu archive when the release ships it (26.04 and later; skipped on the 24.04 VM) (asks for sudo), Codex with npm, OMP with its upstream installer, and `ax` from its upstream release binary. It stops if the Docker snap is installed: remove it first with `sudo snap remove --purge docker` (this deletes the snap's images and volumes), because its AppArmor profile can block dockerd's DNS lookups so every pull fails
 4. `scripts/cli-setup` (macOS) — install the [upstream CLIs](#package-layering); `scripts/pi-setup` (both platforms) — install Pi with Bun
 5. `scripts/python` — install the latest CPython via `uv`, register it as the global `python` / `python3`, and install or upgrade the debugpy and Strix CLI tools
@@ -36,9 +36,9 @@ tmux/herdr; undo with `sudo rm /etc/pam.d/sudo_local`.
 with `gsettings set`, one non-default key per line; find a key with
 `dconf watch /` while changing it in the GUI.
 
-Versions: Devbox packages are pinned by `devbox/devbox.lock` or their local
-flake's lock and host-specific JSON, and npm OMP
-plugins by the versions in `scripts/omp-plugins`' `plugins` array (it reinstalls the declared
+Versions: Nix packages are pinned by `nix/flake.lock` and the modules'
+JSON files. npm OMP plugins are pinned
+by the versions in `scripts/omp-plugins`' `plugins` array (it reinstalls the declared
 version on drift, so it can downgrade). Everything else setup installs
 (Homebrew formulae and casks, Claude Code (apt) and Codex (npm) on Linux, OMP marketplace plugins, OMP and other
 upstream installers, `skills@latest`) tracks latest by design, so a rerun
@@ -57,8 +57,8 @@ blocks staged UUIDs, dollar-denominated measurements, and absolute `$HOME/`
 paths. Add machine-specific project or customer names to the gitignored
 `git/sensitive-patterns.local`, one literal string per line. Intentional public
 content can bypass the guard with `git commit --no-verify`. The same hook
-checks staged TS/JS against `biome.json` (Biome formatter, installed via devbox
-global) and prints the `biome format --write` command for the files to fix.
+checks staged TS/JS against `biome.json` (Biome formatter, installed via
+Nix) and prints the `biome format --write` command for the files to fix.
 Pass Biome file paths only, never `.` or a directory: it follows symlinks out
 of the repository (scratch links into `$HOME`) and rewrites what it finds there.
 The post-merge hook
@@ -76,7 +76,7 @@ rewrites one of those files in its own key order leaves no diff.
 
 ### Interactive CLI tools
 
-`scripts/devbox` installs these tools; open a new Zsh session or run `reload`
+`scripts/nix-setup` installs these tools; open a new Zsh session or run `reload`
 after installation to enable the shell integrations.
 
 | Tool | Everyday use |
@@ -96,7 +96,7 @@ in that environment.
 
 #### Searchable Tab completion
 
-Devbox supplies `fzf-tab` and `fzf` on both macOS and Linux.
+Nix supplies `fzf-tab` and `fzf` on both macOS and Linux.
 Run `reload` after installation, or open a new Zsh pane.
 
 Press `Tab` after a command, option prefix, or path to open the completion
@@ -134,7 +134,7 @@ Kiro desktop app without closing the terminal.
 
 #### Zsh prompt
 
-Run `./scripts/devbox` and `./scripts/link`, then `reload` in existing shells
+Run `./scripts/nix-setup` and `./scripts/link`, then `reload` in existing shells
 or open a new pane. `scripts/link` links `starship/starship.toml` to
 `~/.config/starship.toml`. Ghostty/Herdr and font settings need no changes;
 the prompt uses plain-text symbols rather than Nerd Font icons.
@@ -276,7 +276,7 @@ alongside Biome formatting, oxlint correctness, dclint and canonical Compose
 checks, JSON formatting, shellcheck (including sourced `# shellcheck shell=`
 libraries), and the Bun and Python skill test suites.
 Any finding, tool error, or missing scanner fails the job. Release-downloaded
-linters use `devbox/devbox.lock` or the developer flake's Linux x86-64
+linters use `nix/ci-pins.json` or the developer module's Linux x86-64
 pins (`scripts/ci-pins.test.ts` guards against drift); semgrep uses the
 version pinned in the workflow. The job
 covers this repository only: other repositories get the hooks, not this CI.
@@ -511,7 +511,7 @@ in Codex and trust the updated definition before relying on it.
 
 ### Sentry CLI (macOS)
 
-Devbox installs the pinned upstream `sentry` binary. `scripts/agent-tools`
+Nix installs the pinned upstream `sentry` binary. `scripts/agent-tools`
 refreshes the [bundled skill](https://cli.sentry.dev/agentic-usage/) from that
 same binary during setup and updates. Open a new agent session to discover
 `sentry-cli`. Run `sentry auth login` in your terminal to connect your account.
@@ -645,7 +645,7 @@ with `enableTerminalSandbox: true`, `toolPermission: "proceed-in-sandbox"`,
 `notifications: true`, and `usageIndicators` for context/quota/reset,
 approving workspace file edits automatically while keeping outside-workspace
 and `.env` writes on confirmation), command, sandbox
-read-mount (`/nix`, devbox, Bun, shared skills, `dotfiles`), and credential
+read-mount (`/nix`, the Nix profile, Bun, shared skills, `dotfiles`), and credential
 deny (`~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gh`, `~/.config/gcloud`,
 `~/.config/op`, `~/.config/sonar-quality-gate`) rules through
 `antigravity/permissions.json` (plus clean `Bash(...)` and `WebFetch(domain:...)`
@@ -722,8 +722,8 @@ at `~/.gemini/config/plugins/dotfiles`); OMP uses extensions in
   Specification's long (mapping) form, by converting the file with
   [yq](https://github.com/mikefarah/yq) (which preserves the source's
   array/object shapes) and checking those shapes with `jq`.
-  Hadolint, zizmor, sqruff, and yq are installed via devbox global; DCLint is
-  a locked Node dependency in `tools/dclint` (also via `scripts/devbox`).
+  Hadolint, zizmor, sqruff, and yq are installed via Nix; DCLint is
+  a locked Node dependency in `tools/dclint` (also via `scripts/nix-setup`).
   Run the same strict checks manually with:
 
   ```sh
@@ -859,7 +859,7 @@ instructions require loading it before writing or running those scripts;
 
 For nested shapes and combinations of states, dotfiles scripts and standalone
 TypeScript one-offs can share the `ts-pattern` version pinned at the repo root.
-`scripts/devbox` installs it. Worktree tools that honor `.worktreeinclude`
+`scripts/nix-setup` installs it. Worktree tools that honor `.worktreeinclude`
 copy just `ts-pattern`. If the copy is missing or `bun.lock` changes, run
 `bun install --frozen-lockfile --ignore-scripts` at the root.
 Put independent one-offs in `~/dotfiles/.agent-msgs/scratch/` and run them
@@ -1107,13 +1107,14 @@ orb -m dev   # default user inherits from the macOS host
 cloud-init installs zsh and build tools, clones this repo, and runs
 `./scripts/setup` as the default user, so the VM gets the same steps as macOS
 minus the Brewfile; `scripts/apps` adds Docker CE and the `docker` group.
-After setup the login shell becomes devbox's zsh: fzf-tab's compiled module
-from devbox links against nixpkgs' glibc, which Ubuntu's zsh cannot load, and
+After setup the login shell becomes the Nix profile's zsh: fzf-tab's compiled module
+links against nixpkgs' glibc, which Ubuntu's zsh cannot load, and
 fzf-tab's rebuild prompt would then swallow the first character typed into a
 new shell, including commands that Herdr sends.
 Running `./scripts/setup` by hand on another Ubuntu host works the same way, given zsh,
-git, curl, rsync, build-essential, and passwordless sudo for the Nix and Devbox installers;
-switch the login shell to devbox's zsh yourself, as `dev-bootstrap.sh` in the cloud-init does.
+git, curl, rsync, build-essential, and passwordless sudo for the Nix installer.
+Check that `~/.local/state/nix/profiles/dotfiles/bin/zsh` runs before adding its
+absolute path to `/etc/shells` and switching with `chsh`, as in `dev-bootstrap.sh`.
 `scripts/apps` also uses sudo to register the Claude Code and Docker apt
 repositories; on a host without passwordless sudo it prompts once.
 
@@ -1123,7 +1124,7 @@ equivalent, so the weekly/quarterly reviews do not run). On Linux
 `scripts/sonar-quality-gate` is only a client of the Mac's SonarQube: it never
 starts a server and reads its token from `SONAR_TOKEN` or
 `~/.config/sonar-quality-gate/token`, which `devvm up` issues (see
-[`docs/sonarqube.md`](docs/sonarqube.md)). On Linux, Ghostty comes from the Ubuntu archive rather than devbox: the
+[`docs/sonarqube.md`](docs/sonarqube.md)). On Linux, Ghostty comes from the Ubuntu archive rather than Nix: the
 nixpkgs build needs the host's mesa through `LD_LIBRARY_PATH`, which leaked
 into every shell and broke nix binaries once nixpkgs' glibc was newer than the
 host's.
@@ -1181,16 +1182,20 @@ update-my-dotfiles
 git add -- <files you chose>
 ./scripts/sync
 
-# Update every machine-global tool: brew (or the OMP binary on Linux), devbox
-# global, agent tooling, AI plugins and skills, Bun/uv/npm globals, then
-# restart stale sessions and publish successful Devbox updates
+# Update machine-global tools, check stale sessions and publish verified Nix pins
 update-tools
 ```
 
+For GitHub release metadata, the Nix updater uses the current `gh` login
+for `github.com` when available. Otherwise requests are anonymous and share
+the IP address's rate limit. If GitHub reports `x-ratelimit-remaining=0`,
+check `gh auth status --hostname github.com` or wait until the reset time
+(`x-ratelimit-reset`, Unix seconds).
+
 On `main` tracking `origin/main`, `update-tools` automatically commits and
-pushes `devbox/devbox.lock` together with any verified flake moves, pins and
-`devbox.json` changes from that run. Unrelated staged files stay staged.
-No changes means no commit. Start with `devbox/` clean and the branch in
+pushes the verified `nix/flake.lock` and release pin changes from that run.
+Unrelated staged files stay staged.
+No changes means no commit. Start with `nix/` clean and the branch in
 sync. Otherwise, or if an update fails, review the local changes manually.
 If a push fails, the commit stays local: check `git status` and the remote
 before pushing it yourself.
@@ -1227,8 +1232,8 @@ When asked to clean up Mac storage in OMP:
    `mo purge --dry-run`. Explain permanent loss, rebuilds and downloads.
 2. Ask for explicit approval of the actual targets, including Trash separately.
    Never schedule removal or run a broader command than approved. If the preview
-   includes Homebrew cleanup or Nix garbage collection, leave those to
-   `update-tools` with its running-session checks; don't run the entire clean.
+   includes Homebrew cleanup or Nix garbage collection, don't run the entire
+   clean. Leave Homebrew cleanup to `update-tools`. Keep Nix generations for rollback.
    Use `mac-clean --interactive` in a terminal to approve uv, pnpm, Bun or npm
    individually. Keep VMs, volumes, databases and local history.
 3. Re-run `mac-clean` after cleanup and report the measured free-space change.
@@ -1236,34 +1241,16 @@ When asked to clean up Mac storage in OMP:
 
 ### Semgrep
 
-Semgrep uses the local flake in `devbox/semgrep`: its CLI still imports
-`FastMCP`, so it selects nixpkgs' `mcp_1` instead of the incompatible MCP 2.x.
-The package's existing build tests remain enabled. Update its pinned nixpkgs
-input from the repository root, then apply it:
+`nix/semgrep` selects nixpkgs' `mcp_1` because the CLI imports `FastMCP`,
+which is incompatible with MCP 2.x. The package's build tests stay enabled.
+To update its recipe separately, run `nix flake update semgrepPkgs --flake path:./nix`
+and `./scripts/nix-setup` from the repository root.
 
-```bash
-nix flake update --flake path:./devbox/semgrep
-./scripts/devbox
-```
-
-`scripts/devbox` copies this flake into the global project because Nix pure
-evaluation rejects an external directory symlink. Edit the repository copy,
-not the installed copy. Remove the override once the upstream Semgrep package
-selects a compatible MCP dependency.
-`update-tools` runs `devbox global update` from the global project directory,
-because Devbox resolves local-flake metadata relative to the caller's directory.
-Devbox may rewrite this package's `resolved` field in `devbox/devbox.lock`
-to an absolute local path during an update; `update-tools` puts
-`path:./semgrep#semgrep` back, and `devbox/semgrep/flake.lock` pins the
-actual upstream source.
-
-On aarch64-linux (arm64 OrbStack VMs) the package is excluded via
-`excluded_platforms`: nixpkgs' patchelf aborts on the prebuilt `semgrep-core`
-there (`Assertion splitIndex == -1 failed`), which fails the whole
-`devbox global install`. `scripts/python` installs the PyPI wheel with
-`uv tool install semgrep` there instead, so the pre-commit check and
-`semgrep-quality-gate` still run. Drop both once the devbox build succeeds on
-aarch64-linux.
+On aarch64-linux, nixpkgs' patchelf aborts on the prebuilt `semgrep-core`
+(`Assertion splitIndex == -1 failed`). The flake omits Semgrep there and
+`scripts/python` installs the PyPI wheel with `uv tool install semgrep`
+for pre-commit and `semgrep-quality-gate`. Retire the exception once the
+Nix build succeeds on aarch64-linux.
 
 `./scripts/sync` never runs `git add`: stage exactly the files you want synced
 first. It refuses to run while `docs/ops` has staged changes (unstage the
@@ -1288,16 +1275,19 @@ This command does not schedule updates or upgrade installed tools.
 1. Homebrew formulae and casks (`--greedy`) with install cleanup deferred, or
    `omp update`, verified `ax` binary update, and an apt `claude-code` upgrade
    notice on Linux.
-2. `scripts/update-toolchains` updates Devbox itself (`devbox version update`,
-   which may ask for sudo for the launcher), npm and npx, uv-managed Python
+2. `scripts/update-toolchains` updates npm and npx, uv-managed Python
    patch releases, .NET global tools, and existing Go installs of `git-wt`
    and `runn`. It only replaces Go binaries with a matching package path
    and an embedded module checksum, leaving local builds alone.
-   `devbox global update` then updates packages in the global profile.
+   `scripts/nix-releases.ts` stages upstream pins and nixpkgs updates, builds
+   and checks the candidate, then switches the dedicated profile. A failed
+   group keeps its pins; verified groups can still update locally. The command
+   reports failure and skips publication. A failed profile switch restores the
+   exact generation in use before the update.
 3. `scripts/agent-tools`: installs newly declared agent tooling and, in an
    interactive terminal, updates herdr plugins after herdr's own preview.
    On macOS it refreshes the [Google Workspace CLI skill](https://developers.google.com/workspace/guides/workspace-cli#update)
-   in `~/.agents/skills/gwscli` from the Devbox binary, replacing local edits.
+   in `~/.agents/skills/gwscli` from the Nix binary, replacing local edits.
    Claude Code, VS Code's Copilot harness, and JetBrains AI Assistant use links
    to that same directory when installed. Existing local skills take precedence.
    `scripts/cli-setup` then updates the upstream CLIs on macOS before their plugins.
@@ -1327,16 +1317,7 @@ This command does not schedule updates or upgrade installed tools.
    `tool-restart --apply` (`scripts/tool-restart-apply.command`) for you to
    confirm, and that window runs `brew cleanup --prune=all` once nothing waits
    any more. A failed brew upgrade leaves cleanup to the next `update-tools`.
-9. `nix-collect-garbage -d`: drops old Nix profile generations and every store
-   path no root keeps, such as packages replaced by an earlier
-   `devbox global update`. Before each update, `update-tools` roots the devbox
-   profile it is about to replace at
-   `~/.local/state/update-tools/devbox-previous`, so sessions started before
-   the update can keep spawning from it until the next run. GC is skipped if
-   rooting or the Devbox update fails. Rollback to an older generation is gone
-   afterwards. Devbox owns the Nix packages, so the default Nix profile stays
-   empty and needs no `nix profile upgrade`.
-10. Reports any AI CLI (claude, codex, omp, pi, herdr, grok, cursor-agent,
+9. Reports any AI CLI (claude, codex, omp, pi, herdr, grok, cursor-agent,
    kiro-cli, copilot, plannotator, openhack, and others) that has a second, different
    copy on PATH: the first one runs and the updated one never does. Remove
    the copy the owning layer does not manage.
@@ -1359,10 +1340,10 @@ These are not run automatically. Copy & paste as needed.
 ### Package layering
 
 Every global tool has exactly one owning layer; never install the same tool
-in two layers. devbox's profile precedes `/opt/homebrew/bin` in PATH, so a
+in two layers. The dedicated Nix profile precedes `/opt/homebrew/bin` in PATH, so a
 duplicate silently shadows the brew copy and forks behavior.
 
-- **System (no reinstall)** — OS-bundled network/TLS commands: `curl`, `git`.
+- **System (no reinstall)** — `curl`. The OS Git is needed for the initial clone.
   macOS CLI clients can read `/etc/ssl/cert.pem` rather than Keychain's
   revocation policy. For the eMudhra incident, follow
   [Apple's CLI mitigation](https://support.apple.com/en-us/149555);
@@ -1373,13 +1354,16 @@ duplicate silently shadows the brew copy and forks behavior.
   The global profile's `etc/ssl/certs/ca-bundle.crt` follows its installed
   `nss-cacert` package; it does not include private Keychain CAs.
   `nix.custom.conf` cannot override the later generated `ssl-cert-file`.
-- **`devbox/devbox.json`** (`scripts/devbox`) — cross-platform language
-  toolchains and reproducible CLIs via `devbox global`, pinned for every
-  platform in `devbox/devbox.lock`. Default for anything a project or CI also
-  pins. Add or remove with `devbox global add/rm` (the files are symlinked, so
-  the repo copies change); restrict OS-specific packages with `--platform`.
-- **Runtimes** (`devbox/runtimes-v*`) — run `./scripts/devbox` once after
-  switching to this flake. `update-tools` checks upstream for stable Go,
+- **Nix** — edit `nix/packages.json` for ordinary CLI tools by platform.
+  `nix/packages.nix` selects recipes and `nix/flake.lock` pins them. Run
+  `./scripts/nix-setup` and open a new shell. The default Nix profile stays
+  separate. `update-tools` keeps old generations and does not run Nix GC.
+  To switch binaries back, run
+  `nix profile rollback --profile "$HOME/.local/state/nix/profiles/dotfiles"`.
+  This leaves repository pins unchanged; restore those separately before rebuilding.
+  Update `lintPkgs` separately from the regular package set, keeping
+  `nix/ci-pins.json`, CI downloads and checksums in sync.
+- **Runtimes** (`nix/runtimes`) — `update-tools` checks upstream for stable Go,
   the newest Node.js LTS, stable PHP and stable Composer on the current
   host (Apple Silicon, Linux ARM64 or Linux x86-64).
   It uses stock nixpkgs packages when versions match. Otherwise it builds
@@ -1387,9 +1371,20 @@ duplicate silently shadows the brew copy and forks behavior.
   PHAR. A first source build can take time. Composer must report the same
   PHP version as the CLI. `gopls` tracks its stable Go module release and
   builds with the same Go as the CLI. All five are checked together before
-  switching. `jq` and `ripgrep` still follow Devbox's nixpkgs.
-- **Developer tools** (`devbox/developer-v*`) — run `./scripts/devbox` once
-  to install the new flake. On the same hosts as the runtimes, `update-tools`
+  switching. `jq` and `ripgrep` follow nixpkgs.
+- **Git** (`nix/git`) — `update-tools` checks stable Git and curl,
+  OpenSSL 3.5 LTS patches, the Mozilla CA bundle from curl.se and nixpkgs
+  even when Git hasn't changed. These source pins are shared across the
+  three runtime platforms. Nix uses the nixpkgs recipes with upstream
+  sources when versions differ. New Git, curl and OpenSSL archives must
+  match the upstream SHA-256 and release signing key. The CA bundle is
+  checked against curl.se's checksum and dated archive.
+  `update-tools` checks loaded libraries and HTTPS on the updating host
+  before activation. Installing existing pins doesn't repeat these checks.
+  Run `./scripts/nix-setup` and open a new shell. `type -a git` should list
+  the dedicated profile first. The system `curl` is unchanged. For private roots, configure
+  Git's `http.sslCAInfo` for the relevant host; Git doesn't use Keychain trust.
+- **Developer tools** (`nix/developer`) — on the same hosts as the runtimes, `update-tools`
   tracks stable upstream versions of `ccusage`, GitHub Copilot CLI, `gh`,
   Hunk (including its skills), Jujutsu (`jj`), `uv`, `pnpm`, Delve
   (`dlv`), Pyright, `tsc`, `zizmor` and `gitleaks`. Linux also tracks `herdr`;
@@ -1402,21 +1397,20 @@ duplicate silently shadows the brew copy and forks behavior.
   `gitleaks` with the same archive hashes as the Linux x86-64 profile.
   Run the update on that platform to advance the CI pins.
   As with ARM64 tools, failed candidates keep their previous versions.
-  The flake and Devbox files are published together (see Maintenance).
-- **ARM64 CLI tools** (`devbox/cli-v*`) — Devbox installs DuckDB, ast-grep,
+- **ARM64 CLI tools** (`nix/cli`) — Nix installs DuckDB, ast-grep,
   .NET SDK, AWS Session Manager Plugin and Google `gwscli` from pinned upstream
   binaries on macOS and Linux. It builds gawk, Poppler and FFmpeg from source.
   HarfBuzz follows stable releases on Linux but stays on nixpkgs on macOS
   because 15.2.0 fails CoreText tests. The macOS FFmpeg build lacks the
-  `yadif_videotoolbox` filter and `libcurl` protocol. Devbox provides `hb-shape`
+  `yadif_videotoolbox` filter and `libcurl` protocol. Nix provides `hb-shape`
   and `hb-subset` but not `hb-view`, `hb-raster` or `hb-vector` on macOS.
   Keep Homebrew HarfBuzz if you need those tools or OpenJDK depends on it.
-  Run `./scripts/devbox` and open a new shell. Check `type -a dotnet ffmpeg`
+  Run `./scripts/nix-setup` and open a new shell. Check `type -a dotnet ffmpeg`
   and `dotnet --list-runtimes`. Zsh sets `DOTNET_ROOT` for apphosts unless
   already set. Before the next `update-tools`, check `brew list` for old copies
   of `ast-grep`, `duckdb`, `ffmpeg`, `gawk`, `poppler`, `dotnet-sdk`,
   `session-manager-plugin` and `gwscli`. Also check `shfmt`, `glow`, `ripgrep`,
-  `fd`, `jq` and `jaq`: macOS now uses the same Devbox packages as Linux.
+  `fd`, `jq` and `jaq`: macOS now uses the same Nix packages as Linux.
   Retire those copies after checking
   their dependents: Homebrew can reject upgrades of these now-forbidden
   packages. Nothing is uninstalled automatically.
@@ -1427,22 +1421,21 @@ duplicate silently shadows the brew copy and forks behavior.
   never updates a pin. Nix checks the archive digest and builds each candidate
   before `update-tools` checks the executable's version. Failed candidates
   keep their previous pins and the command reports failure.
-  Successful upgrades rename the flake directory and update `devbox.json`
-  to avoid stale Devbox cache entries. Run on each OS to update both pins.
+  Run on each OS to update both sets of pins.
 - **npm and npx** (`scripts/update-toolchains`) — Node comes with a read-only
   npm in the Nix store. When it lags, `update-tools` installs `npm@latest`
   into `~/.npm-global`, ahead of that bundled copy on PATH. Open a new shell
   or run `rehash` if your shell still has the old path cached.
-- **Official Bun** (`scripts/devbox`) — install to `~/.bun/bin` from
+- **Official Bun** (`scripts/nix-setup`) — install to `~/.bun/bin` from
   `https://bun.com/install` so security updates do not wait for nixpkgs.
   `update-tools` updates it with `bun upgrade`. Do not add Bun back
-  to Devbox or Homebrew.
+  to Nix or Homebrew.
 - **Bun global** (`scripts/pi-setup`) — install and update the [Pi CLI](#pi) directly from npm on macOS and Linux.
 - **Upstream CLIs on macOS** (`scripts/cli-setup`) — Bun installs `portless`,
   `@google/gemini-cli`, `opensrc` and `ctx7` globally. The shared `opensrc` skill
   retrieves public dependency source; `context7` queries documentation only
   on request, without registering a permanent MCP server. TypeScript Language Server has a private
-  TypeScript 6 under `~/.local/share/typescript-language-server` so Devbox
+  TypeScript 6 under `~/.local/share/typescript-language-server` so Nix
   still supplies `tsc`. Claude Code (latest), Codex, Antigravity CLI, Kiro CLI,
   Grok and Cursor Agent use their official distributions in `~/.local/bin`.
   `agent` belongs to Grok; use `cursor-agent` for Cursor. The Cursor launcher
@@ -1460,19 +1453,19 @@ duplicate silently shadows the brew copy and forks behavior.
   `HOMEBREW_FORBIDDEN_FORMULAE` and `HOMEBREW_FORBIDDEN_CASKS`, so brew
   refuses duplicates (`scripts/brew-layering.test.ts` fails when the lists and
   the owners disagree).
-- **Zsh plugins and Hunk** — Devbox supplies both on macOS and Linux. Run
-  `scripts/devbox` and then `scripts/link` to switch the `hunk-review` links
+- **Zsh plugins and Hunk** — Nix supplies both on macOS and Linux. Run
+  `scripts/nix-setup` and then `scripts/link` to switch the `hunk-review` links
   before retiring the Homebrew copies. Open a new Zsh pane to load the plugins.
 - **Apple Silicon** — `update-tools` also tracks `ax`, `sentry` and `sonar`
-  in `devbox/mac-tools-v*`. GNU sed and coreutils still require a manual
-  nixpkgs bump and a new flake directory and Devbox key. Use `gsed`, `gls`
+  in `nix/mac-tools`. GNU sed and coreutils require a manual bump of
+  `macPkgs` in `nix/flake.nix` and its lock. Use `gsed`, `gls`
   and `gdate` for the GNU versions; `sed`, `ls` and `date` stay native.
   Never `--zap` SonarQube CLI.
-- **Linux** — Devbox supplies herdr on Linux only. apt
+- **Linux** — Nix supplies herdr on Linux only. apt
   owns only the cloud-init base packages, Docker CE (`scripts/apps`; not the snap), Ghostty (the distro
   build links the host GPU drivers), and Claude Code (its
   signed repository ships releases ahead of nixpkgs; upgrade with
   `sudo apt-get update && sudo apt-get install --only-upgrade claude-code`). x86_64 Linux keeps
-  the regular Devbox packages for ast-grep and FFmpeg. The OS still provides
+  the regular nixpkgs packages for ast-grep and FFmpeg. The OS still provides
   coreutils, sed and `awk`; casks and macOS-only tools (terminal-notifier,
   sleepwatcher, mole, pam-reattach) have no Linux counterpart here.

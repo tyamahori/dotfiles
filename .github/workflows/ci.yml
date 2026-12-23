@@ -33,7 +33,7 @@ jobs:
         run: |
           bin="$HOME/.local/bin"
           mkdir -p "$bin"
-          # Same versions devbox.lock resolves locally.
+          # Versions match nix/ci-pins.json; archives are checked independently below.
           curl -fsSLo "$bin/hadolint" https://github.com/hadolint/hadolint/releases/download/v2.14.0/hadolint-linux-x86_64
           echo "6bf226944684f56c84dd014e8b979d27425c0148f61b3bd99bcc6f39e9dc5a47  $bin/hadolint" | sha256sum -c -
           chmod +x "$bin/hadolint"
@@ -48,7 +48,7 @@ jobs:
           tar xzf "$RUNNER_TEMP/oxlint.tgz" -C "$RUNNER_TEMP"
           install -m 755 "$RUNNER_TEMP/oxlint-x86_64-unknown-linux-gnu" "$bin/oxlint"
           echo "$bin" >>"$GITHUB_PATH"
-          # Same version devbox.lock resolves locally; pipx puts it in ~/.local/bin.
+          # pipx puts semgrep in ~/.local/bin.
           pipx install semgrep==1.179.0
           bun install --frozen-lockfile --ignore-scripts
           bun install --frozen-lockfile --cwd tools/dclint
@@ -56,8 +56,7 @@ jobs:
       - name: Install security CLIs
         shell: bash
         run: |
-          flake=$(jq -er '.packages | keys[] | capture("^path:\\./(?<dir>developer-v[0-9]+)#developer$").dir' devbox/devbox.json)
-          pins="devbox/$flake/x86_64-linux.json"
+          pins="nix/developer/x86_64-linux.json"
           for tool in gitleaks zizmor; do
             version=$(jq -er --arg t "$tool" '.[$t].version | select(test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))' "$pins")
             case "$tool" in

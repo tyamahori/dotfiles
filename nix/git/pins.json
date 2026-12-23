@@ -1,0 +1,6 @@
+{
+  "git": { "version": "2.98.0", "hash": "sha256-5H2KJ7CTp/HDu33QsRr5qfGHsUtiNJAz9F5+PHrRVyU=" },
+  "curl": { "version": "8.24.0", "hash": "sha256-/CGGgXo5ZsyZVn2l1yhLzV7QU41lSmNPZm6+7uvksXQ=" },
+  "openssl": { "version": "3.5.10", "hash": "sha256-gJxzAi372l3HxsaQjLg41Zy7rOYcAvTmtcvws8RWygM=" },
+  "cacert": { "version": "2026.12.03", "hash": "sha256-41alIZ8jTaZLhYmUfjpvHtn8CQY1jI01TYBL88D/LxI=" }
+}

@@ -24,7 +24,7 @@ rootの`.semgrep.yaml`で検査ruleを定義する。
 
 | 管理場所 | 対象 |
 | --- | --- |
-| dotfiles | devbox globalの`semgrep`、`semgrep-quality-gate`、`semgrep/default.yaml`、`semgrep/security-compose.yaml`、global agent instructions |
+| dotfiles | Nix の `semgrep`（Linux ARM64 は uv）、`semgrep-quality-gate`、`semgrep/default.yaml`、`semgrep/security-compose.yaml`、global agent instructions |
 | 検査対象リポジトリ | rootの`.semgrep.yaml`（任意） |
 
 ## リポジトリを検査対象にする
@@ -121,7 +121,7 @@ dotfilesを`~/dotfiles`へ配置済みなら通常は発生しない。
 
 ### `semgrep is required`
 
-`~/dotfiles/scripts/devbox`を実行してdevbox globalへ`semgrep`を導入する。
+`~/dotfiles/scripts/nix-setup` で `semgrep` を導入する。Linux ARM64 では続けて `~/dotfiles/scripts/python` を実行する。
 
 ### rule fileの構文エラー
 

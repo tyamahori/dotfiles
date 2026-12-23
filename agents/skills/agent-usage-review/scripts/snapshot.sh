@@ -46,7 +46,7 @@ CONTEXT_PEAK_TOKENS=200000
 AGY_TOKENS_PER_GEN_LIMIT=150000
 
 
-# Devbox globalのccusageを直接実行。PATHから消えた場合はbunx経由へfallbackし、
+# Nix profileのccusageを直接実行。PATHから消えた場合はbunx経由へfallbackし、
 # 日次合計・コスト上位の節が無音で空になる事故を防ぐ。
 if command -v ccusage >/dev/null 2>&1; then
 	CCUSAGE="ccusage"

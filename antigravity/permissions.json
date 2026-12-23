@@ -200,7 +200,7 @@
       "read_file(@HOME@/.config/herdr)",
       "read_file(@HOME@/.config/ruff)",
       "read_file(@HOME@/.local/bin)",
-      "read_file(@HOME@/.local/share/devbox)",
+      "read_file(@HOME@/.local/state/nix/profiles/dotfiles)",
       "read_file(@HOME@/.local/share/terminal-browser/app/skills)",
       "read_file(@REPO_ROOT@)",
       "read_url(antigravity.google)",

@@ -146,12 +146,28 @@ test.skipIf(!zsh)("Codex shells share a temporary uv cache within a thread witho
   expect(cache({})).toBe("");
 });
 
+test("zsh preserves inherited XDG data directories without duplicating the Nix profile", () => {
+  if (!zsh) return;
+  const home = join(dir, "xdg-home");
+  mkdirSync(home, { recursive: true });
+  writeFileSync(join(home, ".zshenv"), readFileSync(resolve(import.meta.dir, "../dotfiles/.zshenv")));
+  const share = join(home, ".local/state/nix/profiles/dotfiles/share");
+  const run = (xdg?: string) =>
+    Bun.spawnSync([zsh, "--no-globalrcs", "-c", 'print -r -- "$XDG_DATA_DIRS"'], {
+      env: { HOME: home, PATH: "/usr/bin:/bin", ...(xdg === undefined ? {} : { XDG_DATA_DIRS: xdg }) },
+    })
+      .stdout.toString()
+      .trim();
+  expect(run()).toBe(`${share}:/usr/local/share:/usr/share`);
+  expect(run(`/custom:${share}:/usr/share`)).toBe(`${share}:/custom:/usr/share`);
+});
+
 test("non-login .zshenv inserts existing user toolchains before /usr/bin while preserving prepended and hermetic PATHs", () => {
   if (!zsh) return;
   const zshenv = resolve(import.meta.dir, "../dotfiles/.zshenv");
   const home = join(dir, "zshenv-home");
   const localBin = join(home, ".local/bin");
-  const devboxBin = join(home, ".local/share/devbox/global/default/.devbox/nix/profile/default/bin");
+  const devboxBin = join(home, ".local/state/nix/profiles/dotfiles/bin");
   const bunBin = join(home, ".bun/bin");
   const danglingOrbDir = join(home, ".orbstack/bin");
   const callerFront = join(dir, "caller-front");

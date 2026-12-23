@@ -1,0 +1,12 @@
+{
+  "common": [
+    "actionlint", "awscli2", "bash-language-server", "bat", "biome", "carapace", "cmake", "direnv",
+    "fd", "fzf", "git-absorb", "git-lfs", "glow", "gnumake", "go-task", "google-cloud-sdk", "hadolint",
+    "hyperfine", "jaq", "jq", "oxlint", "ripgrep", "ruff", "shellcheck", "shfmt", "sqruff", "starship",
+    "terraform-ls", "typos", "xh", "yaml-language-server", "yq-go", "zoxide", "zsh-autosuggestions",
+    "zsh-completions", "zsh-fzf-tab", "zsh-syntax-highlighting"
+  ],
+  "darwin": ["mas"],
+  "linux": ["node-gyp", "sonar-scanner-cli", "sqlite", "unzip", "zsh"],
+  "x86_64-linux": ["ast-grep", "ffmpeg"]
+}

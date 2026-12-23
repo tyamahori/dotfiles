@@ -22,7 +22,7 @@ const stub = (path: string, body: string) => writeFileSync(path, `#!/bin/bash\n$
 
 // The whole script against stubs: a copy beside stub siblings, and stub
 // brew/uname/omp/bun. FAIL names the one step that exits 3. Commands not
-// stubbed here (devbox, claude, npx, ...) are absent, so their steps skip.
+// stubbed here (nix, claude, npx, ...) are absent, so their steps skip.
 function sandbox() {
   const home = mkdtempSync(join(dir, "home-"));
   const scripts = join(home, "scripts");
@@ -31,13 +31,7 @@ function sandbox() {
   mkdirSync(bin, { recursive: true });
   mkdirSync(join(home, ".bun/bin"), { recursive: true });
   copyFileSync(resolve(import.meta.dir, "update-tools"), join(scripts, "update-tools"));
-  copyFileSync(resolve(import.meta.dir, "devbox-flakes"), join(scripts, "devbox-flakes"));
-  copyFileSync(resolve(import.meta.dir, "devbox-publish.sh"), join(scripts, "devbox-publish.sh"));
-  const flake = join(home, "devbox/cli-v1");
-  mkdirSync(flake, { recursive: true });
-  writeFileSync(join(flake, "flake.nix"), "{}");
-  writeFileSync(join(flake, "binary.nix"), "new");
-  writeFileSync(join(flake, "flake.lock"), "{}");
+  copyFileSync(resolve(import.meta.dir, "nix-publish.sh"), join(scripts, "nix-publish.sh"));
   copyFileSync(resolve(import.meta.dir, "update-jobs.sh"), join(scripts, "update-jobs.sh"));
   copyFileSync(resolve(import.meta.dir, "update-toolchains"), join(scripts, "update-toolchains"));
   copyFileSync(resolve(import.meta.dir, "pi-setup"), join(scripts, "pi-setup"));
@@ -246,18 +240,16 @@ esac`,
   expect(existsSync(join(home, "replaced"))).toBe(false);
 });
 
-test("a failed Devbox self-update still updates global packages and reports the first failure", () => {
+test("Nix updates never invoke Devbox or garbage collection, even after failure", () => {
   const { home, bin, run } = sandbox();
-  stub(
-    join(bin, "devbox"),
-    `case "$*" in
-  "version update") exit 6 ;;
-  "global path") echo "$HOME" ;;
-  "global update") touch "$HOME/packages"; exit 7 ;;
-esac`,
-  );
-  expect(run("Linux", "none").exitCode).toBe(6);
-  expect(existsSync(join(home, "packages"))).toBe(true);
+  stub(join(bin, "nix"), "exit 0");
+  stub(join(bin, "devbox"), 'touch "$HOME/devbox-called"');
+  stub(join(bin, "nix-collect-garbage"), 'touch "$HOME/gc-called"');
+  stub(join(home, ".bun/bin/bun"), "[[ $1 != */nix-releases.ts || $FAIL != nix ]] || exit 7");
+  expect(run("Linux", "none").exitCode).toBe(0);
+  expect(run("Linux", "nix").exitCode).toBe(7);
+  expect(existsSync(join(home, "devbox-called"))).toBe(false);
+  expect(existsSync(join(home, "gc-called"))).toBe(false);
 });
 
 test("updates managed Python, .NET and known Go tools, leaving a namesake alone", () => {
@@ -296,62 +288,6 @@ esac`,
   expect(existsSync(join(home, "overwritten"))).toBe(false);
 });
 
-test("a missing flake lock stops the update before Devbox can install stale recipes", () => {
-  const { home, bin, run } = sandbox();
-  rmSync(join(home, "devbox/cli-v1/flake.lock"));
-  stub(
-    join(bin, "devbox"),
-    'case "$*" in "global path") echo "$HOME/global";; "global update") touch "$HOME/updated";; esac',
-  );
-
-  expect(run("Darwin", "none").exitCode).not.toBe(0);
-  expect(existsSync(join(home, "updated"))).toBe(false);
-});
-
-test("an ARM release verification failure is reported and stops GC", () => {
-  const { home, bin, run } = sandbox();
-  stub(join(bin, "uname"), '[ "$1" = -m ] && echo arm64 || echo Darwin');
-  stub(join(bin, "devbox"), '[ "$2" != path ] || echo "$HOME/global"');
-  stub(join(home, ".bun/bin/bun"), 'case "$1" in */devbox-releases.ts) exit 7;; esac');
-  stub(join(bin, "nix-collect-garbage"), 'touch "$HOME/gc"');
-  writeFileSync(join(home, "devbox/cli-v1/darwin.json"), '{"version":"new"}');
-  expect(run("Darwin", "none").exitCode).toBe(7);
-  expect(readFileSync(join(home, "global/cli-v1/darwin.json"), "utf8")).toContain("new");
-  expect(existsSync(join(home, "gc"))).toBe(false);
-});
-
-test("devbox global update sees current recipes and restores portable local flake paths", () => {
-  const { home, bin, run } = sandbox();
-  mkdirSync(join(home, "global"));
-  const lock = join(home, "devbox/devbox.lock");
-  writeFileSync(lock, "{}\n");
-  const rewritten = {
-    packages: {
-      "path:./semgrep#semgrep": { resolved: `path:${home}/global/semgrep#semgrep` },
-      "path:./cli-v1#cli": { resolved: `path:${home}/global/cli-v1#cli` },
-      "bat@latest": { resolved: "github:NixOS/nixpkgs/abc#bat" },
-    },
-  };
-  stub(
-    join(bin, "devbox"),
-    `[ "$1" = version ] && exit 0
-[ "$2" = path ] && { echo "$HOME/global"; exit 0; }
-[ "$PWD" = "$HOME/global" ] || exit 9
-[ "$(<cli-v1/binary.nix)" = new ] || exit 10
-echo '${JSON.stringify(rewritten)}' >"$HOME/devbox/devbox.lock"`,
-  );
-
-  expect(run("Darwin", "none").exitCode).toBe(0);
-
-  expect(JSON.parse(readFileSync(lock, "utf8"))).toEqual({
-    packages: {
-      "path:./semgrep#semgrep": { resolved: "path:./semgrep#semgrep" },
-      "path:./cli-v1#cli": { resolved: "path:./cli-v1#cli" },
-      "bat@latest": { resolved: "github:NixOS/nixpkgs/abc#bat" },
-    },
-  });
-});
-
 function publication() {
   const { home, bin, run } = sandbox();
   const env = { HOME: home, PATH: `${bin}:/usr/bin:/bin`, GIT_CONFIG_NOSYSTEM: "1" };
@@ -360,32 +296,35 @@ function publication() {
     expect(result.exitCode, result.stderr.toString()).toBe(0);
     return result.stdout.toString().trim();
   };
-  const lock = join(home, "devbox/devbox.lock");
-  writeFileSync(lock, '{"packages":{}}\n');
-  writeFileSync(join(home, "devbox/devbox.json"), '{"packages":{"path:./cli-v1#cli":{}}}\n');
+  mkdirSync(join(home, "nix/git"), { recursive: true });
+  writeFileSync(join(home, "nix/flake.nix"), "{}\n");
+  writeFileSync(join(home, "nix/flake.lock"), "old lock\n");
+  writeFileSync(join(home, "nix/git/pins.json"), "old pins\n");
   git("init", "-q", "-b", "main");
   git("config", "user.name", "Fixture");
   git("config", "user.email", "fixture@example.com");
-  git("add", "devbox");
+  git("add", "nix");
   git("commit", "-qm", "initial");
   git("init", "-q", "--bare", "-b", "main", "remote.git");
   git("remote", "add", "origin", join(home, "remote.git"));
   git("push", "-qu", "origin", "main");
   const remote = (...args: string[]) => git("--git-dir=remote.git", ...args);
   const base = remote("rev-parse", "main");
+  stub(join(bin, "nix"), "exit 0");
   stub(
-    join(bin, "devbox"),
-    `case "$*" in
-  "global path") echo "$HOME/global" ;;
-  "global update")
-    echo '{"packages":{"path:./cli-v1#cli":{"resolved":"path:/local/cli-v1#cli"}}}' >"$HOME/devbox/devbox.lock"
-    if [[ $FAIL = devbox ]]; then exit 6; fi ;;
-esac`,
+    join(home, ".bun/bin/bun"),
+    `[[ $1 = */nix-releases.ts ]] || exit 0
+[[ -z $BUN_OPTIONS ]] || exit 11
+echo "$2" >"$HOME/snapshot-path"
+echo 'new lock' >"$HOME/nix/flake.lock"
+if [[ -n $2 ]]; then echo 'new lock' >"$2/flake.lock"; fi
+[[ $FAIL != nix ]] || exit 6
+exit 0`,
   );
-  return { home, bin, git, remote, base, lock, update: (fail = "") => run("Linux", fail, [], env) };
+  return { home, bin, git, remote, base, update: (fail = "") => run("Linux", fail, [], env) };
 }
 
-test("update-tools publishes only the portable lock, leaves staging alone and converges", () => {
+test("update-tools publishes verified pins only, preserves unrelated staging and converges", () => {
   const { home, git, remote, base, update } = publication();
   writeFileSync(join(home, "other"), "unrelated");
   git("add", "other");
@@ -393,53 +332,37 @@ test("update-tools publishes only the portable lock, leaves staging alone and co
   expect(result.exitCode, result.stderr.toString()).toBe(0);
   const tip = remote("rev-parse", "main");
   expect(remote("rev-parse", "main^")).toBe(base);
-  expect(remote("diff", "--name-only", base, tip)).toBe("devbox/devbox.lock");
-  expect(JSON.parse(remote("show", "main:devbox/devbox.lock")).packages["path:./cli-v1#cli"].resolved).toBe(
-    "path:./cli-v1#cli",
-  );
+  expect(remote("diff", "--name-only", base, tip)).toBe("nix/flake.lock");
+  expect(remote("show", "main:nix/flake.lock")).toBe("new lock");
   expect(git("diff", "--cached", "--name-only")).toBe("other");
+  expect(readFileSync(join(home, "snapshot-path"), "utf8").trim().endsWith("/snapshot/nix")).toBe(true);
   expect(update().exitCode).toBe(0);
   expect(remote("rev-parse", "main")).toBe(tip);
 });
 
-test("a verified flake move publishes the complete recipe and pins but no extra files", () => {
-  const { home, bin, git, remote, update } = publication();
-  stub(join(bin, "uname"), '[ "$1" = -m ] && echo arm64 || echo Linux');
+test("verified fixed package pins can be published without unrelated untracked files", () => {
+  const { home, remote, base, update } = publication();
   stub(
     join(home, ".bun/bin/bun"),
-    `[[ $1 = */devbox-releases.ts ]] || exit 0
-set -e
-for root in "$HOME/devbox" "$3"; do
-  mv "$root/cli-v1" "$root/cli-v2"
-  echo '{"packages":{"path:./cli-v2#cli":{}}}' >"$root/devbox.json"
-  echo '{"version":"2"}' >"$root/cli-v2/flake.lock"
-done
-echo private >"$HOME/devbox/cli-v2/untracked"
-echo '{"packages":{"path:./cli-v2#cli":{"resolved":"path:/local/cli-v2#cli"}}}' >"$HOME/devbox/devbox.lock"`,
+    `[[ $1 = */nix-releases.ts ]] || exit 0
+echo 'new pins' >"$HOME/nix/git/pins.json"
+echo 'new pins' >"$2/git/pins.json"
+echo private >"$HOME/nix/git/private"`,
   );
-  const result = update();
-  expect(result.exitCode, result.stderr.toString()).toBe(0);
-  expect(remote("ls-tree", "-r", "--name-only", "main:devbox").split("\n")).toEqual([
-    "cli-v2/binary.nix",
-    "cli-v2/flake.lock",
-    "cli-v2/flake.nix",
-    "devbox.json",
-    "devbox.lock",
-  ]);
-  expect(remote("show", "main:devbox/cli-v2/flake.lock")).toBe('{"version":"2"}');
-  expect(remote("show", "main:devbox/devbox.json")).toContain("cli-v2");
-  expect(remote("show", "main:devbox/devbox.lock")).not.toContain("/local/");
-  expect(git("status", "--porcelain", "--", "devbox")).toBe("?? devbox/cli-v2/untracked");
+  expect(update().exitCode).toBe(0);
+  expect(remote("diff", "--name-only", base, "main")).toBe("nix/git/pins.json");
+  expect(remote("show", "main:nix/git/pins.json")).toBe("new pins");
+  expect(readFileSync(join(home, "nix/git/private"), "utf8")).toBe("private\n");
 });
 
-test.each(["dirty", "branch", "ahead", "devbox", "python", "concurrent", "pushurl", "hook", "rejected"])(
-  "update-tools does not publish when %s",
+test.each(["dirty", "branch", "ahead", "nix", "python", "concurrent", "pushurl", "hook", "rejected"])(
+  "update-tools refuses publication when %s",
   (reason: string) => {
-    const { home, git, remote, base, lock, update } = publication();
-    if (reason === "dirty") writeFileSync(lock, '{"packages":{"local":{}}}');
+    const { home, git, remote, base, update } = publication();
+    if (reason === "dirty") writeFileSync(join(home, "nix/git/pins.json"), "private");
     if (reason === "branch") git("switch", "-qc", "topic");
     if (reason === "ahead") git("commit", "--allow-empty", "-qm", "private");
-    if (reason === "concurrent") stub(join(home, "scripts/python"), 'echo private >>"$HOME/devbox/cli-v1/binary.nix"');
+    if (reason === "concurrent") stub(join(home, "scripts/python"), 'echo private >>"$HOME/nix/flake.nix"');
     if (reason === "pushurl") git("remote", "set-url", "--push", "origin", join(home, "other.git"));
     if (reason === "hook") stub(join(home, ".git/hooks/pre-commit"), "exit 1");
     if (reason === "rejected") stub(join(home, "remote.git/hooks/pre-receive"), "exit 1");
@@ -448,37 +371,24 @@ test.each(["dirty", "branch", "ahead", "devbox", "python", "concurrent", "pushur
     expect(remote("rev-parse", "main")).toBe(base);
     if (reason === "rejected") expect(git("rev-parse", "HEAD^")).toBe(before);
     else expect(git("rev-parse", "HEAD")).toBe(before);
-    if (["devbox", "python", "concurrent", "pushurl", "hook", "rejected"].includes(reason))
+    if (["nix", "python", "concurrent", "pushurl", "hook", "rejected"].includes(reason))
       expect(result.exitCode).not.toBe(0);
-    else expect(result.stderr.toString()).toContain("auto-publish skipped");
+    else {
+      expect(result.stderr.toString()).toContain("auto-publish skipped");
+      expect(readFileSync(join(home, "snapshot-path"), "utf8")).toBe("\n");
+    }
   },
 );
 
-test.each([
-  ["the pre-update devbox closure is rooted", "none", 0],
-  ["rooting the pre-update devbox closure fails", "nix-store", 3],
-])("when %s, nix GC runs only after the root exists (exit %i)", (_, fail, status) => {
-  const { home, bin, run } = sandbox();
-  const generation = join(home, "store/profile-1");
-  mkdirSync(generation, { recursive: true });
-  mkdirSync(join(home, "global/.devbox/nix/profile"), { recursive: true });
-  symlinkSync(generation, join(home, "global/.devbox/nix/profile/default"));
-  stub(join(bin, "devbox"), `[ "$2" = path ] && { echo "$HOME/global"; exit 0; }\necho "devbox $*" >>"$HOME/nix.log"`);
-  stub(join(bin, "nix-store"), 'echo "nix-store $*" >>"$HOME/nix.log"; [ "$FAIL" = nix-store ] && exit 3; exit 0');
-  stub(join(bin, "nix-collect-garbage"), 'echo "nix-collect-garbage $*" >>"$HOME/nix.log"');
-
-  const result = run("Darwin", fail);
-
-  expect(result.exitCode).toBe(status);
-  const root = join(home, ".local/state/update-tools/devbox-previous");
-  const rooting = `nix-store --realise --add-root ${root} ${realpathSync(generation)}`;
-  const log = readFileSync(join(home, "nix.log"), "utf8").trim().split("\n");
-  if (fail === "none") {
-    expect(log).toEqual(["devbox version update", rooting, "devbox global update", "nix-collect-garbage -d"]);
-  } else {
-    expect(log).toEqual(["devbox version update", rooting, "devbox global update"]);
-    expect(result.stderr.toString()).toContain("skipping nix-collect-garbage");
-  }
+test("unexpected snapshot changes are never published", () => {
+  const { home, git, remote, base, update } = publication();
+  stub(
+    join(home, "scripts/python"),
+    'echo private >>"$HOME/nix/flake.nix"; echo private >>"$(cat "$HOME/snapshot-path")/flake.nix"',
+  );
+  expect(update().exitCode).not.toBe(0);
+  expect(remote("rev-parse", "main")).toBe(base);
+  expect(git("rev-parse", "HEAD")).toBe(base);
 });
 
 test("package managers overlap, report in update order and finish before applying settings", () => {
@@ -608,7 +518,7 @@ test("a failed Pi update sets the exit status even when Bun itself upgraded", ()
   expect(run("Linux", "none").exitCode).toBe(7);
 });
 
-test("refreshes Devbox Sentry and gwscli skills but refuses to overwrite a linked gwscli skill", () => {
+test("refreshes Nix Sentry and gwscli skills but refuses to overwrite a linked gwscli skill", () => {
   const { home, bin, run } = sandbox();
   copyFileSync(join(import.meta.dir, "agent-tools"), join(home, "scripts/agent-tools"));
   stub(join(home, "scripts/playwright-setup"), "exit 0");
@@ -625,7 +535,7 @@ test("refreshes Devbox Sentry and gwscli skills but refuses to overwrite a linke
   const skills = join(home, ".agents/skills");
   mkdirSync(join(skills, "plannotator-review"), { recursive: true });
   writeFileSync(join(skills, "plannotator-review/SKILL.md"), "keep");
-  const profile = join(home, ".local/share/devbox/global/default/.devbox/nix/profile/default/bin");
+  const profile = join(home, ".local/state/nix/profiles/dotfiles/bin");
   mkdirSync(profile, { recursive: true });
   stub(join(bin, "sentry"), "exit 4");
   stub(
