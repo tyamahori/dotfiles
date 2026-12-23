@@ -123,17 +123,17 @@ then end the turn (measured).
 
 ## Context and tool output
 
-- Choose the answer shape before fetching: request only the needed paths,
-  ranges, records, and fields (`gh --json`/`--jq`, JSON projection, bounded
-  Git history). A limit is partial evidence; paginate when the conclusion
-  needs completeness.
-- Use the host's native read/search/glob tools before shell `cat`, `sed -n`,
-  `grep`, or `find`; otherwise bounded reads and scoped `rg`/`fd`. A policy
-  denial means switch tools, never wrap the command to bypass it.
-- Trim noise but keep proof: prefer a test runner's summary, with the exit
-  status and stderr/stdout failure diagnostics. A trailing `tail` or `|| true`
-  proves nothing. Judge correctness from the patch and rationale from the
-  commit body, never from a diffstat or subject.
+- Select paths, ranges, records and fields at the source instead of parsing
+  display text with `awk`/`grep`/`head`. Prefer native Git views or
+  `git status -sb` and `git log -n 5 --oneline -- <path>` for overviews.
+  Use `gh --json`/`--jq` or JSON projection. Limits give partial evidence;
+  for complete results fetch all pages or use an uncapped query.
+- Prefer native read/search/glob to `cat`, `sed -n`, `grep` or `find`; otherwise
+  use bounded reads and scoped `rg`/`fd`. On denial switch tools, never bypass.
+- Keep short text filters when needed. Preserve test summaries, exit status
+  and stdout/stderr failure details; `tail` or `|| true` proves nothing.
+  Judge correctness from the patch and rationale from the commit body,
+  never from a diffstat or subject.
 - Reuse evidence already in context. Re-read only changed sources, missing
   sections, freshness-sensitive facts, or snapshots needed for anchored
   edits. After compaction, recover requirements from sources; don't guess.

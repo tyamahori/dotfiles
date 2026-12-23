@@ -4,9 +4,8 @@ Use configured `task` / `scout` roles for substantial independent
 work; don't delegate trivial work merely to switch models. Shared ownership
 and isolation rules live in the global instructions.
 
-- Before git, confirm the explicit `cwd` is a Git repository; never assume `jj` exists.
-- Diffs touching auth, permissions, deploy/CI credentials, secrets, or
-  untrusted-input handling get a `security-reviewer` pass alongside `reviewer`.
+Diffs touching auth, permissions, deploy/CI credentials, secrets, or
+untrusted-input handling get a `security-reviewer` pass alongside `reviewer`.
 
 # Code navigation goes through LSP
 
@@ -22,9 +21,14 @@ Cross-review Claude-authored work with a Codex-family reviewer, never Claude Cod
 Leave automatic fallback to the configured routing and usage guard; do not
 assume local ollama is running.
 
-# Data work goes to the eval kernel
+# Git and data reads
 
-Run multi-step data processing—JSON reshaping, ad-hoc aggregation, or anything beyond one binary or short pipeline—in the `eval` tool's persistent Python kernel (`$` prefix), not chained bash calls. Re-run only failed cells.
+Before Git verify `cwd` is a repo; don't assume `jj`. Prefer `read`:
+`git://status`, `git://log`, `git://diff`, `git://commit/<rev>`.
+Use CLI for full history, other repos or exact output.
+
+Project JSON via `read` (`file.json?q=.items[].id`). Use persistent Python
+`eval` (`$`) beyond a short pipeline. Re-run only failed cells.
 
 # Herdr coordination
 
