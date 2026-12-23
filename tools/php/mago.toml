@@ -1,0 +1,19 @@
+[linter]
+minimum-fail-level = "note"
+
+[linter.rules]
+literal-named-argument = { enabled = false }
+excessive-parameter-list = { threshold = 8 }
+
+# Formatting belongs to the project's formatter or ECS.
+block-statement = { enabled = false }
+identity-comparison = { enabled = false }
+lowercase-keyword = { enabled = false }
+lowercase-type-hint = { enabled = false }
+no-alias-function = { enabled = false }
+no-closing-tag = { enabled = false }
+no-redundant-use = { enabled = false }
+no-trailing-space = { enabled = false }
+prefer-static-closure = { enabled = false }
+strict-behavior = { enabled = false }
+strict-types = { enabled = false }

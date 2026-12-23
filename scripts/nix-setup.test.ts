@@ -17,6 +17,7 @@ test.each([0, 42])("profile build exit %i controls dependency installation", (bu
       mode: 0o755,
     });
     writeFileSync(join(bunBin, "bun"), '#!/bin/sh\nprintf "bun %s\\n" "$*" >> "$HOME/calls"\n', { mode: 0o755 });
+    writeFileSync(join(bin, "composer"), '#!/bin/sh\nprintf "composer %s\\n" "$*" >> "$HOME/calls"\n', { mode: 0o755 });
     const result = Bun.spawnSync(["/bin/bash", script], { env: { HOME: home, PATH: `${bin}:/usr/bin:/bin` } });
     expect(result.exitCode).toBe(buildStatus);
     const calls = readFileSync(log, "utf8").trim().split("\n");
@@ -28,6 +29,10 @@ test.each([0, 42])("profile build exit %i controls dependency installation", (bu
         `bun install --frozen-lockfile --ignore-scripts --cwd ${resolve(import.meta.dir, "..")}`,
         `bun install --frozen-lockfile --cwd ${resolve(import.meta.dir, "../tools/japanese-prose-lint")}`,
         `bun install --frozen-lockfile --cwd ${resolve(import.meta.dir, "../tools/dclint")}`,
+        ...["php", "php/laravel"].map(
+          (dir) =>
+            `composer --working-dir=${resolve(import.meta.dir, "../tools", dir)} install --no-interaction --no-plugins --no-scripts`,
+        ),
       ]);
     } else {
       expect(calls).toHaveLength(1);

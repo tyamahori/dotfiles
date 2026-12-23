@@ -1,0 +1,17 @@
+{
+    "name": "dotfiles/laravel-check",
+    "description": "Load Larastan and Illuminate only when analysing a Laravel application",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "larastan/larastan": "^3.16",
+        "phpstan/phpstan": "^2.4"
+    },
+    "config": {
+        "allow-plugins": false,
+        "platform": {
+            "php": "8.2.0"
+        },
+        "prepend-autoloader": false
+    }
+}

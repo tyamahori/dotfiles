@@ -33,6 +33,7 @@ pre-commit)
 	"$hook_dir/checks/pre-commit-compose-config" "$@"
 	"$hook_dir/checks/pre-commit-hadolint" "$@"
 	"$hook_dir/checks/pre-commit-oxlint" "$@"
+	"$hook_dir/checks/pre-commit-php" "$@"
 	"$hook_dir/checks/pre-commit-json" "$@"
 	"$hook_dir/checks/pre-commit-sqruff" "$@"
 	"$hook_dir/checks/pre-commit-agents-local" "$@"

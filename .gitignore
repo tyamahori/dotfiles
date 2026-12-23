@@ -1,6 +1,8 @@
 .idea
 __pycache__/
 node_modules/
+/tools/php/vendor/
+/tools/php/laravel/vendor/
 omp/config.yml.lock
 herdr/.config.toml.gpui-lock
 # マシン固有の計測記録 — public リポジトリに載せない(セッションID・コスト実測を含む)

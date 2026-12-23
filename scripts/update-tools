@@ -94,7 +94,7 @@ if has nix; then
 		nix_ready=true
 	else
 		fail $? "nix-setup"
-		[[ ! -e $profile ]] || echo "update-tools: rerun $here/nix-setup to finish installing Bun dependencies" >&2
+		[[ ! -e $profile ]] || echo "update-tools: rerun $here/nix-setup to finish installing tool dependencies" >&2
 	fi
 	# The profile can be usable even if the subsequent Bun install failed.
 	if [[ -d $profile/bin && :$PATH: != *":$profile/bin:"* ]]; then
@@ -126,6 +126,9 @@ if $nix_ready; then
 		echo "update-tools: Nix auto-publish skipped; check main, origin/main and local nix/ changes" >&2
 	fi
 	run env BUN_OPTIONS='' "$HOME/.bun/bin/bun" "$here/nix-releases.ts" "$nix_snapshot"
+	for dir in "$repo/tools/php" "$repo/tools/php/laravel"; do
+		run composer --working-dir="$dir" update --no-interaction --no-plugins --no-scripts
+	done
 fi
 
 # Installs whatever agent tooling a newer checkout declares, and updates the

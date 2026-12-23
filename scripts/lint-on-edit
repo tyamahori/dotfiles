@@ -46,6 +46,8 @@ case "$file" in
   *.json) linter=jq ;;
   *.ts|*.tsx|*.mts|*.cts|*.js|*.jsx|*.mjs|*.cjs) linter=oxlint ;;
   *.py) linter=ruff ;;
+  */vendor/*.php|*/node_modules/*.php|*.blade.php) exit 0 ;;
+  *.php) [ ! -L "$file" ] || exit 0; linter=php ;;
   *.sh|*.bash) linter=shellcheck ;;
   *.zsh) exit 0 ;;
   *)
@@ -94,6 +96,19 @@ oxlint_findings() (
   oxlint_setup && baseline_check oxlint_rows "${real#"$root"/}"
 )
 
+php_findings() (
+  syntax=$(php -l "$1" 2>&1) || { printf '%s\n' "$syntax"; exit 1; }
+  lib=$(dirname "$(readlink -f "$0")")/../git/global-hooks/lib
+  hook=$lib/../../../tools/php/hook.php
+  [[ -x ${hook%/*}/vendor/bin/mago ]] || exit 0
+  root=$(git -C "${1%/*}" rev-parse --show-toplevel 2>/dev/null) || root=${1%/*}
+  cd "$root" || exit 1
+  export PHP_CHECK_ROOT="$root" PHP_CHECK_MODE=edit
+  # shellcheck disable=SC1091
+  source "$lib/baseline.bash"
+  baseline_check "$hook" "${1#"$root"/}"
+)
+
 # Never fail the hook itself; findings go back via decision:block.
 findings=
 case "$linter" in
@@ -106,6 +121,7 @@ case "$linter" in
     ;;
   ruff) findings=$(ruff check --no-cache --quiet --output-format concise "$file" 2>&1 | head -c 4000) || true ;;
   oxlint) findings=$(oxlint_findings "$file" 2>&1 | head -c 4000) || true ;;
+  php) findings=$(php_findings "$file" 2>&1 | head -c 4000) || true ;;
   actionlint) findings=$(actionlint -no-color "$file" 2>&1 | head -c 4000) || true ;;
   hadolint) findings=$(hadolint --failure-threshold style --format tty "$file" 2>&1 | head -c 4000) || true ;;
   sqruff)

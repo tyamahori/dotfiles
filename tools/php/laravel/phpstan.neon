@@ -1,0 +1,18 @@
+includes:
+  - ../phpstan.neon
+  - extension.php
+
+parameters:
+  checkOctaneCompatibility: true
+  noUnnecessaryEnumerableToArrayCalls: true
+  checkModelProperties: true
+  checkModelMethodVisibility: true
+  checkConfigTypes: true
+  checkAuthCallsWhenInRequestScope: true
+  parseModelCastsMethod: true
+  checkUnusedViews: true
+  checkMissingTranslations: true
+  configDirectories:
+    - %currentWorkingDirectory%/config
+  viewDirectories:
+    - %currentWorkingDirectory%/resources/views

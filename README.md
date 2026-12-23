@@ -224,6 +224,12 @@ Current checks:
   suppressions; test files may have long functions and non-null assertions).
   Warnings fail too. Numbers in the message do not count, so a complexity that
   drops from 12 to 11 is still the committed finding.
+- **pre-commit PHP** (`checks/pre-commit-php`) — checks staged PHP with Mago
+  and ECS. Only new findings relative to HEAD block a commit. On agent edits,
+  `scripts/lint-on-edit` runs `php -l` and checks for new Mago findings.
+  Both hooks skip Blade templates and dependencies. Each leaves a check
+  owned by the project to that project, without running its scripts or PHP
+  configuration. The fallback tools require `scripts/nix-setup`.
 - **pre-commit sqruff** (`checks/pre-commit-sqruff`) — lints staged `*.sql`
   files with [sqruff](https://github.com/quarylabs/sqruff) (ansi dialect by
   default; a repo's own `.sqruff`/`.sqlfluff` config wins).
@@ -1418,6 +1424,19 @@ duplicate silently shadows the brew copy and forks behavior.
   itself, it keeps its chosen shell so it can finish loading. To use Nix there,
   set the terminal's shell to `$HOME/.local/state/nix/profiles/dotfiles/bin/zsh`.
   Open a new pane after updates and check `echo $ZSH_VERSION`.
+- **PHP checks** — run `php-check` from a trusted project root, or select
+  checks (e.g. `php-check phpstan mago`). For each check, a standalone
+  Composer check script wins, then project configuration at the root,
+  `libConfig/`, `config/` or `tools/<tool>/`. Psalm can replace PHPStan;
+  Pint, PHP-CS-Fixer or PHPCS can replace ECS. For custom wrappers or other
+  locations, use the project's command directly. Project scripts and
+  configuration run as your user.
+  Missing checks use `tools/php/`: PHPStan at max with bleeding edge, strict
+  and deprecation rules, Mago lint, ECS and Rector in dry-run mode. Laravel
+  apps with `laravel/framework` and `bootstrap/app.php` also get Larastan
+  on the PHPStan fallback. `scripts/nix-setup` installs the locked Composer
+  dependencies, `scripts/link` links the CLI and `update-tools` updates the
+  locks. Run `bun test tools/php/php-check.test.ts` after updates.
 - **Private project shells** — run `dev-env-init` at a Git project root
   after `scripts/link`. It copies `~/.envrc.sample` and `~/.flake.nix.sample`
   to `.envrc` and `.tyamahori/nix/flake.nix`, then locks the inputs locally.

@@ -44,6 +44,10 @@ function sandbox() {
   stub(join(scripts, "python"), '[ "$FAIL" = python ] && exit 3; exit 0');
   stub(join(scripts, "cli-setup"), '[ "$FAIL" = cli-setup ] && exit 4; exit 0');
   stub(join(bin, "omp"), '[ "$FAIL" = omp ] && exit 3; exit 0');
+  stub(
+    join(bin, "composer"),
+    'echo "$*" >>"$HOME/composer.log"; [[ $FAIL = composer && $2 = update ]] && exit 5; exit 0',
+  );
   stub(join(home, ".bun/bin/bun"), '[ "$FAIL" = bun ] && exit 3; exit 0');
   stub(join(bin, "brew"), 'echo "$*" >>"$HOME/brew.log"; [ "$FAIL" = "$1" ] && exit 3; exit 0');
   stub(join(bin, "uname"), 'echo "$OS"');
@@ -293,6 +297,17 @@ test("the first update makes Go available before toolchain updates and reuses th
   }
   expect(readFileSync(join(home, "versions"), "utf8")).toBe(`${profile}/bin/go\n${profile}/bin/go\n`);
   expect(readFileSync(join(home, "releases"), "utf8")).toBe(`${profile}/bin/go\n${profile}/bin/go\n`);
+});
+
+test("a failed PHP tool update is reported without changing the caller's project", () => {
+  const { home, run } = firstNixUpdate();
+  expect(run("Linux", "composer").exitCode).toBe(5);
+  const calls = readFileSync(join(home, "composer.log"), "utf8").trim().split("\n");
+  expect(calls.filter((line) => line.includes(" update "))).toEqual(
+    ["php", "php/laravel"].map(
+      (dir) => `--working-dir=${realpathSync(home)}/tools/${dir} update --no-interaction --no-plugins --no-scripts`,
+    ),
+  );
 });
 
 test.each([true, false])("keeps Nix Node when migration fails (pnpm present: %p)", (present) => {

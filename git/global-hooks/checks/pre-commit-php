@@ -1,0 +1,34 @@
+#!/bin/bash
+set -euo pipefail
+
+command -v php >/dev/null || exit 0
+lib=$(dirname "$(readlink -f "$0")")/../lib
+hook=$lib/../../../tools/php/hook.php
+[[ -x ${hook%/*}/vendor/bin/mago && -x ${hook%/*}/vendor/bin/ecs ]] || exit 0
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+git diff --cached --name-only --diff-filter=ACMRT -z -- '*.php' >"$tmp/list"
+targets=()
+while IFS= read -r -d '' file; do
+	case /$file in
+	*/vendor/* | */node_modules/* | *.blade.php) continue ;;
+	*.php) targets+=("$file") ;;
+	esac
+done <"$tmp/list"
+((${#targets[@]})) || exit 0
+
+# Work on index contents even when the file has unstaged edits. The baseline
+# helper compares this work tree to HEAD and runs the same check on its blobs.
+staged=$tmp/index
+git checkout-index --prefix="$staged/" -- "${targets[@]}"
+GIT_DIR=$(git rev-parse --absolute-git-dir)
+# Git may pass a relative index, including a temporary one for a partial commit.
+GIT_INDEX_FILE=$(git rev-parse --path-format=absolute --git-path index)
+export GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE="$staged"
+cd "$staged"
+export PHP_CHECK_ROOT="$root" PHP_CHECK_MODE=commit
+# shellcheck disable=SC1091
+source "$lib/baseline.bash"
+(baseline_check "$hook" "${targets[@]}")

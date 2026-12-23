@@ -1,0 +1,24 @@
+includes:
+  - vendor/phpstan/phpstan/conf/bleedingEdge.neon
+  - extensions.php
+
+parameters:
+  level: max
+  strictRules:
+    allRules: true
+  checkBenevolentUnionTypes: true
+  checkUninitializedProperties: true
+  checkTooWideReturnTypesInProtectedAndPublicMethods: true
+  checkMissingCallableSignature: true
+  checkMissingOverrideMethodAttribute: true
+  checkImplicitMixed: true
+  reportPossiblyNonexistentGeneralArrayOffset: true
+  reportPossiblyNonexistentConstantArrayOffset: true
+  reportAnyTypeWideningInVarTag: true
+  checkTooWideThrowTypesInProtectedAndPublicMethods: true
+  checkTooWideParameterOutInProtectedAndPublicMethods: true
+  reportMagicMethods: true
+  reportMagicProperties: true
+  reportIgnoresWithoutComments: true
+  reportUnmatchedIgnoredErrors: true
+  rememberPossiblyImpureFunctionValues: false

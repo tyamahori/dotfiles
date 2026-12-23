@@ -19,3 +19,6 @@ fi
 bun install --frozen-lockfile --ignore-scripts --cwd "$repo_root"
 bun install --frozen-lockfile --cwd "$repo_root/tools/japanese-prose-lint"
 bun install --frozen-lockfile --cwd "$repo_root/tools/dclint"
+for dir in "$repo_root/tools/php" "$repo_root/tools/php/laravel"; do
+	composer --working-dir="$dir" install --no-interaction --no-plugins --no-scripts
+done

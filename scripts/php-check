@@ -1,0 +1,71 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+require dirname(__DIR__) . '/tools/php/project.php';
+
+function sources(): array
+{
+    $paths = [];
+    foreach (glob('./*') as $path) {
+        if (is_link($path) || in_array($path, ['./vendor', './node_modules', './storage', './build', './dist', './coverage'], true)) {
+            continue;
+        }
+        if ($path === './bootstrap' && is_file('./bootstrap/app.php')) {
+            array_push($paths, ...glob('./bootstrap/*.php'));
+            continue;
+        }
+        if (is_dir($path) || str_ends_with($path, '.php')) {
+            $paths[] = $path;
+        }
+    }
+    if (!$paths) {
+        throw new RuntimeException('No PHP sources. Run php-check at the project root.');
+    }
+    return $paths;
+}
+
+function fallback(string $check, array $project, array $paths): array
+{
+    $dir = dirname(PHP_TOOLS, 2);
+    $laravel = isset($project['require']['laravel/framework']) && is_file('bootstrap/app.php');
+    $useBundledLarastan = $laravel && !is_file('vendor/larastan/larastan/extension.neon');
+    return match ($check) {
+        // PHPStan recognises stubs as vendor files relative to its own Composer root.
+        'phpstan' => $useBundledLarastan
+            ? ["$dir/laravel/vendor/bin/phpstan", 'analyse', '--no-progress', '-c', "$dir/laravel/phpstan.neon",
+                '-a', "$dir/vendor/autoload.php", ...$paths]
+            : [PHP_TOOLS . '/phpstan', 'analyse', '--no-progress', '-c',
+                $laravel ? "$dir/laravel/phpstan.neon" : "$dir/phpstan.neon", ...$paths],
+        'ecs' => [PHP_TOOLS . '/ecs', 'check', '--no-progress-bar', '-c', "$dir/ecs.php", ...$paths],
+        'rector' => [PHP_TOOLS . '/rector', 'process', '--dry-run', '--no-progress-bar', '-c', "$dir/rector.php", ...$paths],
+        'mago' => [...magoCommand($project, getcwd()), ...$paths],
+    };
+}
+
+try {
+    $checks = array_slice($argv, 1) ?: array_keys(CHECKS);
+    if (array_diff($checks, array_keys(CHECKS))) {
+        throw new RuntimeException('Usage: php-check [phpstan|ecs|rector|mago ...]');
+    }
+    $project = manifest();
+    $status = 0;
+    foreach ($checks as $check) {
+        $command = projectCheck($check, $project);
+        $owner = $command ? 'project' : 'dotfiles';
+        $command ??= fallback($check, $project, $paths ??= sources());
+        fwrite(STDERR, "php-check: $check ($owner) " . implode(' ', $command) . "\n");
+        if ($command[0] !== 'composer' && !is_executable($command[0])) {
+            throw new RuntimeException("Missing {$command[0]}; install the corresponding Composer dependencies.");
+        }
+        $process = proc_open($command, [STDIN, STDOUT, STDERR], $pipes);
+        if ($process === false || proc_close($process) !== 0) {
+            $status = 1;
+        }
+    }
+    exit($status);
+} catch (Throwable $error) {
+    fwrite(STDERR, 'php-check: ' . $error->getMessage() . "\n");
+    exit(2);
+}
