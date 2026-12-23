@@ -5,11 +5,15 @@
     devShells = nixpkgs.lib.genAttrs [ "aarch64-darwin" "aarch64-linux" "x86_64-linux" ] (system:
       let
         pkgs = nixpkgs.legacyPackages.${system};
-        php = pkgs.php85;
       in {
         default = pkgs.mkShellNoCC {
-          # Replace this list with the tools needed only in this project.
-          packages = [ php php.packages.composer ];
+          # Uncomment any combination, or add other nixpkgs packages.
+          packages = [
+            # pkgs.php pkgs.php.packages.composer
+            # pkgs.nodejs  # Leave commented for .node-version or .nvmrc (pnpm).
+            # pkgs.python3  # Leave commented for .python-version (uv run).
+            # pkgs.go
+          ];
         };
       });
   };

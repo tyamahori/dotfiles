@@ -1404,9 +1404,14 @@ duplicate silently shadows the brew copy and forks behavior.
   already has an `.envrc`, merge only into a private file; leave shared files
   alone. Keep only Nix sources in `.tyamahori/nix/`: Nix copies that directory
   into the store. Keep secrets and virtual environments outside it.
-  Edit the local package list (PHP and Composer by default), review both
-  files and run `direnv allow`. Leaving the directory restores global tools.
-  Use `direnv exec . php -v` in scripts; Node versions still come from pnpm.
+  The package list starts empty. Uncomment any combination of PHP with
+  Composer, Node.js, Python and Go in `.tyamahori/nix/flake.nix`, or add
+  other packages. Leave Node.js and Python commented out to keep using
+  pnpm and `uv run` for project versions. For a project-local Composer home,
+  add `export COMPOSER_HOME="$PWD/.direnv/.composer"` and then
+  `PATH_add "$COMPOSER_HOME/vendor/bin"` to `.envrc`.
+  Review both files and run `direnv allow`. Use `direnv exec . <command>`
+  in scripts. Leaving the directory restores the previous environment.
   After changing inputs, run `nix flake lock "path:$PWD/.tyamahori/nix"`.
   To upgrade just this project, run `nix flake update --flake "path:$PWD/.tyamahori/nix"`.
   Template updates never overwrite existing projects. Back up `.envrc` and

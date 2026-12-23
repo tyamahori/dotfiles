@@ -1,6 +1,3 @@
 set -e
 watch_file .tyamahori/nix/flake.nix .tyamahori/nix/flake.lock
 use flake "path:$PWD/.tyamahori/nix" --no-update-lock-file
-
-export COMPOSER_HOME="$PWD/.direnv/.composer"
-PATH_add "$COMPOSER_HOME/vendor/bin"
