@@ -43,7 +43,7 @@ context 全体を読み直すターンになるためである。代わりに
 `await-script-timeout.ts` が外す。Claude Code は `run_in_background`）。
 スクリプトは PR の状態、CI、レビュー、コメント、未解決スレッドのどれかが
 変化したとき、または PR が OPEN でないときだけ終了する。終了時の出力が変化後の
-状態なので、`ci=FAILURE` なら下の CI 節、レビューやスレッドの変化なら収集に
+状態なので、`ci=FAILURE` か `ci=ERROR` なら下の CI 節、レビューやスレッドの変化なら収集に
 進む。処理後に張り直す。
 
 未解決スレッドと PR の状態は GraphQL でまとめて取る:
