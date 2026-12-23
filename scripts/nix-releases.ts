@@ -18,7 +18,7 @@ import { gitRelease } from "./git-releases";
 import { verifyGitSource } from "./git-signatures";
 import { verifyGitTransport } from "./git-transport";
 import { releaseFeed } from "./release-feeds";
-import { type Pin, type Platform, stable, versions, withGitHubAuth } from "./release-http";
+import { type Pin, type Platform, nixpkgsAuthConfig, stable, versions, withGitHubAuth } from "./release-http";
 
 const features = ["--extra-experimental-features", "nix-command flakes"];
 type Pins = Record<string, Pin>;
@@ -96,9 +96,12 @@ async function prepare(stage: string, project: Project, dir: string, path: strin
 }
 
 function nix(args: string[], options: { capture?: boolean } = {}) {
+  const input = args[0] === "flake" && args[1] === "update" ? nixpkgsAuthConfig() : undefined;
   return execFileSync("nix", [...args, ...features], {
     encoding: "utf8",
-    stdio: options.capture ? ["ignore", "pipe", "inherit"] : "inherit",
+    input,
+    env: input ? { ...process.env, NIX_CONFIG: `${process.env.NIX_CONFIG ?? ""}\ninclude /dev/stdin` } : undefined,
+    stdio: options.capture ? ["ignore", "pipe", "inherit"] : [input ? "pipe" : "inherit", "inherit", "inherit"],
   })?.trim();
 }
 
@@ -325,20 +328,23 @@ async function verifyGroups(stage: string, home: string, project: Project, error
 export async function updateReleases(project: Project) {
   const generation = readlinkSync(project.profile);
   const before = files(project.root);
-  const stage = mkdtempSync(join(tmpdir(), "nix-release-"));
+  // Nix rejects path: flakes under symlinks such as macOS's /var.
+  const stage = mkdtempSync(join(realpathSync(tmpdir()), "nix-release-"));
   const home = mkdtempSync(join(tmpdir(), "nix-probe-"));
   try {
     cpSync(project.root, stage, { recursive: true });
     const errors: Error[] = [];
     const lock = before.get("flake.lock");
     if (!lock) throw new Error("Missing Nix input lock");
-    try {
-      refreshInput(stage, "nixpkgs");
-    } catch (error) {
-      writeFileSync(join(stage, "flake.lock"), lock);
-      errors.push(new Error(`nixpkgs: ${error}`));
-    }
-    const binaries = await withGitHubAuth(() => verifyGroups(stage, home, project, errors));
+    const binaries = await withGitHubAuth(() => {
+      try {
+        refreshInput(stage, "nixpkgs");
+      } catch (error) {
+        writeFileSync(join(stage, "flake.lock"), lock);
+        errors.push(new Error(`nixpkgs: ${error}`));
+      }
+      return verifyGroups(stage, home, project, errors);
+    });
     const after = files(stage);
     const output = verify(stage, binaries, home);
     activate(project, before, { after, output, generation });

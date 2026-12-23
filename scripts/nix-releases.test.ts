@@ -100,6 +100,7 @@ function fixture(scenario: string) {
     join(scripts, "git"),
     'case "$2" in HEAD:nix/*) file="${2#HEAD:nix/}"; cat "$HOME/snapshot/$file";; *) exit 2;; esac',
   );
+  if (scenario === "runtime") stub(join(scripts, "gh"), "echo fixture-credential");
   stub(join(candidate, "bin/jq"), "echo jq-1.8");
   stub(join(candidate, "bin/gh"), 'echo "gh version 5.4.3"');
   stub(join(candidate, "bin/gawk"), `echo "GNU Awk ${scenario === "probe" ? "5.4.2" : "5.4.3"}"`);
@@ -112,9 +113,26 @@ function fixture(scenario: string) {
     join(scripts, "nix"),
     `
 echo "$*" >> "$HOME/actions"
+case "$* $(env)" in *fixture-credential*) exit 8;; esac
+if [ "$SCENARIO" = runtime ] && [ "$1" = flake ]; then
+  [ "$NIX_CONFIG" = "warn-dirty = false
+include /dev/stdin" ] || exit 9
+  read -r config
+  [ "$config" = "extra-access-tokens = github.com/NixOS/nixpkgs=fixture-credential" ] || exit 10
+else
+  [ "$NIX_CONFIG" = "warn-dirty = false" ] || exit 11
+fi
+for arg in "$@"; do
+  case "$arg" in
+    path:*)
+      dir="\${arg#path:}"
+      dir="\${dir%%#*}"
+      [ "$(cd "$dir" && pwd -P)" = "$dir" ] || { echo "symlink in flake path: $dir" >&2; exit 2; }
+      ;;
+  esac
+done
 if [ "$1" = flake ]; then
-  input="$3"; dir=""
-  for arg in "$@"; do case "$arg" in path:*) dir="\${arg#path:}";; esac; done
+  input="$3"
   if [ "$input" = nixpkgs ] || { [ "$input" = gitPkgs ] && { [ "$SCENARIO" = recipe ] || [ "$SCENARIO" = transport ]; }; } || [ "$input" = runtimesPkgs ]; then
     INPUT="$input" perl -pi -e 's/("\\Q$ENV{INPUT}\\E":\\{"locked":\\{"lastModified":)(\\d+)/$1 . ($ENV{SCENARIO} eq "older" ? 0 : $2+1)/e' "$dir/flake.lock"
   fi
@@ -178,14 +196,22 @@ await updateReleases(project);
 if (process.env.SCENARIO === "repeat") await updateReleases(project);
 `,
   );
+  const tmp = join(home, "tmp");
+  symlinkSync(temp, tmp);
   const result = Bun.spawnSync([process.execPath, runner], {
     cwd: home,
-    env: { HOME: home, PATH: `${scripts}:/usr/bin:/bin`, SCENARIO: scenario },
+    env: {
+      HOME: home,
+      TMPDIR: tmp,
+      PATH: `${scripts}:/usr/bin:/bin`,
+      SCENARIO: scenario,
+      NIX_CONFIG: "warn-dirty = false",
+    },
   });
   return { home, root, snapshot, profile, candidate, old, result };
 }
 
-test("verified upgrade publishes only changed committed files and activates the candidate", () => {
+test("with a symlinked TMPDIR the verified upgrade publishes only changed files and activates the candidate", () => {
   const { root, snapshot, profile, candidate, result } = fixture("success");
   expect(result.exitCode, result.stderr.toString()).toBe(0);
   expect(JSON.parse(read(join(root, "cli/linux.json"))).gawk.version).toBe("5.4.3");
@@ -234,7 +260,7 @@ test("older metadata keeps the current pin without blocking regular updates", ()
   expect(JSON.parse(read(join(root, "flake.lock"))).nodes.nixpkgs.locked.lastModified).toBe(2);
 });
 
-test("runtime updates advance only their own recipes along with the regular tools", () => {
+test("authenticated updates pass the gh login only to flake updates and advance the runtime and regular recipes", () => {
   const { root, result } = fixture("runtime");
   expect(result.exitCode, result.stderr.toString()).toBe(0);
   expect(JSON.parse(read(join(root, "flake.lock"))).nodes.runtimesPkgs.locked.lastModified).toBe(2);

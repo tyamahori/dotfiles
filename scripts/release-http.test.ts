@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, spyOn, test } from "bun:test";
-import { json, withGitHubAuth } from "./release-http";
+import { json, nixpkgsAuthConfig, withGitHubAuth } from "./release-http";
 
 const releases = "https://api.github.com/repos/curl/curl/releases";
 
@@ -45,9 +45,11 @@ test("only GitHub release metadata in the current update gets credentials, witho
       await expect(json(releases.replace("//", "//user@"))).rejects.toThrow("Expected HTTPS");
     });
     expect(await json(releases)).toBeNull();
+    expect(nixpkgsAuthConfig()).toBeUndefined();
     for (const script of [null, "echo partial; exit 1"]) {
       await withGh(script, async () => {
         expect(await json(releases)).toBeNull();
+        expect(nixpkgsAuthConfig()).toBeUndefined();
       });
     }
     await expect(withGh("echo fixture; echo invalid", async () => json(releases))).rejects.toThrow(

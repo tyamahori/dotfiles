@@ -1188,9 +1188,10 @@ git add -- <files you chose>
 update-tools
 ```
 
-For GitHub release metadata, the Nix updater uses the current `gh` login
-for `github.com` when available. Otherwise requests are anonymous and share
-the IP address's rate limit. If GitHub reports `x-ratelimit-remaining=0`,
+The Nix updater uses the current `gh` login for GitHub release metadata
+and for `nix flake update` requests to `github.com/NixOS/nixpkgs`. It does
+not save the token in `nix.conf` or pass it to builds. Without a login,
+requests share the IP address's rate limit. If GitHub reports `x-ratelimit-remaining=0`,
 check `gh auth status --hostname github.com` or wait until the reset time
 (`x-ratelimit-reset`, Unix seconds).
 

@@ -19,6 +19,12 @@ export function withGitHubAuth<T>(run: () => Promise<T>): Promise<T> {
   return githubToken.run(token, run);
 }
 
+// Only the flake updater reads this setting, via stdin rather than argv or the environment.
+export function nixpkgsAuthConfig() {
+  const token = githubToken.getStore();
+  return token ? `extra-access-tokens = github.com/NixOS/nixpkgs=${token}\n` : undefined;
+}
+
 function releaseTarget(url: string) {
   const target = new URL(url);
   if (target.protocol !== "https:" || target.username || target.password)
