@@ -539,6 +539,22 @@ test("agents may not launch hunk's watch session", () => {
   expect(denyCommand("hunk session list", "omp")).toBeUndefined();
 });
 
+test("agents may not clear the user's hunk review comments", () => {
+  for (const client of ["claude", "codex", "omp", "agy"] as const) {
+    expect(denyCommand("hunk session comment clear", client)).toContain("ask the user");
+    expect(denyCommand("cd repo && hunk session comment clear --session s1", client)).toBeDefined();
+  }
+  for (const command of [
+    "hunk session comment list",
+    "hunk session comment add --file a.ts --line 3 --body 'done'",
+    "hunk session comment apply",
+    "hunk session comment clear --help",
+    "echo hunk session comment clear",
+  ]) {
+    expect(denyCommand(command, "claude")).toBeUndefined();
+  }
+});
+
 test("unattended agent CLIs need an explicit stdin", () => {
   for (const command of [
     'claude -p "summarize"',
@@ -734,5 +750,6 @@ test("fetching a search engine's result page is denied, other pages and search A
   ]) {
     expect(denyCommand(command, "claude")).toBeUndefined();
   }
+  // No rule of Copilot's own; its hook also applies Codex's (scripts/deny-command-hook.test.ts).
   expect(denyCommand("curl https://www.google.com/search?q=x", "copilot")).toBeUndefined();
 });

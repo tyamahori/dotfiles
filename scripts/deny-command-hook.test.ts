@@ -55,6 +55,10 @@ test("Copilot CLI shell calls get Codex's rules with a top-level decision; other
     "in one command",
   );
   expect(copilot("bash", { command: "cat file.txt" })).toBeUndefined();
+  // Copilot runs Codex's rules, so a rule whose `clients` omit copilot still applies to it.
+  expect(copilot("bash", { command: "curl https://www.google.com/search?q=x" })).toMatchObject({
+    permissionDecision: "deny",
+  });
   // Shell grep/rg would bypass the grep tool's .env guard; Codex, with no native grep, keeps it.
   expect(copilot("bash", { command: "rg TOKEN ." })?.permissionDecisionReason).toContain("rg -l");
   expect(copilot("bash", { command: "grep -rn TOKEN .env" })).toMatchObject({ permissionDecision: "deny" });
