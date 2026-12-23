@@ -1522,6 +1522,12 @@ duplicate silently shadows the brew copy and forks behavior.
   `HOMEBREW_FORBIDDEN_FORMULAE` and `HOMEBREW_FORBIDDEN_CASKS`, so brew
   refuses duplicates (`scripts/brew-layering.test.ts` fails when the lists and
   the owners disagree).
+- **Difftastic** (`difft`) — Nix supplies it on macOS and Linux. Start with
+  `git diff --no-ext-diff`. If reformatting obscures the edits, also run
+  `DFT_DISPLAY=inline DFT_COLOR=never git -c diff.external=difft diff`
+  with the same revisions, staging options and paths. Check the original
+  patch even when Difftastic reports no syntactic changes: a line break
+  after `return` can change JavaScript behavior. Git's default is unchanged.
 - **Zsh plugins and Hunk** — Nix supplies both on macOS and Linux. Run
   `scripts/nix-setup` and then `scripts/link` to switch the `hunk-review` links
   before retiring the Homebrew copies. Open a new Zsh pane to load the plugins.

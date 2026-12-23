@@ -1,6 +1,6 @@
 {
   "common": [
-    "actionlint", "awscli2", "bashInteractive", "bash-language-server", "bat", "biome", "carapace", "cmake", "direnv",
+    "actionlint", "awscli2", "bashInteractive", "bash-language-server", "bat", "biome", "carapace", "cmake", "difftastic", "direnv",
     "fd", "fzf", "git-absorb", "git-lfs", "glow", "gnumake", "go-task", "google-cloud-sdk", "hadolint",
     "hyperfine", "jaq", "jq", "oxlint", "ripgrep", "ruff", "shellcheck", "shfmt", "sonar-scanner-cli",
     "sqruff", "starship", "terraform-ls", "typos", "xh", "yaml-language-server", "yq-go", "zoxide",

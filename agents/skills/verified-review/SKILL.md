@@ -57,7 +57,13 @@ description: 差分・PR・peer の作業のレビューで最初に読む。守
    安定して自動検出できるのに既存のチェックが見逃す場合は、具体例と検出方法を添えて
    検証の不足を指摘する。重要な挙動が今回正しく動くか判定できない場合は、
    見逃す具体例と最小の確認方法を示し、不具合と断定せず `INCONCLUSIVE` とする。
-4. **観点で読んで候補を出す。** [references/viewpoints.md](references/viewpoints.md)
+4. **観点で読んで候補を出す。** まず `git diff --no-ext-diff` で対象の差分を読む。
+   一括整形で変更を追いにくいときだけ、同じ比較範囲・パスを指定して
+   `DFT_DISPLAY=inline DFT_COLOR=never git -c diff.external=difft diff` も使う。
+   `--cached` などの比較条件は変えない。Difftastic は JavaScript の `return` 直後の
+   改行を見落とすことがある。「変更なし」や終了コードでレビュー対象を絞らず、
+   指摘する行は通常の Git 差分で確認する。`difft` がなければ通常の差分だけで進める。
+   [references/viewpoints.md](references/viewpoints.md)
    の共通の質問と変更種別ごとの質問に、囲む関数と呼び出し元まで読んでから
    答える。答えが「分からない」なら INCONCLUSIVE の材料として残す。候補は
    見つけた順に下書きへ即時記録し（`severity` / `path:line` / `claim` /
