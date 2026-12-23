@@ -1,7 +1,0 @@
-{
-  "go": { "version": "1.27.5", "hash": "sha256-cri6xmlmaxpycG8HA7q/iTbzFhg6/UzcR5rbKlmzR3k=" },
-  "gopls": { "version": "0.25.0", "hash": "sha256-B+eoNM+jGaN59m4XioKTeYDFj3QBVKt2Do3ekF8r2Ak=", "vendorHash": "sha256-fPnB0e+WJRNpL3ue7tbMFwqT3tMOzISfxFurx3yUGUw=" },
-  "nodejs": { "version": "26.15.1", "hash": "sha256-2MVkA//vtlQDNVQesDJho7sQetpvT1eYs5iQ81VW4fc=" },
-  "php": { "version": "8.6.1", "hash": "sha256-hS0O+YWhrslcicaL6cGgn3wNH4fxMFmEwEQdOgmLKAg=" },
-  "composer": { "version": "2.11.4", "hash": "sha256-Vk6O8cCfCNPjJEtlLmE3nuUVOo6gFN684EkKyfgeyN4=" }
-}

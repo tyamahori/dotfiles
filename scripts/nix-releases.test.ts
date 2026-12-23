@@ -34,6 +34,35 @@ const lock = JSON.stringify({
   ),
 });
 
+const stub = (path: string, text: string) => writeFileSync(path, `#!/bin/sh\nset -eu\n${text}\n`, { mode: 0o755 });
+
+function gitTransport(candidate: string, scripts: string, scenario: string) {
+  const ssl = ["openssl", "stale", "relabeled", "https", "signature"].includes(scenario) ? "5.4.3" : pin.version;
+  stub(
+    join(candidate, "bin/git"),
+    `if [ "$1" = --version ]; then echo "git version ${pin.version}"; exit; fi
+[ "$1" = ls-remote ] && [ "${scenario}" != https ] || exit 2`,
+  );
+  stub(
+    join(scripts, "nix-store"),
+    `echo /nix/store/hash-curl-${pin.version}
+if [ "$SCENARIO" != transport ]; then echo /nix/store/hash-cacert-5-4-2.pem; fi`,
+  );
+  stub(
+    join(candidate, "bin/curl"),
+    `echo "curl ${pin.version} libcurl/${pin.version} OpenSSL/${scenario === "relabeled" ? pin.version : ssl}"`,
+  );
+  mkdirSync(join(candidate, "libexec/git-core"), { recursive: true });
+  stub(
+    join(candidate, "libexec/git-core/git-remote-https"),
+    `read -r command && [ -z "$command" ] || exit 1
+echo /nix/store/hash-curl-${pin.version}/lib/libcurl.so.4
+echo /nix/store/hash-openssl-${scenario === "stale" ? pin.version : ssl}/lib/libssl.so.3
+echo /nix/store/hash-openssl-${ssl}/lib/libcrypto.so.3`,
+  );
+  return ssl;
+}
+
 function fixture(scenario: string) {
   const home = mkdtempSync(join(temp, "fixture-"));
   const root = join(home, "nix");
@@ -43,7 +72,7 @@ function fixture(scenario: string) {
   const candidate = join(home, "candidate");
   const old = join(home, "profile-1-link");
   for (const path of [root, scripts, join(candidate, "bin"), old]) mkdirSync(path, { recursive: true });
-  const stub = (path: string, text: string) => writeFileSync(path, `#!/bin/sh\nset -eu\n${text}\n`, { mode: 0o755 });
+  const ssl = gitTransport(candidate, scripts, scenario);
   writeFileSync(join(root, "flake.nix"), "fixture");
   writeFileSync(join(root, "flake.lock"), lock);
   for (const [dir, file, pins] of [
@@ -59,6 +88,8 @@ function fixture(scenario: string) {
     mkdirSync(join(root, dir));
     writeFileSync(join(root, dir, file), JSON.stringify(pins));
   }
+  writeFileSync(join(root, "developer/x86_64-linux.json"), JSON.stringify({ gh: pin }));
+  writeFileSync(join(root, "runtimes/x86_64-linux.json"), "{}");
   cpSync(root, snapshot, { recursive: true });
   if (scenario === "dirty") writeFileSync(join(root, "cli/linux.json"), `${JSON.stringify({ gawk: pin })}\n`);
   writeFileSync(join(root, "private"), "working tree only");
@@ -70,7 +101,7 @@ function fixture(scenario: string) {
     'case "$2" in HEAD:nix/*) file="${2#HEAD:nix/}"; cat "$HOME/snapshot/$file";; *) exit 2;; esac',
   );
   stub(join(candidate, "bin/jq"), "echo jq-1.8");
-  stub(join(candidate, "bin/git"), 'echo "git version 5.4.2"');
+  stub(join(candidate, "bin/gh"), 'echo "gh version 5.4.3"');
   stub(join(candidate, "bin/gawk"), `echo "GNU Awk ${scenario === "probe" ? "5.4.2" : "5.4.3"}"`);
   stub(join(candidate, "bin/php"), 'echo "PHP 5.4.3"');
   stub(
@@ -99,6 +130,7 @@ fi
 case "$*" in *'#cli '*) [ "$SCENARIO" != 'cli build' ] || exit 2;; esac
 case " $* " in
   *" --profile "*)
+    if [ "$SCENARIO" = inactive ]; then exit 0; fi
     ln -sfn "$HOME/profile-4-link" "$HOME/profile"
     [ "$SCENARIO" != activation ] || exit 2
     if [ "$SCENARIO" = concurrent ]; then echo edited > "$HOME/snapshot/flake.lock"; fi
@@ -116,23 +148,32 @@ const current = ${JSON.stringify(pin)};
 const updated = {...current, version:"5.4.3"};
 mock.module(${JSON.stringify(join(import.meta.dir, "git-releases.ts"))}, () => ({gitRelease: async (name) => {
   if (process.env.SCENARIO === "feed" && name === "curl") throw new Error("feed failure");
-  return ["signature", "openssl"].includes(process.env.SCENARIO) && name === "openssl" ? updated : current;
+  return name === "openssl" ? {...current, version:"${ssl}"} : current;
 }}));
 mock.module(${JSON.stringify(join(import.meta.dir, "git-signatures.ts"))}, () => ({verifyGitSource: async (_name, _pin, stage) => {
   if (!existsSync(stage + "/flake.nix") || !existsSync(stage + "/git/pins.json")) throw new Error("wrong source root");
   if (process.env.SCENARIO === "signature") throw new Error("bad signature");
 }}));
-mock.module(${JSON.stringify(join(import.meta.dir, "git-transport.ts"))}, () => ({verifyGitTransport: () => {
-  if (process.env.SCENARIO === "transport") throw new Error("bad transport");
-}}));
-mock.module(${JSON.stringify(join(import.meta.dir, "developer-releases.ts"))}, () => ({developerRelease: async () => current}));
+// glibc would trace /bin/sh instead of running the helper that emits the fixture trace.
+const spawnSync = Bun.spawnSync;
+Bun.spawnSync = (cmd, options) => {
+  if (cmd[0] === process.env.HOME + "/candidate/libexec/git-core/git-remote-https") {
+    delete options.env.LD_TRACE_LOADED_OBJECTS;
+  }
+  return spawnSync(cmd, options);
+};
+globalThis.fetch = async () => Response.json({
+  tag_name:"v5.4.3", draft:false, prerelease:false,
+  assets:[{name:"gh_5.4.3_linux_amd64.tar.gz", digest:"sha256:"+"11".repeat(32)}],
+});
 mock.module(${JSON.stringify(join(import.meta.dir, "release-feeds.ts"))}, () => ({releaseFeed: async (name) => {
   if (process.env.SCENARIO === "checksum") return {...current, hash:"sha256-drift"};
-  if (["runtime", "wrong PHP"].includes(process.env.SCENARIO)) return updated;
+  if (process.env.SCENARIO === "prerelease") return {...current, version:"5.4.3-rc1"};
+  if (process.env.SCENARIO === "older pin") return {...current, version:"5.4.1"};
   return process.env.SCENARIO === "recipe" || process.env.SCENARIO === "transport" ? current : updated;
 }}));
 import { updateReleases } from ${JSON.stringify(join(import.meta.dir, "nix-releases.ts"))};
-const project = {root:process.env.HOME + "/nix",snapshot:["dirty","repeat"].includes(process.env.SCENARIO) ? undefined : process.env.HOME + "/snapshot",profile:process.env.HOME + "/profile",platform:"linux",arch:"arm64"};
+const project = {root:process.env.HOME + "/nix",snapshot:["dirty","repeat"].includes(process.env.SCENARIO) ? undefined : process.env.HOME + "/snapshot",profile:process.env.HOME + "/profile",platform:"linux",arch:process.env.SCENARIO === "developer" ? "x64" : "arm64"};
 await updateReleases(project);
 if (process.env.SCENARIO === "repeat") await updateReleases(project);
 `,
@@ -175,6 +216,24 @@ test("Git dependency-only updates preserve Git while publishing the verified dep
   expect(pins.openssl.version).toBe("5.4.3");
 });
 
+test("Linux x64 pins the verified gh archive without updating the arm64 file", () => {
+  const { root, result } = fixture("developer");
+  expect(result.exitCode, result.stderr.toString()).toBe(0);
+  expect(JSON.parse(read(join(root, "developer/x86_64-linux.json"))).gh).toEqual({
+    version: "5.4.3",
+    url: "https://github.com/cli/cli/releases/download/v5.4.3/gh_5.4.3_linux_amd64.tar.gz",
+    hash: `sha256-${Buffer.alloc(32, 0x11).toString("base64")}`,
+  });
+  expect(read(join(root, "developer/aarch64-linux.json"))).toBe("{}");
+});
+
+test("older metadata keeps the current pin without blocking regular updates", () => {
+  const { root, result } = fixture("older pin");
+  expect(result.exitCode, result.stderr.toString()).toBe(0);
+  expect(JSON.parse(read(join(root, "cli/linux.json"))).gawk).toEqual(pin);
+  expect(JSON.parse(read(join(root, "flake.lock"))).nodes.nixpkgs.locked.lastModified).toBe(2);
+});
+
 test("runtime updates advance only their own recipes along with the regular tools", () => {
   const { root, result } = fixture("runtime");
   expect(result.exitCode, result.stderr.toString()).toBe(0);
@@ -202,24 +261,34 @@ test("a second local update can advance unpublished verified pins without a snap
   expect(JSON.parse(read(join(root, "flake.lock"))).nodes.nixpkgs.locked.lastModified).toBe(3);
 });
 
-test.each(["feed", "signature", "transport", "wrong PHP", "checksum", "probe", "cli build"])(
-  "%s failure holds back only the affected group and reports failure",
-  (scenario) => {
-    const { root, profile, candidate, result } = fixture(scenario);
-    expect(result.exitCode).not.toBe(0);
-    expect(realpathSync(profile)).toBe(realpathSync(candidate));
-    const nodes = JSON.parse(read(join(root, "flake.lock"))).nodes;
-    expect(nodes.nixpkgs.locked.lastModified).toBe(2);
-    expect(nodes.gitPkgs.locked.lastModified).toBe(1);
-    expect(nodes.runtimesPkgs.locked.lastModified).toBe(1);
-    expect(JSON.parse(read(join(root, "git/pins.json"))).openssl).toEqual(pin);
-    if (scenario === "wrong PHP") expect(JSON.parse(read(join(root, "runtimes/aarch64-linux.json"))).php).toEqual(pin);
-    const held = ["checksum", "probe", "cli build", "transport"].includes(scenario);
-    expect(JSON.parse(read(join(root, "cli/linux.json"))).gawk.version).toBe(held ? "5.4.2" : "5.4.3");
-  },
-);
+test.each([
+  ["feed", "feed failure"],
+  ["signature", "bad signature"],
+  ["transport", "Missing CA bundle"],
+  ["stale", "Expected libssl from openssl-5.4.3"],
+  ["relabeled", "Unexpected libcurl or OpenSSL version"],
+  ["https", "git ls-remote"],
+  ["wrong PHP", "Composer does not use PHP"],
+  ["checksum", "checksum changed"],
+  ["prerelease", "invalid stable version"],
+  ["probe", "expected 5.4.3"],
+  ["cli build", "#cli"],
+])("%s failure holds back only the affected group and reports failure", (scenario, reason) => {
+  const { root, profile, candidate, result } = fixture(scenario);
+  expect(result.exitCode).not.toBe(0);
+  expect(result.stderr.toString()).toContain(reason);
+  expect(realpathSync(profile)).toBe(realpathSync(candidate));
+  const nodes = JSON.parse(read(join(root, "flake.lock"))).nodes;
+  expect(nodes.nixpkgs.locked.lastModified).toBe(2);
+  expect(nodes.gitPkgs.locked.lastModified).toBe(1);
+  expect(nodes.runtimesPkgs.locked.lastModified).toBe(1);
+  expect(JSON.parse(read(join(root, "git/pins.json")))).toEqual({ git: pin, curl: pin, openssl: pin, cacert: pin });
+  if (scenario === "wrong PHP") expect(JSON.parse(read(join(root, "runtimes/aarch64-linux.json"))).php).toEqual(pin);
+  const held = ["checksum", "prerelease", "probe", "cli build", "transport"].includes(scenario);
+  expect(JSON.parse(read(join(root, "cli/linux.json"))).gawk.version).toBe(held ? "5.4.2" : "5.4.3");
+});
 
-test.each(["build", "activation", "concurrent"])(
+test.each(["build", "activation", "inactive", "concurrent"])(
   "%s failure keeps the old profile and publishes no release",
   (scenario) => {
     const { root, snapshot, profile, old, result } = fixture(scenario);

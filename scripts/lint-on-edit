@@ -66,7 +66,7 @@ case "$file" in
 esac
 
 # dclint is a locked Node dependency (tools/dclint, installed by
-# scripts/devbox), not a PATH binary.
+# scripts/nix-setup), not a PATH binary.
 dclint_bin="$HOME/dotfiles/tools/dclint/node_modules/.bin/dclint"
 if [ "$linter" = dclint ]; then
   [ -x "$dclint_bin" ] || exit 0

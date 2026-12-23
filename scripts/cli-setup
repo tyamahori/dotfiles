@@ -24,7 +24,7 @@ bun_clis() {
 }
 
 ts_server() {
-	# The server requires TS 6. Do not shadow Devbox's tsc.
+	# The server requires TS 6. Do not shadow the Nix profile's tsc.
 	local dir="$share/typescript-language-server"
 	mkdir -p "$dir"
 	cd "$dir" || return 1

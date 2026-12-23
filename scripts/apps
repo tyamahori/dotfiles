@@ -5,7 +5,7 @@ set -euo pipefail
 # macOS: the Brewfile (including OMP); scripts/cli-setup owns upstream CLIs.
 # Linux: those CLIs have no Brewfile, so Claude Code and Docker CE come from
 # their apt repos and the rest are installed per user; Copilot CLI comes from
-# devbox on both OSes. Versions follow upstream latest.
+# Nix on both OSes. Versions follow upstream latest.
 SCRIPT_DIR="$(cd -P "$(dirname "$0")" && pwd)"
 
 if [ "$(uname)" = Darwin ]; then
@@ -13,7 +13,7 @@ if [ "$(uname)" = Darwin ]; then
 	exit 0
 fi
 
-# devbox's nodejs lives in the read-only nix store, so global installs go to
+# Node.js lives in the read-only Nix store, so global installs go to
 # ~/.npm-global (on PATH via .zprofile and scripts/setup).
 mkdir -p ~/.npm-global
 npm config set prefix ~/.npm-global
@@ -108,7 +108,6 @@ if command -v bun >/dev/null 2>&1 && [ -e "$HOME/.bun/bin/omp" ]; then
 	bun remove -g @oh-my-pi/pi-coding-agent
 fi
 
-# --binary: the installer's bun route needs a newer bun than the devbox pin.
 # Download first so a failed fetch fails this step instead of piping nothing
 # into sh.
 if [ ! -x "$HOME/.local/bin/omp" ]; then
@@ -118,7 +117,7 @@ if [ ! -x "$HOME/.local/bin/omp" ]; then
 	sh "$installer" --binary
 fi
 
-# Devbox supplies ax on macOS. Linux verifies the upstream release against checksums.txt.
+# Nix supplies ax on macOS. Linux verifies the upstream release against checksums.txt.
 if ! command -v ax >/dev/null 2>&1; then
 	case "$(uname -m)" in
 	x86_64) ax_arch=x64 ;;
