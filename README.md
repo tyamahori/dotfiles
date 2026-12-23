@@ -1436,9 +1436,10 @@ duplicate silently shadows the brew copy and forks behavior.
   To upgrade just this project, run `nix flake update --flake "path:$PWD/.tyamahori/nix"`.
   Template updates never overwrite existing projects. Back up `.envrc` and
   `.tyamahori/nix/` together and copy both to new worktrees. Git ignores
-  them and the `.direnv/` cache. If an older `.envrc` selects a shell from
-  `dotfiles/nix`, replace that selection with the local template and move
-  the package list into the project's Flake; the shared shells are gone.
+  them and the `.direnv/` cache. If an older `.envrc` still selects a shared
+  shell from this repository's `nix/flake.nix`, switch to the local template
+  and move the package list into the project's Flake. The shared shells
+  have been removed.
 - **Git** (`nix/git`) — `update-tools` checks stable Git and curl,
   OpenSSL 3.5 LTS patches, the Mozilla CA bundle from curl.se and nixpkgs
   even when Git hasn't changed. These source pins are shared across the
