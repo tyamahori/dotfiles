@@ -146,6 +146,33 @@ test("a malformed brief stops the batch before any agent starts", () => {
   expect(p.git("branch", "--list", "batch/*")).toBe("");
 });
 
+test("a mistyped option, a fractional --jobs, or broken YAML is a usage error and starts nothing", () => {
+  const p = project("usage");
+  const [meta, body] = own("src/a.txt");
+  const a = p.brief("a", meta, body);
+  const b = p.brief("b", ...own("src/b.txt"));
+  const run = (...args: string[]) => p.batch("--agent-cmd", `${worker} {prompt}`, ...args);
+
+  // Before the check, `--dry-run a.md b.md` dropped a.md as the option's value and ran b.md.
+  const unknown = run("--dry-run", a, b);
+  expect(unknown.status).toBe(2);
+  expect(unknown.err).toContain("unknown option --dry-run");
+  expect(run("--jobs=2", a, b).status).toBe(2);
+  expect(run("--job", "1", a).err).toContain("unknown option --job");
+
+  const half = run("--jobs", "0.5", a);
+  expect(half.status).toBe(2);
+  expect(half.err).toContain("--jobs takes a whole number");
+
+  const broken = run(p.brief("broken", "goal: g\nchecks: [unclosed"));
+  expect(broken.status).toBe(2);
+  expect(broken.err).toContain("not valid YAML");
+  expect(broken.err).not.toContain("    at ");
+  expect(run(p.brief("list", "- goal")).status).toBe(2);
+
+  expect(p.git("branch", "--list", "batch/*")).toBe("");
+});
+
 test("an agent that outlives the time limit is stopped and the brief stays unmet", () => {
   const p = project("slow");
   const sleeper = agent("sleeper", "sleep 30");
