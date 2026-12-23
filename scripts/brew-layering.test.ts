@@ -6,9 +6,18 @@ const root = resolve(import.meta.dir, "..");
 
 type NixPackages = { common: string[]; darwin: string[] };
 
-// Build/runtime dependencies that Homebrew formulae in dotfiles/.Brewfile may
-// pull in; documented in homebrew/brew.env.
-const ALLOWED_BREW_BUILD_DEPS = new Set(["go", "cmake", "nodejs", "harfbuzz"]);
+// Homebrew dependencies of the Brewfile, OpenJDK and Python (homebrew/brew.env).
+const ALLOWED_BREW_BUILD_DEPS: Record<string, true> = {
+  go: true,
+  cmake: true,
+  nodejs: true,
+  harfbuzz: true,
+  lz4: true,
+  "openssl@4": true,
+  webp: true,
+  xz: true,
+  zstd: true,
+};
 
 // Nix attributes whose Homebrew counterpart has a different formula name or
 // lives in Homebrew Cask (`cask:<token>`); other attributes use the same name.
@@ -44,7 +53,12 @@ const NIX_TO_BREW: Record<string, string | string[]> = {
   ],
   "nix:runtimes": ["zsh", "fzf-tab", "go", "gopls", "nodejs", "php", "composer"],
   gnumake: "make",
+  gnupg_25_experimental: "gnupg",
   "google-cloud-sdk": "cask:gcloud-cli",
+  libwebp: "webp",
+  nss_latest: "nss",
+  openssl_4_1: "openssl@4",
+  "pinentry-curses": "pinentry",
   "nix:semgrep": "semgrep",
   "sonar-scanner-cli": "sonar-scanner",
   typos: "typos-cli",
@@ -85,7 +99,10 @@ test("every macOS Nix package is forbidden in homebrew/brew.env unless explicitl
   const localModules = ["nix:git", "nix:runtimes", "nix:developer", "nix:cli", "nix:tools", "nix:semgrep"];
   for (const pkg of [...packages.common, ...packages.darwin, ...localModules]) {
     for (const target of [NIX_TO_BREW[pkg] ?? pkg].flat()) {
-      if (ALLOWED_BREW_BUILD_DEPS.has(target)) continue;
+      if (Object.hasOwn(ALLOWED_BREW_BUILD_DEPS, target)) {
+        expect(forbidden.formulae.has(target)).toBe(false);
+        continue;
+      }
       const cask = target.startsWith("cask:");
       const token = cask ? target.slice("cask:".length) : target;
       const list = cask ? forbidden.casks : forbidden.formulae;

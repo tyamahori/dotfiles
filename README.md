@@ -1364,6 +1364,13 @@ duplicate silently shadows the brew copy and forks behavior.
   `nix/packages.nix` selects recipes and `nix/flake.lock` pins them. Run
   `./scripts/nix-setup` and open a new shell. The default Nix profile stays
   separate. `update-tools` keeps old generations and does not run Nix GC.
+  On macOS, Nix also supplies GnuPG 2.5, NSS tools (`certutil`), OpenSSL 4.1,
+  WebP, LZ4, XZ and Zstandard. GnuPG uses a macOS dialog by default. For
+  terminal-only sessions, the profile also provides `bin/pinentry` (curses).
+  Keep the Homebrew libraries required by OpenJDK or Python.
+  Before removing either runtime,
+  check IDE SDK paths and virtual environments: `brew autoremove --dry-run`
+  cannot see those references.
   Nix supplies `sonar-scanner` on macOS and Linux. The macOS quality gate
   still runs its scanner in a container; `sonar` is a separate CLI.
   To switch binaries back, run

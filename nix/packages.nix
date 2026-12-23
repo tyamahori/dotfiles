@@ -6,6 +6,7 @@ let
   # Release downloads and the Biome schema must advance with their CI pins.
   package = name:
     if name == "mas" then inputs.masPkgs.legacyPackages.${system}.mas
+    else if name == "nss_latest" then p.nss_latest.tools
     else if ci ? ${name} then
       let
         source = if name == "hadolint" then inputs.hadolintPkgs else inputs.lintPkgs;

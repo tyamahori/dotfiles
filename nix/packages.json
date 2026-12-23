@@ -6,7 +6,7 @@
     "sqruff", "starship", "terraform-ls", "typos", "xh", "yaml-language-server", "yq-go", "zoxide",
     "zsh-autosuggestions", "zsh-completions", "zsh-syntax-highlighting"
   ],
-  "darwin": ["mas"],
+  "darwin": ["gnupg_25_experimental", "libwebp", "lz4", "mas", "nss_latest", "openssl_4_1", "pinentry-curses", "xz", "zstd"],
   "linux": ["node-gyp", "sqlite", "unzip"],
   "x86_64-linux": ["ast-grep", "ffmpeg"]
 }
