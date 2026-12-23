@@ -85,12 +85,29 @@ elif ! $macos; then
 	fi
 fi
 
+# Toolchain updates need the profile's binaries, and nix-releases needs a
+# generation to roll back to. A child running nix-setup can't change our PATH.
+nix_ready=false
+if has nix; then
+	profile="$HOME/.local/state/nix/profiles/dotfiles"
+	if [[ -e $profile ]] || timed env -u BUN_OPTIONS "$here/nix-setup"; then
+		nix_ready=true
+	else
+		fail $? "nix-setup"
+		[[ ! -e $profile ]] || echo "update-tools: rerun $here/nix-setup to finish installing Bun dependencies" >&2
+	fi
+	# The profile can be usable even if the subsequent Bun install failed.
+	if [[ -d $profile/bin && :$PATH: != *":$profile/bin:"* ]]; then
+		export PATH="$profile/bin:$PATH"
+	fi
+fi
+
 # Pick up npm and npx from the user prefix even with a minimal PATH.
 export PATH="$HOME/.npm-global/bin:$PATH"
 run "$here/update-toolchains"
 
 nix_snapshot=
-if has nix; then
+if $nix_ready; then
 	if "$here/nix-publish.sh" "$repo" "${job_dir:?missing update scratch directory}" prepare; then
 		nix_snapshot="$job_dir/snapshot/nix"
 	else

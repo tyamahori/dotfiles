@@ -31,6 +31,7 @@ function sandbox() {
   mkdirSync(bin, { recursive: true });
   mkdirSync(join(home, ".bun/bin"), { recursive: true });
   copyFileSync(resolve(import.meta.dir, "update-tools"), join(scripts, "update-tools"));
+  copyFileSync(resolve(import.meta.dir, "nix-setup"), join(scripts, "nix-setup"));
   copyFileSync(resolve(import.meta.dir, "nix-publish.sh"), join(scripts, "nix-publish.sh"));
   copyFileSync(resolve(import.meta.dir, "update-jobs.sh"), join(scripts, "update-jobs.sh"));
   copyFileSync(resolve(import.meta.dir, "update-toolchains"), join(scripts, "update-toolchains"));
@@ -238,6 +239,51 @@ esac`,
   expect(run("Darwin", "none").exitCode).toBe(5);
   expect(existsSync(join(home, "updated"))).toBe(true);
   expect(existsSync(join(home, "replaced"))).toBe(false);
+});
+
+function firstNixUpdate() {
+  const { home, bin, run } = sandbox();
+  const profile = join(home, ".local/state/nix/profiles/dotfiles");
+  mkdirSync(join(home, "generation/bin"), { recursive: true });
+  stub(join(home, "generation/bin/go"), 'echo "$0" >>"$HOME/versions"');
+  stub(join(bin, "nix"), '[[ $1 == build && $2 == --profile && ! -e $3 ]] && ln -s "$HOME/generation" "$3"');
+  stub(join(home, "scripts/update-toolchains"), "go version");
+  stub(
+    join(home, ".bun/bin/bun"),
+    `[[ $1 == install && $FAIL == install ]] && exit 43
+if [[ $1 == */nix-releases.ts ]]; then command -v go >>"$HOME/releases"; fi`,
+  );
+  return { home, profile, run };
+}
+
+test("the first update makes Go available before toolchain updates and reuses the profile on rerun", () => {
+  const { home, profile, run } = firstNixUpdate();
+
+  for (const os of ["Darwin", "Linux"]) {
+    const result = run(os, "none");
+    expect(result.exitCode, result.stderr.toString()).toBe(0);
+  }
+  expect(readFileSync(join(home, "versions"), "utf8")).toBe(`${profile}/bin/go\n${profile}/bin/go\n`);
+  expect(readFileSync(join(home, "releases"), "utf8")).toBe(`${profile}/bin/go\n${profile}/bin/go\n`);
+});
+
+test("a failed Bun install leaves Go available but skips Nix releases", () => {
+  const { home, profile, run } = firstNixUpdate();
+  const result = run("Darwin", "install");
+  expect(result.exitCode).toBe(43);
+  expect(readFileSync(join(home, "versions"), "utf8")).toBe(`${profile}/bin/go\n`);
+  expect(existsSync(join(home, "releases"))).toBe(false);
+});
+
+test("a failed first build skips Nix releases but still runs independent updates", () => {
+  const { home, bin, run } = sandbox();
+  stub(join(bin, "nix"), "exit 42");
+  stub(join(home, ".bun/bin/bun"), 'if [[ $1 == */nix-releases.ts ]]; then touch "$HOME/released"; fi');
+  stub(join(home, "scripts/agent-tools"), 'touch "$HOME/agents"');
+
+  expect(run("Linux", "none").exitCode).toBe(42);
+  expect(existsSync(join(home, "released"))).toBe(false);
+  expect(existsSync(join(home, "agents"))).toBe(true);
 });
 
 test("Nix updates never invoke Devbox or garbage collection, even after failure", () => {

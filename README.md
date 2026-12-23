@@ -1277,7 +1277,10 @@ This command does not schedule updates or upgrade installed tools.
 1. Homebrew formulae and casks (`--greedy`) with install cleanup deferred, or
    `omp update`, verified `ax` binary update, and an apt `claude-code` upgrade
    notice on Linux.
-2. `scripts/update-toolchains` updates npm and npx, uv-managed Python
+2. If Nix is installed but the `dotfiles` profile is missing, `update-tools`
+   runs `scripts/nix-setup` first. The new tools are available to the rest of
+   the update. Open a new shell afterwards to pick them up.
+   `scripts/update-toolchains` updates npm and npx, uv-managed Python
    patch releases, .NET global tools, and existing Go installs of `git-wt`
    and `runn`. It only replaces Go binaries with a matching package path
    and an embedded module checksum, leaving local builds alone.
