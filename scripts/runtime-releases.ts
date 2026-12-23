@@ -19,13 +19,12 @@ function archive(files: Archive[], filename: string): Pin["hash"] {
   return sri(matches[0].sha256);
 }
 
-async function checksum(transport: Transport, url: string, filename: string) {
+async function checksums(transport: Transport, url: string) {
   const text = new TextDecoder().decode(await transport.bytes(url, 1024 * 1024));
-  const files = text.split(/\r?\n/).flatMap((line) => {
+  return text.split(/\r?\n/).flatMap((line) => {
     const match = /^([a-f\d]{64})\s+\*?(\S+)\s*$/i.exec(line);
     return match ? [{ sha256: match[1], filename: match[2] }] : [];
   });
-  return archive(files, filename);
 }
 
 export function createRuntimeRelease(transport: Transport) {
@@ -47,12 +46,8 @@ export function createRuntimeRelease(transport: Transport) {
             .filter((r) => typeof r.lts === "string" && r.lts && r.version.startsWith("v"))
             .map((r) => ({ version: r.version.slice(1) })),
         );
-        const hash = await checksum(
-          transport,
-          `https://nodejs.org/dist/v${version}/SHASUMS256.txt`,
-          `node-v${version}.tar.xz`,
-        );
-        return { version, hash };
+        const files = await checksums(transport, `https://nodejs.org/dist/v${version}/SHASUMS256.txt`);
+        return { version, hash: archive(files, `node-v${version}.tar.xz`) };
       }
       case "php": {
         const entries = (await transport.json("https://www.php.net/releases/index.php?json")) as Record<string, Php>;
@@ -67,12 +62,8 @@ export function createRuntimeRelease(transport: Transport) {
         const data = (await transport.json("https://getcomposer.org/versions")) as { stable: { version: string }[] };
         const version = data.stable[0].version;
         if (!stable(version)) throw new Error("Invalid Composer stable version");
-        const hash = await checksum(
-          transport,
-          `https://getcomposer.org/download/${version}/composer.phar.sha256sum`,
-          "composer.phar",
-        );
-        return { version, hash };
+        const files = await checksums(transport, `https://getcomposer.org/download/${version}/composer.phar.sha256sum`);
+        return { version, hash: archive(files, "composer.phar") };
       }
       default:
         throw new Error(`Unknown runtime: ${name}`);
