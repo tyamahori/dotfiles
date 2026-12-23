@@ -46,6 +46,7 @@ const NIX_TO_BREW: Record<string, string | string[]> = {
   gnumake: "make",
   "google-cloud-sdk": "cask:gcloud-cli",
   "nix:semgrep": "semgrep",
+  "sonar-scanner-cli": "sonar-scanner",
   typos: "typos-cli",
   "yq-go": "yq",
 };

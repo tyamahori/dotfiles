@@ -1364,6 +1364,8 @@ duplicate silently shadows the brew copy and forks behavior.
   `nix/packages.nix` selects recipes and `nix/flake.lock` pins them. Run
   `./scripts/nix-setup` and open a new shell. The default Nix profile stays
   separate. `update-tools` keeps old generations and does not run Nix GC.
+  Nix supplies `sonar-scanner` on macOS and Linux. The macOS quality gate
+  still runs its scanner in a container; `sonar` is a separate CLI.
   To switch binaries back, run
   `nix profile rollback --profile "$HOME/.local/state/nix/profiles/dotfiles"`.
   This leaves repository pins unchanged; restore those separately before rebuilding.
