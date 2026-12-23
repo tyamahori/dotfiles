@@ -51,54 +51,23 @@ Read the applicable guidance before designing:
   Store facts, make claims atomic, account for unknown outcomes and ensure
   retries converge. Separate writers before adding locks.
 
-**Deep modules.** An interface should be small relative to the functionality
-it hides. A module whose interface is as large as its implementation
-(pass-through methods, one-line wrappers, a "manager" forwarding to one
-callee) adds a layer without hiding anything; inline it. *Does the caller
-need to know less than before?*
-
-**Thirty-second trace.** A new reader should be able to say where a value
-comes from and what can change it within thirty seconds; if not, there is a
-layer or a piece of state too many, and it gets removed rather than
-documented. *Can a reader answer "where does X come from, what changes X"
-for each value or piece of state they must trace to follow this change?*
-
-**Validate at trust boundaries, trust inside.** User input, third-party
-responses, environment, and files are untrusted; parse them into typed values
-once at the edge and let internal code assume them valid. Re-validating
-between internal functions hides which layer owns correctness. *Where does
-this value cross a trust boundary, and is it parsed there exactly once?*
-
-**Invariants in one place.** State what must always hold (non-empty cart,
-unique key, ordered range) and enforce it where the value is created
-(constructor, factory, DB constraint), not in every consumer. Prefer types
-that make the illegal state unrepresentable: a sum type over a flag plus a
-nullable, a parsed `Email` over a `string`. *Which single site guarantees
-this invariant, and can a caller bypass it?*
-
-**One error policy.** Follow the codebase's existing one; if there is none,
-pick one and apply it everywhere. Expected outcomes (not found, invalid
-input, conflict) are return values or a documented error type; programmer
-errors and infrastructure failures fail fast. Define errors out of existence
-when a total definition is safe (deleting a missing row is a no-op, an
-out-of-range slice is empty). Add context where an error crosses a layer;
-never swallow it, never catch-log-continue on the path that owns the data.
-*Can the caller tell an expected outcome from a bug, and does any path drop
-the error?*
-
-**Abstract at the third concrete case, or at a boundary that must swap now.**
-An interface with one implementation, a factory for one product, a config
-knob for a value that never changes, a base class "for later": all
-speculative generality, all deleted. Introduce the abstraction when three
-call sites share the same shape, or when the seam is needed today for a
-test double or a real second implementation. *What concrete second case
-exists right now?*
-
-**Cohesion by change axis.** Things that change together live together; a
-module you describe with "and" is two modules. Shotgun surgery (one change
-touching many files) and divergent change (one file changed for unrelated
-reasons) are the two symptoms. *If requirement X changes, how many files
-move?*
+- **Deep modules.** Hide complexity behind a small interface. Can callers do
+  more while knowing less? Remove pass-through layers.
+- **Cohesion.** Group code that changes together. Split modules with unrelated
+  reasons to change; gather one rule scattered across files.
+- **Trust boundaries.** Parse untrusted input, files, environment and external
+  responses once at the edge into typed values the core can trust.
+- **Invariants.** Make invalid states unrepresentable, e.g. mutually exclusive
+  variants instead of independent flags. Otherwise enforce the rule in one
+  constructor or transition. Could another caller bypass it?
+- **Errors.** Follow project policy or choose one if none exists.
+  Represent expected outcomes explicitly;
+  fail fast on defects or infrastructure failures. Add context at boundaries.
+  Never swallow failures or lose data; eliminate impossible error cases.
+- **Abstraction.** Wait for three concrete examples of the same shape or an
+  actual boundary to swap now. No speculative flags, config or wrappers.
+- **Readability.** A reader should see the entry point, data flow, state
+  changes and failure paths in thirty seconds. If not, simplify.
 
 ## TypeScript and JavaScript
 
@@ -119,52 +88,11 @@ Answer each in one line; a blank answer means the design is not ready.
 
 ## Security gate
 
-Answer it when a change touches authentication or authorization, secrets,
-untrusted input, file or command execution, outbound requests, or CI/deploy
-privileges. Question 3 above already places the trust boundary; answer each of
-these that applies in one line:
-
-1. Who may do what to which resource, and who must be refused (a logged-out
-   visitor, the lowest role, another user's or tenant's resource)?
-2. Where is the allow/deny decision made? It belongs to the trusted server
-   or the resource's owner, on every path to the action, never to a client,
-   a UI state, or a value the caller supplies.
-3. Which existing API makes the dangerous form impossible: parameterized
-   queries, an argv array without a shell, a path joined and then checked to
-   stay under its root, the repository's own auth and secret helpers? No
-   hand-rolled escaping or crypto.
-4. Does a failed or missing check refuse, and does the error stay silent
-   about secrets and internals?
-5. As applicable: do secrets come from the environment or a secret store and
-   stay out of logs, output, argv, URLs, and commits; does untrusted work
-   have size and time limits; do outbound requests reach only intended
-   destinations; do CI jobs get least permissions and no persisted
-   credentials?
-
-A flagged diff then gets an independent review: a fresh-context reviewer
-reads the diff and its callers with `security-audit` in guidance mode,
-using only the parts relevant to the touched boundary. Loading that skill
-authorizes neither its six-phase full audit, output directory, and report
-files, which run only when the user asks for a full audit, nor live probes,
-paid scans, or Strix runs. The review runs once: after fixes, rerun only
-each adopted finding's check, and list a new finding below high as a
-follow-up in the report instead of starting another round.
-
-The review inspects source read-only. Executing target code in it (builds,
-tests, fixtures, reproductions) follows `security-audit`'s universal
-execution safety in either mode: an OS-enforced sandbox with no external
-network, an environment built from an allowlist with a scratch `HOME`, a
-read-only target and toolchain with writes only to scratch, and low CPU,
-memory, process, file-size, disk, and time limits. An ordinary agent sandbox or an
-OrbStack container alone does not provide this. Without every control the
-reviewer executes nothing and reports the point as needs-validation with a
-safe plan. The implementer's tests stay development work, not evidence of a
-sandboxed audit, and the reviewer does not escape these limits by calling
-its own reproduction a development test.
-
-Report the refused cases that were tested, what stays unverified and why,
-and any limit or refusal the reviewer hit. Never call a change safe because
-the skill was read or the review found nothing.
+For auth, permissions, secrets, untrusted input, file or command execution,
+outbound requests or CI/deploy privileges, **before writing**, read and
+answer the [full security gate](references/security-gate.md). Pair allowed
+and refused cases. The independent review, sandbox requirements and reporting
+limits there are mandatory; a guidance review never authorizes a full audit.
 
 ## Refactoring
 

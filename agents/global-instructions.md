@@ -144,15 +144,14 @@ then end the turn (measured).
 
 ## Web content
 
-Prefer the host's native search, read, and browser tools; find unknown URLs
-by web search. Use `ax` for CLI
-page/doc/table extraction (`~/.agents/skills/ax/SKILL.md` if present, else
-`ax --help`), `xh` for API requests, OS `curl` for transport/TLS diagnosis.
-Don't rewrite working scripts just to change clients.
+Find unknown URLs by web search. For a known term, search the URL (OMP `grep`),
+then read nearby lines. Prefer native readers or browsers for context.
+For CLI extraction use `ax` (see `~/.agents/skills/ax/SKILL.md` if present,
+else `ax --help`): CSS or `--table`, `--md` for docs; follow `--offset`.
+Use `xh` for APIs, OS `curl` for TLS/transport. Keep working scripts.
 
-A signup/login interstitial on a raw fetch is not proof of login-gating:
-retry the URL in a headless browser and report gating only if the rendered
-page is still blocked. Never sign up, log in, accept cookies, or solve bot
+If a fetch shows a login or signup wall, verify in a headless browser before
+claiming it is gated. Never sign up, log in, accept cookies or solve bot
 challenges for the user.
 
 ## Agent output

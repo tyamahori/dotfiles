@@ -13,91 +13,75 @@ description: >
 
 ## Choose evidence before choosing tests
 
-Before editing or delegating, name what must change, stay the same, or never
-happen. For each material risk, describe a plausible failure and the
-observable result that would distinguish it from success. Give workers
-those criteria before ruling any verification method in or out. Respect
-the user's scope and the repository's required checks.
+Before editing or delegating, name what changes, what must stay true and
+what must never happen. For each material risk, describe a plausible failure
+and the observation that distinguishes it from success. Give workers those
+criteria. Use the smallest check that can see the failure, including existing
+checks and all repository requirements. State what remains unverified.
 
-Use the smallest reliable check that can see that failure. Reuse existing
-checks when they can tell the difference. A type check can settle a type
-rename. For scrolling, a component mounting says nothing about where the
-viewport stops. Measure its position and timing in a browser; use a recording
-to judge motion. For a performance budget, measure under the specified load.
-
-Separate evidence for this change from protection against recurrence.
-When a consequential or likely regression can be detected reliably and
-repeatedly, close gaps in automated coverage in this change at the narrowest
-layer that observes the outcome. A one-off visual comparison may suffice
-for a low-risk styling adjustment. State what the evidence leaves uncertain.
+Before writing, changing or deleting tests, read [Writing and changing
+tests](references/writing-tests.md). Name the consumer-visible bug or
+specified behaviour change first. Keep the intended result as the oracle;
+never weaken an assertion to match a defect.
 
 ## Which tests a change needs
 
-When writing tests, follow the repository's runner, layout and naming.
-Read two neighbouring test files for examples and size.
+Follow the project runner and layout; read two neighbouring tests for style.
+Automate material regressions at the narrowest layer that can observe them;
+discard scratch checks. A frequent, consequential or easily repeated failure
+deserves lasting coverage.
 
-| Change | Verification |
-| --- | --- |
-| Bug fix | Pair a reproduction that fails for the reported reason before the fix and passes after with a working case that passes on both versions, using the same caller steps. Reuse existing coverage. Include affected sibling callers and each viewpoint marked *test* below. |
-| New behaviour | Verify each observable contract: the happy path, relevant boundaries (empty, one, max, off-by-one) and errors the caller must handle. Automate the cases marked *test* in the walk below. |
-| Refactoring, dependency upgrade or replacement | Check the outcomes that must survive, even when the surrounding code has tests. Compare before and after where needed. Characterise unclear behaviour first (below); separate intentional behaviour changes. |
-| Public interface change | Existing tests updated to the new contract; a migration-path test only if consumers can hit both shapes at once. |
-| Script, hook, skill, config | Run it against controlled input and assert output, exit code, or side effect. Never assert that the source contains a line. |
-| Trivial forwarding, constants, getters, wiring | None. Assert the first consumer-visible result that depends on them instead. |
-| Prose for humans | None. |
+| Change | Evidence |
+|---|---|
+| Bug | Reproduce the reported symptom before fixing. Same caller steps pass after; keep a working control. |
+| New behaviour | Happy path, material boundaries and errors the caller must handle. |
+| Refactor or replacement | Preserve observable outcomes, including edge cases. Test intentional changes separately. |
+| Public interface | Test the new contract. Test both forms only during required coexistence. |
+| Performance | Measure against the budget under the specified load. |
+| Scrolling or motion | Measure position and timing in a real browser; mounting proves neither. |
+| Script, hook, skill, config | Run on controlled input; check output, exit code or side effect, not source text. |
+| Forwarding, constants, getters, wiring | Check the first consumer-visible effect, not the wiring. |
+| Human prose | None. |
 
-If the fix crosses an external boundary, try a failed call or malformed
-reply and check the caller sees the specified outcome. A later successful
-step must not mask an unresolved failure. If retries or competing cleanup
-paths can repeat an effect, exercise both paths and check the effect occurs
-exactly once on success, never on a rejected request.
-
-Discard scratch checks once their evidence is captured. Keep regression
-checks with the repository's tests, sized like their neighbours.
+For external boundaries test failure or malformed input and caller-visible
+failure. Later success must not mask it. For retries, interruptions or cleanup,
+verify exactly one effect on success and none on rejection.
 
 ## Walk the viewpoints before choosing tests
 
-A missed viewpoint is the bug no test, review, or mutation check catches:
-when nobody thought of a case, the code has no branch for it either, so
-reading or mutating the code reveals nothing. Derive viewpoints from the
-contract (ticket, spec, the inputs and environments a caller can actually
-produce), not from the branches the code already has.
+Derive cases from the contract, not existing branches. For new behaviour and
+bug fixes, choose the depth below and walk every row. Mark each **test**,
+**covered elsewhere** (name the check), **not applicable** (why), or **out
+of scope**. Exercise every **test**. For applicable cases outside this layer,
+name the covering check or add one at the owning layer.
 
-For new behaviour and bug fixes, first place the code in the depth table
-after the viewpoints, then walk every row and mark it *test*, *covered
-elsewhere* (naming the upstream or existing test that covers it), *not
-applicable* (with a one-line reason), or *out of scope*. A row that applies
-but sits outside the code's depth is *covered elsewhere*, never *not
-applicable*; if no test covers it yet, it is *test*, written at the layer
-whose depth includes it:
+- **Input:** empty, one, many, limit ±1, null, malformed, duplicates,
+  order, negative, Unicode, whitespace, huge values.
+- **Combination:** interacting flags, inputs and rules; use a decision table.
+- **State:** initial, partial, completed, retry, rollback, recovery, duplicate calls.
+- **Time:** before/at/after expiry, clock changes, zones, DST and leap days.
+- **Concurrency:** overlapping actors, state changes while awaiting confirmation,
+  partial writes, timeout after success.
+- **Dependencies:** missing, slow, denied, rate-limited, failed, malformed,
+  stale or out-of-order replies.
+- **Authority:** check allowed and refused cases on every affected path,
+  including missing login, insufficient roles and another user's or tenant's
+  resource. After auth changes run each affected feature once logged out
+  (including public pages) and once as the least privileged allowed user.
+- **Environment:** OS, versions, missing tools, old config.
+- **Scale:** zero, one, many, beyond memory or a single page.
+- **Sibling paths:** other entry points and callers.
 
-| Viewpoint | Ask |
-| --- | --- |
-| Input domain | Equivalence classes and their boundaries; null, empty, whitespace, very long, non-ASCII, negative, duplicate, unsorted, malformed. |
-| State | Each state the target can be in when called: first run, already done, half-finished after a failure. Invalid transitions. The same operation twice (double submit, retry, re-running an idempotent script). |
-| Combination | Conditions that change the outcome together: a decision table when two or more flags or inputs interact. |
-| Time | Timezone and DST, month end and leap day, expiry exactly at the boundary, a clock that moved backwards. |
-| Dependencies | Each way a dependency fails: missing, timeout, partial or out-of-order response, permission denied, rate limit. |
-| Concurrency | Two callers at once, a write racing a read, re-entry. Check-then-act: a value read when the user confirms (stock, balance, permission) is changed by someone else before the commit. |
-| Authority | Both directions for every actor the feature serves, logged out and the lowest role included: allowed actors still succeed, the rest are refused (unauthenticated, unauthorised, another tenant's or user's resource). After an auth or middleware change, run each feature it now covers as a logged-out visitor. Escaped once: an auth change made a feature meant for logged-out visitors require login, and no test ran logged out. |
-| Environment | OS and version differences, a tool missing from PATH, absent or old-format config and data. |
-| Scale | Zero, one, many, more than fits in memory or on one page. |
-| Sibling paths | Other callers and entry points that reach the changed code. |
+Test applicable rows reaching domain rules, parsers, money, permissions
+and state transitions thoroughly. For thin orchestration or CLI/UI glue
+cover one happy path per behaviour, important errors and failures at the
+joins; leave value ranges to lower layers. Check what the user sees
+(headers, row count, order), not presentation internals.
+Move validation into pure functions and test it there. If testing needs many
+mocks, separate the logic from I/O first.
 
-How deep the walk goes depends on the kind of code:
-
-| Code | Depth |
-| --- | --- |
-| Domain logic, algorithms, parsers, validation | Every applicable row, thoroughly: boundaries, decision tables, state transitions. Bugs here are cheap to test and spread downstream. |
-| Orchestration (controllers, use cases, command entry points, glue calling several parts) | One representative happy path, plus failures that appear only when the parts are combined (a later step fails after an earlier one succeeded). Do not re-test value ranges the logic's own tests cover. |
-| Presentation (CLI output, formatting) | Structure only (headers, column order, row count); values belong to the tests of the code that computes them. Move input validation into a pure function and test it there. |
-| Trivial code | None (see the table above). |
-| Logic tangled with many dependencies | Split it first (pure logic out, a thin shell around the I/O), then test each part at its depth. Needing many mocks to reach one rule is the signal. |
-
-When a bug escapes, add the viewpoint that would have caught it to the
-viewpoint table in the same change as the fix: a new row, or a sharper
-question in an existing one. Phrase it generically; this file is public.
-The viewpoint table is the record of what has been missed before.
+When a bug escapes, add the general viewpoint that would have caught it to
+this file in the same fix. Omit project-specific details.
 
 ## Behaviour list
 
@@ -119,61 +103,11 @@ after the sentence if needed. Define coined terms and abbreviations on first
 use. In Japanese, keep the subject and particles and end on a verb, not a
 noun or `=true`.
 
-## Name the break before writing the body
-
-State the production change that would make this test fail, then classify
-it:
-
-- **A bug** (wrong branch, missing side effect, wrong argument, off-by-one,
-  missing validation of empty, zero, nil, unauthorised, or malformed input):
-  write the test.
-- **Only an intentional decision** (a constant's value, message wording,
-  private structure, a call order nothing depends on): a change detector.
-  Test the behaviour that depends on the decision instead; not
-  `MAX_RETRIES == 5` but "the sixth attempt never happens".
-- **Nothing**: redesign around an observable behaviour or drop the test.
-
-## What to assert
-
-Assert what a consumer observes: return value, persisted state, emitted
-event, response body, exit code. Derive the expected value by hand, as a
-literal or a hand-checked fixture, never by calling the code under test or
-its helpers; a mirror assertion passes whatever the code does. Table-driven
-tests with literal `want` columns are the preferred shape for several inputs
-of one behaviour.
-
-For a bug fix, the expected value is the intended behaviour, not what the
-buggy code returns today (two notifications sent: expect one). Never weaken
-an existing assertion (`toBe(1)` to `toBeGreaterThanOrEqual(1)`) to make a
-change pass; change it only when the intended behaviour itself changed, and
-say why in the commit body.
-
-Test your contract at your boundary, not the framework's mechanics: the route
-you register, the query you emit, the payload you produce. Asserting that the
-router invokes a registered handler is the router's test. When a dependency's
-behaviour genuinely surprised you, one narrow characterisation test naming
-the assumption is enough.
-
-One behaviour per test, named by behaviour, condition, and outcome
-(`rejects expired token`, `returns empty list when no orders`), not by the
-method it calls. Arrange, act, assert. Keep the arrange readable in place
-(DAMP over DRY): helpers for setup are fine, helpers that hide the assertion
-are not.
-
 ## Test doubles
 
 Use the real thing unless it is slow, external or non-deterministic. Before
 using or changing a double, read [Test doubles](references/test-doubles.md).
 Prefer a fake, then a stub; mock only when the call itself is the contract.
-
-## Sizes and determinism
-
-Push each test to the smallest size that can catch its break: unit for the
-pure core (milliseconds, no I/O), integration for one real boundary (DB,
-file, subprocess), end-to-end for a few critical paths only. Inject the clock
-and randomness; no sleeps, no order dependence, no shared mutable fixtures;
-every test passes alone and in the full suite. A flaky test is a bug to fix
-or a test to delete, never one to retry.
 
 ## Characterisation tests before touching legacy code
 
@@ -215,15 +149,6 @@ strengthen the check or report the gap if blocked. When detection is in
 doubt, try a safe, isolated counterexample where permitted. Distinguish a
 predicted failure from one you actually observed. Use the viewpoint walk
 for missing cases that have no code to mutate.
-
-## Delete these on sight
-
-Tests that pin wording, private structure, or source text; mirror
-assertions; bare "does not throw" or "length grew"; tests that can fail only
-through a crash; tests whose setup and assertion share the same object;
-same-path parameter rows that exercise nothing new; tests written for
-coverage that check no outcome. This applies regardless of who wrote them;
-never re-pin such a test to the new text.
 
 Sources: obra/superpowers `test-driven-development/writing-good-tests.md`
 (name the break, mock gates, mutation check); addyosmani/agent-skills
