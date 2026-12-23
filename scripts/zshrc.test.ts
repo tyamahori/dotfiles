@@ -104,7 +104,7 @@ test.skipIf(!zsh || !sqlite3)("the prompt shows each pool's newest usage sample,
   sample.run("antigravity-cli", "agy", "antigravity-cli:3p-weekly", 0, now);
   sample.run("antigravity-cli", "agy", "antigravity-cli:gemini-5h", 0.51, now);
   db.close();
-  // Linux keeps sqlite3 in the devbox profile, outside /usr/bin.
+  // Linux keeps sqlite3 in the Nix profile, outside /usr/bin.
   const bin = join(dir, "usage-bin");
   mkdirSync(bin);
   symlinkSync(sqlite3!, join(bin, "sqlite3"));
@@ -203,12 +203,12 @@ test("non-login .zshenv inserts existing user toolchains before /usr/bin while p
   const zshenv = resolve(import.meta.dir, "../dotfiles/.zshenv");
   const home = join(dir, "zshenv-home");
   const localBin = join(home, ".local/bin");
-  const devboxBin = join(home, ".local/state/nix/profiles/dotfiles/bin");
+  const nixBin = join(home, ".local/state/nix/profiles/dotfiles/bin");
   const bunBin = join(home, ".bun/bin");
   const danglingOrbDir = join(home, ".orbstack/bin");
   const callerFront = join(dir, "caller-front");
   const hermeticBin = join(dir, "hermetic-only");
-  for (const p of [localBin, devboxBin, bunBin, danglingOrbDir, callerFront, hermeticBin]) {
+  for (const p of [localBin, nixBin, bunBin, danglingOrbDir, callerFront, hermeticBin]) {
     mkdirSync(p, { recursive: true });
   }
   symlinkSync(join(dir, "missing-orb-binary"), join(danglingOrbDir, "orb"));
@@ -225,8 +225,8 @@ test("non-login .zshenv inserts existing user toolchains before /usr/bin while p
   const withCaller = runNonLogin(`${callerFront}:/usr/bin:/bin`);
   expect(withCaller[0]).toBe(callerFront);
   expect(withCaller.indexOf(localBin)).toBeGreaterThan(0);
-  expect(withCaller.indexOf(devboxBin)).toBeGreaterThan(withCaller.indexOf(localBin));
-  expect(withCaller.indexOf(bunBin)).toBeGreaterThan(withCaller.indexOf(devboxBin));
+  expect(withCaller.indexOf(nixBin)).toBeGreaterThan(withCaller.indexOf(localBin));
+  expect(withCaller.indexOf(bunBin)).toBeGreaterThan(withCaller.indexOf(nixBin));
   expect(withCaller.indexOf("/usr/bin")).toBeGreaterThan(withCaller.indexOf(bunBin));
   expect(withCaller).not.toContain(danglingOrbDir);
 

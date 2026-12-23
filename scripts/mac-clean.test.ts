@@ -189,8 +189,10 @@ describe.skipIf(process.platform !== "darwin")("mac-clean", () => {
   test.skipIf(!Bun.which("uv"))("prunes a real uv orphan only after consent", () => {
     const home = fixture();
     symlinkSync(Bun.which("uv")!, join(home, ".bun/bin/uv"));
-    const orphan = join(home, ".cache/uv/archive-v0/unused");
+    const cache = join(home, ".cache/uv");
+    const orphan = join(cache, "archive-v0/unused");
     mkdirSync(orphan, { recursive: true });
+    writeFileSync(join(cache, "CACHEDIR.TAG"), "Signature: 8a477f597d28d172789f06886806bc55\n");
     writeFileSync(join(orphan, "unused.whl"), Buffer.alloc(1024 * 1024, 42));
     expect(approveFirst(home)).toMatch(/uv の使用量変化: -/);
     expect(existsSync(orphan)).toBe(false);

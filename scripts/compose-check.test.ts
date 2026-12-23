@@ -66,7 +66,7 @@ for (const row of [
     files: { "compose.yaml": base },
     stage: ["compose.yaml"],
     blockedWith: null,
-    // A GUI git client without the devbox profile; git itself lives in /usr/bin.
+    // A GUI git client without the Nix profile; git itself lives in /usr/bin.
     path: "/usr/bin:/bin",
   },
 ]) {

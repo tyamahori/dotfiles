@@ -590,16 +590,16 @@ test("sync-antigravity-settings imports clean ~/.claude/settings.local.json rule
 test("Antigravity hook path bootstrap finds user toolchains from bare GUI PATH without overriding prepended or hermetic PATHs", () => {
   const { root, home, cache } = sandboxHome();
   const work = join(root, "gui-work");
-  const devboxBin = join(home, ".local/state/nix/profiles/dotfiles/bin");
+  const nixBin = join(home, ".local/state/nix/profiles/dotfiles/bin");
   const prefixGuard = join(root, "usr/binx");
   const pnpmBin = join(home, process.platform === "darwin" ? "Library" : ".local/share", "pnpm/bin");
   mkdirSync(pnpmBin, { recursive: true });
   mkdirSync(work, { recursive: true });
-  mkdirSync(devboxBin, { recursive: true });
+  mkdirSync(nixBin, { recursive: true });
   mkdirSync(prefixGuard, { recursive: true });
 
   writeFileSync(
-    join(devboxBin, "shellcheck"),
+    join(nixBin, "shellcheck"),
     '#!/bin/sh\nprintf "%s:1:1: warning: synthetic finding [SC9999]\\n" "$4"\nexit 1\n',
     { mode: 0o755 },
   );
@@ -627,14 +627,14 @@ test("Antigravity hook path bootstrap finds user toolchains from bare GUI PATH w
 
   const augmented = checkPath(`${prefixGuard}:/usr/bin:/bin`).split(":");
   expect(augmented[0]).toBe(prefixGuard);
-  expect(augmented.indexOf(devboxBin)).toBeGreaterThan(0);
-  expect(augmented.indexOf("/usr/bin")).toBeGreaterThan(augmented.indexOf(devboxBin));
+  expect(augmented.indexOf(nixBin)).toBeGreaterThan(0);
+  expect(augmented.indexOf("/usr/bin")).toBeGreaterThan(augmented.indexOf(nixBin));
   expect(checkPath(prefixGuard)).toBe(prefixGuard);
 
   // japanese-prose-edit.sh must bootstrap PATH before its initial jq calls (F6).
   const realJq = Bun.which("jq") ?? "/usr/bin/jq";
-  const jqMarker = join(root, "devbox-jq-used");
-  writeFileSync(join(devboxBin, "jq"), `#!/bin/sh\n: > "${jqMarker}"\nexec "${realJq}" "$@"\n`, { mode: 0o755 });
+  const jqMarker = join(root, "nix-jq-used");
+  writeFileSync(join(nixBin, "jq"), `#!/bin/sh\n: > "${jqMarker}"\nexec "${realJq}" "$@"\n`, { mode: 0o755 });
   const tsTarget = join(work, "index.ts");
   const editRes = Bun.spawnSync(["/bin/bash", join(hooksDir, "japanese-prose-edit.sh")], {
     env: { HOME: home, PATH: "/usr/bin:/bin", XDG_CACHE_HOME: cache },
@@ -679,8 +679,8 @@ exit 1
   expect(runGuiPath().exitCode).toBe(0);
   const seeded = readFileSync(launchdState, "utf8").split(":");
   expect(seeded).toContain(pnpmBin);
-  expect(seeded.indexOf(devboxBin)).toBeGreaterThan(seeded.indexOf(pnpmBin));
-  expect(seeded.indexOf("/usr/bin")).toBeGreaterThan(seeded.indexOf(devboxBin));
+  expect(seeded.indexOf(nixBin)).toBeGreaterThan(seeded.indexOf(pnpmBin));
+  expect(seeded.indexOf("/usr/bin")).toBeGreaterThan(seeded.indexOf(nixBin));
 
   const customFront = join(root, "custom-front");
   const customBack = join(root, "custom-back");
@@ -689,8 +689,8 @@ exit 1
   const preserved = readFileSync(launchdState, "utf8");
   const preservedParts = preserved.split(":");
   expect(preservedParts[0]).toBe(customFront);
-  expect(preservedParts.indexOf(devboxBin)).toBeGreaterThan(0);
-  expect(preservedParts.indexOf("/usr/bin")).toBeGreaterThan(preservedParts.indexOf(devboxBin));
+  expect(preservedParts.indexOf(nixBin)).toBeGreaterThan(0);
+  expect(preservedParts.indexOf("/usr/bin")).toBeGreaterThan(preservedParts.indexOf(nixBin));
   expect(preservedParts.at(-1)).toBe(customBack);
 
   // Rerunning with the already-augmented PATH is a no-op with no duplicates.
@@ -730,11 +730,11 @@ test("Antigravity denies missing Bun, broken output, and failed processes even a
 test("Antigravity PreToolUse command guard resolves replacement binaries from user toolchains under bare GUI PATH", () => {
   const { root, home } = sandboxHome();
   const work = join(root, "deny-gui-work");
-  const devboxBin = join(home, ".local/state/nix/profiles/dotfiles/bin");
+  const nixBin = join(home, ".local/state/nix/profiles/dotfiles/bin");
   const hermeticBin = join(root, "hermetic-bin");
-  for (const d of [work, devboxBin, hermeticBin]) mkdirSync(d, { recursive: true });
+  for (const d of [work, nixBin, hermeticBin]) mkdirSync(d, { recursive: true });
   for (const tool of ["uv", "gh"]) {
-    writeFileSync(join(devboxBin, tool), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    writeFileSync(join(nixBin, tool), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   }
 
   const runDenyHook = (CommandLine: string, pathEnv: string) => {

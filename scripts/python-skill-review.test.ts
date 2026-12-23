@@ -43,9 +43,9 @@ test.skipIf(process.platform !== "darwin")(
   () => {
     const home = mkdtempSync(join(tmpdir(), "python-skill-review-"));
     try {
-      const devboxBin = join(home, ".local/state/nix/profiles/dotfiles/bin");
+      const nixBin = join(home, ".local/state/nix/profiles/dotfiles/bin");
       const localBin = join(home, ".local/bin");
-      mkdirSync(devboxBin, { recursive: true });
+      mkdirSync(nixBin, { recursive: true });
       mkdirSync(localBin, { recursive: true });
       mkdirSync(join(home, "repo/scripts"), { recursive: true });
       cpSync(script, join(home, "repo/scripts/python-skill-review"));
@@ -55,10 +55,10 @@ test.skipIf(process.platform !== "darwin")(
         chmodSync(path, 0o755);
       };
       stub(join(home, "repo/scripts/audit-python-usage"), "echo '{}'");
-      // Place gh, timeout, and claude only in devboxBin so a missing devbox PATH entry fails.
-      stub(join(devboxBin, "gh"), "exit 0");
-      stub(join(devboxBin, "timeout"), 'shift; exec "$@"');
-      stub(join(devboxBin, "claude"), "echo '# 四半期レビュー結果'");
+      // Keep these tools off the system PATH so the test needs the Nix profile.
+      stub(join(nixBin, "gh"), "exit 0");
+      stub(join(nixBin, "timeout"), 'shift; exec "$@"');
+      stub(join(nixBin, "claude"), "echo '# 四半期レビュー結果'");
       stub(join(localBin, "osascript"), `printf '%s\\n' "$2" >> '${home}/notified'`);
 
       const r = Bun.spawnSync([join(home, "repo/scripts/python-skill-review")], {
