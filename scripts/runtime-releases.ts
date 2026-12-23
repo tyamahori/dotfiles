@@ -30,6 +30,13 @@ async function checksums(transport: Transport, url: string) {
 export function createRuntimeRelease(transport: Transport) {
   return async (name: string): Promise<Pin> => {
     switch (name) {
+      case "zsh": {
+        const files = await checksums(transport, "https://www.zsh.org/pub/SHA256SUM");
+        const { version } = newest(
+          files.map(({ filename }) => ({ version: /^zsh-([\d.]+)\.tar\.xz$/.exec(filename)?.[1] ?? "" })),
+        );
+        return { version, hash: archive(files, `zsh-${version}.tar.xz`) };
+      }
       case "go": {
         const entries = (await transport.json("https://go.dev/dl/?mode=json")) as Go[];
         const { version, files } = newest(

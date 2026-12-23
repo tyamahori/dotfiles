@@ -21,6 +21,16 @@ function fixture(jsonResponses: Record<string, unknown>, textResponses: Record<s
   });
 }
 
+test("Zsh selects the latest stable source, not documentation, signatures or test builds", async () => {
+  const url = "https://www.zsh.org/pub/SHA256SUM";
+  const other = ["5.9.9", "5.11-doc", "5.12-test"].map((v) => `${"22".repeat(32)}  zsh-${v}.tar.xz`);
+  const source = `${hex}  zsh-5.10.tar.xz`;
+  const release = fixture({}, { [url]: [...other, `${source}.asc`, source].join("\n") });
+  expect(await release("zsh")).toEqual({ version: "5.10", hash });
+  await expect(fixture({}, { [url]: `${source}.asc` })("zsh")).rejects.toThrow("No stable release");
+  await expect(fixture({}, { [url]: `${source}\n${source}` })("zsh")).rejects.toThrow("ambiguous");
+});
+
 test("Go chooses the newest stable version and the exact source archive", async () => {
   const release = fixture({
     [goUrl]: [

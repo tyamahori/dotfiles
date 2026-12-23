@@ -4,9 +4,9 @@
     "fd", "fzf", "git-absorb", "git-lfs", "glow", "gnumake", "go-task", "google-cloud-sdk", "hadolint",
     "hyperfine", "jaq", "jq", "oxlint", "ripgrep", "ruff", "shellcheck", "shfmt", "sonar-scanner-cli",
     "sqruff", "starship", "terraform-ls", "typos", "xh", "yaml-language-server", "yq-go", "zoxide",
-    "zsh-autosuggestions", "zsh-completions", "zsh-fzf-tab", "zsh-syntax-highlighting"
+    "zsh-autosuggestions", "zsh-completions", "zsh-syntax-highlighting"
   ],
   "darwin": ["mas"],
-  "linux": ["node-gyp", "sqlite", "unzip", "zsh"],
+  "linux": ["node-gyp", "sqlite", "unzip"],
   "x86_64-linux": ["ast-grep", "ffmpeg"]
 }

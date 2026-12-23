@@ -1371,15 +1371,22 @@ duplicate silently shadows the brew copy and forks behavior.
   This leaves repository pins unchanged; restore those separately before rebuilding.
   Update `lintPkgs` separately from the regular package set, keeping
   `nix/ci-pins.json`, CI downloads and checksums in sync.
-- **Runtimes** (`nix/runtimes`) — `update-tools` checks upstream for stable Go,
+- **Runtimes** (`nix/runtimes`) — `update-tools` checks upstream for stable Zsh, Go,
   the newest Node.js LTS, stable PHP and stable Composer on the current
   host (Apple Silicon, Linux ARM64 or Linux x86-64).
   It uses stock nixpkgs packages when versions match. Otherwise it builds
   the pinned source with the nixpkgs recipe, or uses the official Composer
   PHAR. A first source build can take time. Composer must report the same
   PHP version as the CLI. `gopls` tracks its stable Go module release and
-  builds with the same Go as the CLI. All five are checked together before
-  switching. `jq` and `ripgrep` follow nixpkgs.
+  builds with the same Go as the CLI. Zsh uses the official release checksums;
+  fzf-tab builds its native module against the same Zsh source. All six runtimes
+  are checked together before switching. `jq` and `ripgrep` follow nixpkgs.
+  On macOS, interactive shells switch from Apple's Zsh to the Nix profile
+  when Zsh loads `.zshenv` directly. The account shell stays `/bin/zsh`;
+  `/bin/zsh -f` skips the switch. If a terminal integration sources `.zshenv`
+  itself, it keeps its chosen shell so it can finish loading. To use Nix there,
+  set the terminal's shell to `$HOME/.local/state/nix/profiles/dotfiles/bin/zsh`.
+  Open a new pane after updates and check `echo $ZSH_VERSION`.
 - **Git** (`nix/git`) — `update-tools` checks stable Git and curl,
   OpenSSL 3.5 LTS patches, the Mozilla CA bundle from curl.se and nixpkgs
   even when Git hasn't changed. These source pins are shared across the

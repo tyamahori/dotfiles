@@ -11,6 +11,15 @@ pkgs: pins: let
     if builtins.convertHash { inherit hash; hashAlgo = "sha256"; toHashFormat = "sri"; } == pin.hash
     then package else throw "Unexpected nixpkgs source digest for ${package.name}";
 
+  zsh = if pkgs.zsh.version == pins.zsh.version then checked pins.zsh pkgs.zsh.src.outputHash pkgs.zsh
+  else pkgs.zsh.overrideAttrs (_: {
+    inherit (pins.zsh) version;
+    src = pkgs.fetchurl {
+      urls = map (dir: "https://www.zsh.org/pub/${dir}zsh-${pins.zsh.version}.tar.xz") [ "" "old/" ];
+      inherit (pins.zsh) hash;
+    };
+  });
+
   go = if goBase.version == pins.go.version then checked pins.go goBase.src.outputHash goBase else goBase.overrideAttrs (_: {
     inherit (pins.go) version;
     src = pkgs.fetchurl {
@@ -42,6 +51,8 @@ pkgs: pins: let
     pharHash = pins.composer.hash;
   };
 in {
-  inherit go nodejs php composer;
+  inherit zsh go nodejs php composer;
+  # The native completion module compiles against Zsh's source tree.
+  zsh-fzf-tab = pkgs.zsh-fzf-tab.override { inherit zsh; };
   gopls = import ./gopls.nix pkgs go pins.gopls;
 }
