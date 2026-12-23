@@ -207,6 +207,126 @@ test("a Linux x64 developer upgrade preserves the other host and pins the verifi
   expect(text(join(root, "devbox.json"))).toContain("path:./developer-v2#developer");
 });
 
+function gitFixture(scenario: string) {
+  const { home, root, run } = fixture();
+  const dir = join(root, "git-v1");
+  const bin = join(home, "candidate/bin");
+  const scripts = join(home, "scripts");
+  const initial = JSON.stringify({ packages: { "path:./git-v1#git": {} } });
+  const pins = { git: before, curl: before, openssl: before, cacert: { ...before, version: "2026.01.01" } };
+  const lock = '{"nodes":{"nixpkgs":{"locked":{"lastModified":1}}}}';
+  const recipeOnly = scenario === "recipe";
+  const next = recipeOnly ? before.version : "5.4.3";
+  mkdirSync(dir);
+  mkdirSync(join(home, "candidate/libexec/git-core"), { recursive: true });
+  writeFileSync(join(root, "devbox.json"), initial);
+  writeFileSync(join(dir, "pins.json"), JSON.stringify(pins));
+  writeFileSync(join(dir, "flake.nix"), "{}");
+  writeFileSync(join(dir, "flake.lock"), lock);
+  writeFileSync(
+    join(scripts, "nix"),
+    `#!/bin/sh
+if [ "$1" = flake ]; then echo '${lock.replace(":1", recipeOnly ? ":2" : ":1")}' > "\${5#path:}/flake.lock"; else echo "$HOME/candidate"; fi
+`,
+  );
+  writeFileSync(
+    join(scripts, "nix-store"),
+    `#!/bin/sh
+echo /nix/store/hash-curl-${before.version}
+echo /nix/store/hash-cacert-2026-01-01.pem
+`,
+    { mode: 0o755 },
+  );
+  writeFileSync(
+    join(bin, "curl"),
+    `#!/bin/sh
+echo "curl ${before.version} libcurl/${before.version} OpenSSL/${scenario === "relabeled" ? before.version : next}"
+`,
+    { mode: 0o755 },
+  );
+  writeFileSync(
+    join(home, "candidate/libexec/git-core/git-remote-https"),
+    `#!/bin/sh
+read -r command && [ -z "$command" ] || exit 1
+echo /nix/store/hash-curl-${before.version}/lib/libcurl.so.4
+echo /nix/store/hash-openssl-${scenario === "stale" ? before.version : next}/lib/libssl.so.3
+echo /nix/store/hash-openssl-${next}/lib/libcrypto.so.3
+`,
+    { mode: 0o755 },
+  );
+  writeFileSync(
+    join(bin, "git"),
+    `#!/bin/sh
+if [ "$1" = --version ]; then echo "git version ${before.version}"; exit; fi
+[ "$1" = ls-remote ] && [ "${scenario}" != https ] || exit 2
+`,
+    { mode: 0o755 },
+  );
+  const link = join(home, "global/.devbox/nix/profile/default/bin/git");
+  symlinkSync(join(root, "devbox.lock"), link);
+  writeFileSync(
+    join(scripts, "devbox"),
+    `#!/bin/sh
+if [ "$2" = install ] && [ -f git-v2/pins.json ]; then ln -sfn "$HOME/candidate/bin/git" "${link}"; fi
+`,
+  );
+  writeFileSync(
+    join(home, "run.ts"),
+    `
+    import { mock } from "bun:test";
+    const pins = ${JSON.stringify(pins)};
+    pins.openssl.version = "${next}";
+    // glibc would trace /bin/sh instead of running the helper that emits the fixture trace.
+    const spawnSync = Bun.spawnSync;
+    Bun.spawnSync = (cmd, options) => {
+      if (cmd[0] === process.env.HOME + "/candidate/libexec/git-core/git-remote-https") {
+        delete options.env.LD_TRACE_LOADED_OBJECTS;
+      }
+      return spawnSync(cmd, options);
+    };
+    mock.module("${join(import.meta.dir, "git-releases.ts")}", () => ({gitRelease: async name => {
+      if (name === "curl" && process.env.FAIL === "feed") throw new Error("curl unavailable");
+      return pins[name];
+    }}));
+    mock.module("${join(import.meta.dir, "git-signatures.ts")}", () => ({verifyGitSource: async () => {
+      if (process.env.FAIL === "signature") throw new Error("invalid signature");
+    }}));
+    import { updateReleases } from "${join(import.meta.dir, "devbox-releases.ts")}";
+    await updateReleases({root:process.cwd()+'/devbox',global:process.cwd()+'/global',platform:"linux",arch:"x64"});
+  `,
+  );
+  const result = run(next, scenario);
+  return { result, root, link, pins, lock, initial, next, bin };
+}
+
+test.each(["recipe", "openssl"])("unchanged Git picks up a verified %s update", (scenario) => {
+  const { result, root, link, next, bin } = gitFixture(scenario);
+  expect(result.exitCode, result.stderr.toString()).toBe(0);
+  const pins = JSON.parse(text(join(root, "git-v2/pins.json")));
+  expect(pins.git).toEqual(before);
+  expect(pins.openssl.version).toBe(next);
+  expect(JSON.parse(text(join(root, "git-v2/flake.lock"))).nodes.nixpkgs.locked.lastModified).toBe(
+    scenario === "recipe" ? 2 : 1,
+  );
+  expect(realpathSync(link)).toBe(realpathSync(join(bin, "git")));
+});
+
+test.each([
+  ["feed", "curl unavailable"],
+  ["signature", "invalid signature"],
+  ["stale", "Expected libssl from openssl-5.4.3"],
+  ["relabeled", "Unexpected libcurl or OpenSSL version"],
+  ["https", "git ls-remote"],
+])("Git keeps all previous pins on %s failure", (scenario, reason) => {
+  const { result, root, link, pins, lock, initial } = gitFixture(scenario);
+  expect(result.exitCode).not.toBe(0);
+  expect(result.stderr.toString()).toContain(reason);
+  expect(text(join(root, "devbox.json"))).toBe(initial);
+  expect(text(join(root, "git-v1/flake.lock"))).toBe(lock);
+  expect(JSON.parse(text(join(root, "git-v1/pins.json")))).toEqual(pins);
+  expect(text(link)).toBe("initial");
+});
+
 test("older metadata never downgrades the pin or skips regular global updates", () => {
   const { home, root, run } = fixture();
   expect(run("5.3.9").exitCode).toBe(0);

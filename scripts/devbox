@@ -3,10 +3,8 @@ set -euo pipefail
 
 # Layering policy (README "Package layering"): devbox global owns
 # cross-platform toolchains; Homebrew owns macOS-integrated tools and casks;
-# OS-bundled network/TLS commands (curl, git) are never reinstalled here.
-# Apple's curl is a SecureTransport build that reads the Keychain trust
-# store, while a nix curl carries its own CA bundle and env expectations —
-# reinstalling them forks TLS behavior between shells. devbox's profile
+# Keep the system curl. After bootstrap the Git flake provides Git
+# with its own libcurl and OpenSSL. Devbox's profile
 # precedes /opt/homebrew/bin in PATH, so anything added here silently
 # shadows the brew copy: never carry a tool in both layers.
 #
@@ -15,8 +13,8 @@ set -euo pipefail
 # Both are symlinked into the global project; devbox writes through the
 # links, so `devbox global add/rm/update` edits the repo copies directly.
 # Per-OS packages use "platforms": mas has no Linux build, and macOS uses
-# system zsh and sqlite plus Homebrew's herdr. git/curl on
-# Linux come from apt (cloud-init/ubuntu.yaml); ghostty, Claude Code and
+# system zsh and sqlite plus Homebrew's herdr. Linux bootstraps with
+# apt's git and curl (cloud-init/ubuntu.yaml); ghostty, Claude Code and
 # Docker CE come from apt via scripts/apps.
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 repo_root=$(cd -- "$script_dir/.." && pwd)

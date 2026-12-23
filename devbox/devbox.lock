@@ -663,10 +663,6 @@
         }
       }
     },
-    "github:NixOS/nixpkgs/nixpkgs-unstable": {
-      "last_modified": "2026-12-17T07:46:21Z",
-      "resolved": "github:NixOS/nixpkgs/1e69be93f90631933f1b6cb823bc985c152d2575?lastModified=1797493581"
-    },
     "glow@latest": {
       "last_modified": "2026-12-15T06:00:05Z",
       "resolved": "github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca#glow",
@@ -1203,6 +1199,10 @@
     "path:./developer-v2#developer": {
       "last_modified": "2026-12-22T07:53:36Z",
       "resolved": "path:./developer-v2#developer"
+    },
+    "path:./git-v1#git": {
+      "last_modified": "2026-12-23T03:28:22Z",
+      "resolved": "path:./git-v1#git"
     },
     "path:./mac-tools-v1#tools": {
       "last_modified": "2026-12-22T07:53:36Z",

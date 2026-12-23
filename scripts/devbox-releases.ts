@@ -12,6 +12,9 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { developerRelease } from "./developer-releases";
+import { gitRelease } from "./git-releases";
+import { verifyGitSource } from "./git-signatures";
+import { verifyGitTransport } from "./git-transport";
 import { releaseFeed } from "./release-feeds";
 import { type Pin, type Platform, stable, versions } from "./release-http";
 
@@ -54,17 +57,23 @@ function probe(output: string, name: string, pins: Pins, home: string) {
   return [command, realpathSync(exe)] as const;
 }
 
+function buildOutput(dir: string, attr: string) {
+  return execFileSync(
+    "nix",
+    ["build", ...nixFeatures, "--no-link", "--print-out-paths", "--no-update-lock-file", `path:${dir}#${attr}`],
+    { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
+  ).trim();
+}
+
 function build(dir: string, attr: string, pins: Pins) {
   const home = mkdtempSync(join(tmpdir(), "devbox-probe-"));
   try {
-    const output = execFileSync(
-      "nix",
-      ["build", ...nixFeatures, "--no-link", "--print-out-paths", "--no-update-lock-file", `path:${dir}#${attr}`],
-      {
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "inherit"],
-      },
-    ).trim();
+    const output = buildOutput(dir, attr);
+    if (attr === "git") {
+      const git = probe(output, "git", pins, home);
+      verifyGitTransport(output, buildOutput(dir, "curl^bin"), pins, home);
+      return new Map([git]);
+    }
     return new Map(Object.keys(pins).map((name) => probe(output, name, pins, home)));
   } finally {
     rmSync(home, { recursive: true, force: true });
@@ -83,12 +92,13 @@ async function candidates(pins: Pins, project: Project, base: string, errors: Er
   const changes = await Promise.all(
     Object.entries(pins).map(async ([name, current]) => {
       try {
-        const pin =
-          base === "developer"
-            ? await developerRelease(name, project, current)
-            : await releaseFeed(name, project.platform, current);
+        let pin: Pin;
+        if (base === "git") pin = await gitRelease(name);
+        else if (base === "developer") pin = await developerRelease(name, project, current);
+        else pin = await releaseFeed(name, project.platform, current);
         if (!stable(pin.version)) throw new Error("invalid stable version");
         const order = versions.compare(pin.version, current.version);
+        if (base === "git" && order < 0) throw new Error(`upstream is older than ${current.version}`);
         if (!order && pin.hash !== current.hash) throw new Error(`checksum changed for ${current.version}`);
         if (order > 0) return { name, pin };
       } catch (error) {
@@ -114,8 +124,9 @@ function refreshRecipes(stage: string, edits: Edit[]) {
 
 function pinFile(base: string, { platform, arch }: Project) {
   if (platform === "darwin" && arch !== "arm64") return;
-  if (base === "runtimes" || base === "developer") {
+  if (["runtimes", "developer", "git"].includes(base)) {
     if (!["arm64", "x64"].includes(arch)) return;
+    if (base === "git") return "pins.json";
     return `${arch === "arm64" ? "aarch64" : "x86_64"}-${platform}.json`;
   }
   if (arch !== "arm64" || (base === "mac-tools" && platform !== "darwin")) return;
@@ -130,7 +141,7 @@ function verifyCandidates(
 ) {
   const { stage, attr, file, pins } = target;
   // Refresh the recipes and their runtime pins together, including Composer's PHP.
-  const groups = attr === "runtimes" ? [updates] : updates.map((update) => [update]);
+  const groups = attr === "runtimes" || attr === "git" ? [updates] : updates.map((update) => [update]);
   let binaries: Map<string, string> | undefined;
   for (const group of groups) {
     const candidate = { ...pins };
@@ -143,26 +154,44 @@ function verifyCandidates(
         console.log(`devbox: verified ${name} ${pins[name].version} -> ${pin.version}`);
       Object.assign(pins, candidate);
     } catch (error) {
-      errors.push(new Error(`${group.map((c) => c.name).join(", ")}: ${error}`));
+      errors.push(new Error(`${group.map((c) => c.name).join(", ") || attr}: ${error}`));
     }
   }
   return binaries;
 }
 
+async function prepareGit(stage: string, updates: { name: string; pin: Pin }[], edits: Edit[], errors: Error[]) {
+  try {
+    refreshRecipes(stage, edits);
+    if (!edits.length && !updates.length) return false;
+    for (const { name, pin } of updates) {
+      if (name !== "cacert") await verifyGitSource(name, pin, stage);
+    }
+    return true;
+  } catch (error) {
+    errors.push(new Error(`git: ${error}`));
+    return false;
+  }
+}
+
 async function prepare(project: Project, key: string, errors: Error[]): Promise<Change | undefined> {
-  const match = /^path:\.\/((cli|mac-tools|runtimes|developer)-v(\d+))#(cli|tools|runtimes|developer)$/.exec(key);
+  const match = /^path:\.\/((cli|mac-tools|runtimes|developer|git)-v(\d+))#(cli|tools|runtimes|developer|git)$/.exec(
+    key,
+  );
   if (!match) return;
   const [, dir, base, revision, attr] = match;
   const file = pinFile(base, project);
   if (!file) return;
   const before = readFileSync(join(project.root, dir, file), "utf8");
   const pins: Pins = JSON.parse(before);
+  const errorCount = errors.length;
   const updates = await candidates(pins, project, base, errors);
-  if (!updates.length) return;
+  if (base === "git" ? errors.length !== errorCount : !updates.length) return;
   const stage = mkdtempSync(join(tmpdir(), "devbox-release-"));
   try {
     cpSync(join(project.global, dir), stage, { recursive: true });
     const edits: Edit[] = [];
+    if (base === "git" && !(await prepareGit(stage, updates, edits, errors))) return;
     const binaries = verifyCandidates({ stage, attr, file, pins }, updates, edits, errors);
     if (!binaries) return;
     edits.push({ file, before, after: serialize(pins) });

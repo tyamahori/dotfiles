@@ -7,6 +7,9 @@
     "path:./developer-v2#developer": {
       "platforms": ["aarch64-darwin", "aarch64-linux", "x86_64-linux"]
     },
+    "path:./git-v1#git": {
+      "platforms": ["aarch64-darwin", "aarch64-linux", "x86_64-linux"]
+    },
     "cmake":                  "latest",
     "gnumake":                "latest",
     "go-task":                "latest",
