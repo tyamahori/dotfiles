@@ -32,6 +32,22 @@
         "type": "github"
       }
     },
+    "flyPkgs": {
+      "locked": {
+        "lastModified": 1795371335,
+        "narHash": "sha256-oa2P5WZer1A4wuhatl92JyHHEjrrOdIyuvTuI5LUi9Q=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "619c39f6eac5d1ed6b8f073a9414baf7034b2356",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "619c39f6eac5d1ed6b8f073a9414baf7034b2356",
+        "type": "github"
+      }
+    },
     "gitPkgs": {
       "locked": {
         "lastModified": 1797918883,
@@ -128,16 +144,34 @@
         "type": "github"
       }
     },
+    "npmPkgs": {
+      "locked": {
+        "lastModified": 1794408178,
+        "narHash": "sha256-OUDRQTMmN/6cQ/ebDsazUmLj84RxSLaHznKv5As9E1k=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "9397dcb09c9598a33509fbc0cce699bd4e6c84d5",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "9397dcb09c9598a33509fbc0cce699bd4e6c84d5",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "cliPkgs": "cliPkgs",
         "developerPkgs": "developerPkgs",
+        "flyPkgs": "flyPkgs",
         "gitPkgs": "gitPkgs",
         "hadolintPkgs": "hadolintPkgs",
         "lintPkgs": "lintPkgs",
         "macPkgs": "macPkgs",
         "masPkgs": "masPkgs",
         "nixpkgs": "nixpkgs",
+        "npmPkgs": "npmPkgs",
         "runtimesPkgs": "runtimesPkgs",
         "semgrepPkgs": "semgrepPkgs"
       }

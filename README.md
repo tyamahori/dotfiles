@@ -1397,6 +1397,13 @@ duplicate silently shadows the brew copy and forks behavior.
   itself, it keeps its chosen shell so it can finish loading. To use Nix there,
   set the terminal's shell to `$HOME/.local/state/nix/profiles/dotfiles/bin/zsh`.
   Open a new pane after updates and check `echo $ZSH_VERSION`.
+- **Project shells** — copy `~/.envrc.sample` into a project as `.envrc`
+  (merge with existing settings), select `php85`, `php86` or `python314`,
+  review the file and run `direnv allow`. Both PHP shells pair the CLI with
+  Composer. The PHP 8.6 shell also includes Redis, Xdebug, Task and flyctl.
+  Leaving the directory restores the global tools. For scripts use
+  `direnv exec . php -v`; non-interactive Zsh does not run the direnv hook.
+  Node projects use pnpm's runtime selection instead.
 - **Git** (`nix/git`) — `update-tools` checks stable Git and curl,
   OpenSSL 3.5 LTS patches, the Mozilla CA bundle from curl.se and nixpkgs
   even when Git hasn't changed. These source pins are shared across the
