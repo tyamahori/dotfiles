@@ -9,7 +9,7 @@ set -uo pipefail
 repo_root=$(git rev-parse --show-toplevel)
 changed=$(git diff --name-only ORIG_HEAD HEAD 2>/dev/null) || exit 0
 
-if grep -qE '^(agents|antigravity|claude|codex|copilot|dotfiles|ghostty|git|herdr|homebrew|launchd|omp|ruff|starship)/|^scripts/link$' <<<"$changed"; then
+if grep -qE '^(agents|antigravity|claude|codex|copilot|dotfiles|ghostty|git|herdr|homebrew|launchd|omp|ruff|starship)/|^scripts/(link|sync-antigravity-settings)$' <<<"$changed"; then
 	echo "post-merge: managed placement changed; running scripts/link" >&2
 	"$repo_root/scripts/link" || echo "post-merge: scripts/link failed (exit $?)" >&2
 fi
@@ -17,8 +17,8 @@ if grep -qx 'scripts/agent-tools' <<<"$changed"; then
 	echo "post-merge: scripts/agent-tools changed; running it" >&2
 	"$repo_root/scripts/agent-tools" || echo "post-merge: scripts/agent-tools failed (exit $?)" >&2
 fi
-if grep -qE '^omp/(config\.yml|extensions/)' <<<"$changed"; then
-	echo "post-merge: omp/config.yml or omp/extensions/ changed; restart running OMP sessions to load it" >&2
+if grep -qE '^omp/(config\.yml|extensions/|lib/|mcp\.json|lsp\.json|dap\.json)' <<<"$changed"; then
+	echo "post-merge: OMP startup config or extensions changed; restart running OMP sessions to load it" >&2
 fi
 if grep -qx 'codex/hooks.json' <<<"$changed"; then
 	echo "post-merge: codex/hooks.json changed; open /hooks in Codex and trust the updated definition" >&2

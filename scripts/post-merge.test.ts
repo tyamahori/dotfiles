@@ -48,8 +48,11 @@ test.each<[string, string[], string]>([
   ["antigravity/plugins/dotfiles/hooks.json", ["link"], ""],
   ["launchd/com.tyamahori.tool-restart.plist", ["link"], ""],
   ["scripts/link", ["link"], ""],
+  ["scripts/sync-antigravity-settings", ["link"], ""],
   ["codex/hooks.json", ["link"], "open /hooks in Codex"],
   ["omp/config.yml", ["link"], "restart running OMP sessions"],
+  ["omp/lib/quality.ts", ["link"], "restart running OMP sessions"],
+  ["omp/mcp.json", ["link"], "restart running OMP sessions"],
   ["scripts/agent-tools", ["agent-tools"], ""],
   ["docs/semgrep.md", [], ""],
 ])("post-merge after pulling %s triggers %j", (changedPath, expectedCalls, expectedNotice) => {

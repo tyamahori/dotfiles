@@ -72,6 +72,8 @@ test.each<[string, string[], boolean]>([
 test.each<[string, boolean]>([
   ["omp/config.yml", true],
   ["omp/extensions/notify.ts", true],
+  ["omp/lib/quality.ts", true],
+  ["omp/mcp.json", true],
   ["omp/tests/notify.test.ts", false],
   ["scripts/a", false],
 ])("a commit touching %s says OMP needs a restart: %p", (path, notified) => {

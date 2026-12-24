@@ -21,7 +21,7 @@ if [ -z "$source_root" ]; then
 fi
 
 if [ -n "$source_root" ] && [ "$source_root" != "$path" ]; then
-	plugin_dir=$(cd "$(dirname "$0")" && pwd)
+	plugin_dir=$(cd -P "$(dirname "$0")" && pwd)
 	helper="$plugin_dir/../../../scripts/worktree-include-copy"
 	if [ -x "$helper" ]; then
 		"$helper" "$source_root" "$path" || true

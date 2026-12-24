@@ -31,7 +31,8 @@ while read -r local_ref local_sha _remote_ref _remote_sha; do
 	current=$(git symbolic-ref --short -q HEAD || true)
 	[[ $branch == "$current" ]] || continue # only check the branch actually being worked on
 
-	default_branch=$(git symbolic-ref -q "refs/remotes/$remote/HEAD" 2>/dev/null | sed "s@^refs/remotes/$remote/@@") || true
+	default_ref=$(git symbolic-ref -q "refs/remotes/$remote/HEAD" 2>/dev/null) || default_ref=
+	default_branch=${default_ref#refs/remotes/"$remote"/}
 	default_branch=${default_branch:-main}
 	[[ $branch == "$default_branch" ]] && continue # pushing the default branch itself
 
