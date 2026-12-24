@@ -333,7 +333,8 @@ calls are redirected to the uv-managed Python (`scripts/python`) by
 `agents/command-rules.json`.
 
 Infrequent procedures live in `agents/references/task-procedures.md`. No host
-loads it automatically, so `agents/global-instructions.md` names when to read
+loads it automatically, so `agents/global-instructions.md`,
+`omp/APPEND_SYSTEM.md`, and the `github-pr-create` skill name when to read
 each section. Edit the reference file to change those procedures.
 
 ### Playwright CLI and MCP

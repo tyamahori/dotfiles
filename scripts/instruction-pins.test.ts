@@ -1,0 +1,124 @@
+import { expect, test } from "bun:test";
+import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
+import { join, resolve } from "node:path";
+
+// Facts the agent instructions and skills restate from code. Each test compares
+// the sentence with its source, so the sentence cannot outlive a change there.
+const root = resolve(import.meta.dir, "..");
+const read = (path: string) => readFileSync(join(root, path), "utf8");
+const sorted = (values: Iterable<string>) => [...new Set(values)].sort();
+
+test("every section of the on-demand procedures is cited by a file an agent already has open", () => {
+  // No host loads task-procedures.md, so a section nothing cites is never read.
+  const loaders = ["agents/global-instructions.md", "omp/APPEND_SYSTEM.md", "agents/skills/github-pr-create/SKILL.md"];
+  const cited = loaders.filter((file) => read(file).includes("agents/references/task-procedures.md"));
+  expect(cited).toEqual(loaders);
+  const text = loaders.map(read).join("\n");
+  const sections = [...read("agents/references/task-procedures.md").matchAll(/^## (.+)$/gm)].map((match) => match[1]);
+  expect(sections.length).toBeGreaterThan(0);
+  expect(sections.filter((section) => !text.includes(section))).toEqual([]);
+});
+
+test("php-check scopes named in the instructions and README are the ones the command accepts", () => {
+  const usage = /Usage: php-check \[([^\]]+)\]/.exec(read("scripts/php-check"))?.[1].split("|") ?? [];
+  expect(usage.length).toBeGreaterThan(0);
+  const named = ["agents/global-instructions.md", "README.md"].flatMap((file) =>
+    [...read(file).matchAll(/php-check (--[a-z-]+)/g)].map((match) => match[1]),
+  );
+  expect(named.length).toBeGreaterThanOrEqual(2);
+  expect(sorted(named).filter((flag) => !usage.includes(flag))).toEqual([]);
+});
+
+test("the pr-* commands are the same set in pr-cli, scripts/link and the Codex rules", () => {
+  const cases = sorted([...read("scripts/pr-cli.ts").matchAll(/case "(pr-[a-z]+)":/g)].map((match) => match[1]));
+  expect(cases.length).toBeGreaterThan(0);
+  const linked = /for command_name in ((?:pr-[a-z]+ ?)+); do/.exec(read("scripts/link"))?.[1].trim().split(" ") ?? [];
+  expect(sorted(linked)).toEqual(cases);
+  const rules = [
+    ...read("codex/rules/default.rules").matchAll(/prefix_rule\(pattern=\["(pr-[a-z]+)"\], decision="allow"/g),
+  ];
+  expect(sorted(rules.map((match) => match[1]))).toEqual(cases);
+});
+
+test("pr-wait's default interval in the README and github-pr-respond is the one pr-cli uses", () => {
+  const seconds = /args\.splice\(0, 2\)\[1\] : "(\d+)"/.exec(read("scripts/pr-cli.ts"))?.[1];
+  expect(seconds).toBeDefined();
+  expect(read("README.md")).toContain(`(default ${seconds} seconds)`);
+  expect(read("agents/skills/github-pr-respond/SKILL.md")).toContain(`既定は${seconds}秒`);
+});
+
+test("the GNU command names the instructions give for macOS are built by the Nix profile", () => {
+  const line = /explicit Nix names for GNU\s+features \(([^)]+)\)/.exec(read("agents/global-instructions.md"))?.[1];
+  const names = [...(line ?? "").matchAll(/`(g[a-z]+)/g)].map((match) => match[1]);
+  expect(names.length).toBeGreaterThan(3);
+  const nix = read("nix/mac-tools/default.nix") + read("nix/cli/default.nix");
+  // coreutils-prefixed links every g* name at once; the others are linked by name.
+  const coreutils = nix.includes("coreutils-prefixed}/bin/g*") ? ["gdate", "gsort", "gstat"] : [];
+  expect(names.filter((name) => !coreutils.includes(name) && !nix.includes(`bin/${name}"`))).toEqual([]);
+});
+
+test("skills the instructions say to load first exist", () => {
+  const section = /## Skills to load first\n([\s\S]*?)\n## /.exec(read("agents/global-instructions.md"))?.[1] ?? "";
+  const names = sorted([...section.matchAll(/`([a-z][a-z0-9]*(?:-[a-z0-9]+)+)`/g)].map((match) => match[1]));
+  // A CLI, not a skill.
+  const skills = names.filter((name) => name !== "agent-batch");
+  expect(skills.length).toBeGreaterThan(6);
+  expect(skills.filter((name) => !existsSync(join(root, "agents/skills", name, "SKILL.md")))).toEqual([]);
+});
+
+test("a ~/.agents/skills path names a file of a skill in this repository", () => {
+  // Installed by `npx skills` or another repository's setup, not from agents/skills.
+  const external = new Set(["ax", "herdr", "playwright-cli"]);
+  const sources = [
+    "agents/global-instructions.md",
+    "omp/APPEND_SYSTEM.md",
+    ...new Bun.Glob("agents/skills/**/*.md").scanSync({ cwd: root }),
+  ].filter((file) => !file.endsWith("journal.md"));
+  const missing: string[] = [];
+  let checked = 0;
+  for (const source of sources) {
+    for (const [, name, rest] of read(source).matchAll(/~\/\.agents\/skills\/([a-z0-9-]+)((?:\/[\w.-]+)*)/g)) {
+      if (external.has(name)) continue;
+      checked += 1;
+      if (!existsSync(join(root, "agents/skills", name, rest))) missing.push(`${source}: ${name}${rest}`);
+    }
+  }
+  expect(missing).toEqual([]);
+  expect(checked).toBeGreaterThan(5);
+});
+
+test("Antigravity reads the shared instructions through a symlink, not a copy", () => {
+  const rules = join(root, "antigravity/plugins/dotfiles/rules/AGENTS.md");
+  expect(lstatSync(rules).isSymbolicLink()).toBe(true);
+  expect(resolve(rules, "..", readlinkSync(rules))).toBe(join(root, "agents/global-instructions.md"));
+});
+
+test("the done-contract guide lists every host whose Stop hook calls the gate", () => {
+  const guide = read("docs/done-contract.md");
+  const wired = ["claude/settings.json", "codex/hooks.json", "antigravity/plugins/dotfiles/hooks.json"].flatMap(
+    (file) =>
+      [...read(file).matchAll(/done-contract\.ts\\" stop ([a-z]+)/g)].map(
+        (match) => `\`${file}\` の \`Stop\` hook が \`scripts/done-contract.ts stop ${match[1]}\``,
+      ),
+  );
+  expect(wired.length).toBe(3);
+  expect(wired.filter((row) => !guide.includes(row))).toEqual([]);
+  // The prose above the table names the hosts too; a host missing there reads as "not gated".
+  const hosts = ["Claude Code", "Codex", "Antigravity"];
+  const sentences = guide.split("\n").filter((line) => !line.startsWith("|") && /Stop hook (?:が|は)/.test(line));
+  expect(sentences.length).toBeGreaterThanOrEqual(2);
+  expect(sentences.filter((line) => hosts.some((host) => !line.includes(host)))).toEqual([]);
+});
+
+test("the isolated-autoresearch skill states the attempt cap its extension enforces", () => {
+  const cap = /\+\+runs > (\d+)/.exec(read("agents/skills/isolated-autoresearch/limit.ts"))?.[1];
+  expect(cap).toBeDefined();
+  expect(read("agents/skills/isolated-autoresearch/SKILL.md")).toContain(`試行は1セッション${cap}回まで`);
+});
+
+test("every skill directory holds a SKILL.md", () => {
+  const dirs = readdirSync(join(root, "agents/skills"), { withFileTypes: true }).filter((entry) => entry.isDirectory());
+  expect(
+    dirs.filter((dir) => !existsSync(join(root, "agents/skills", dir.name, "SKILL.md"))).map((d) => d.name),
+  ).toEqual([]);
+});

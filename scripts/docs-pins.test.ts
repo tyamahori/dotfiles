@@ -129,7 +129,15 @@ test("instructions and authored skills name only repository paths that exist", (
     "git/sensitive-patterns.local",
   ]);
   const missing: string[] = [];
-  for (const doc of ["AGENTS.md", "agents/global-instructions.md", "omp/APPEND_SYSTEM.md", ...authoredSkillDocs()]) {
+  for (const doc of [
+    "AGENTS.md",
+    "agents/global-instructions.md",
+    "agents/references/task-procedures.md",
+    "herdr/agent-launcher/code-review/prompt.md",
+    "omp/agents/cross-reviewer.md",
+    "omp/APPEND_SYSTEM.md",
+    ...authoredSkillDocs(),
+  ]) {
     for (const path of namedPaths(read(doc), root).filter((named) => named.includes("/"))) {
       // `AGENTS.md/CLAUDE.md` is two file names joined by a slash, not a path.
       if (!statSync(join(root, path.split("/")[0])).isDirectory()) continue;
@@ -235,6 +243,10 @@ const HOME_ANCHORED = /(?:~|\$HOME|\$\{HOME\})\/dotfiles\/([\w./-]*[\w/-])/g;
 test("a path written as ~/dotfiles/… exists in the repository", () => {
   // Machine-local files a text names on purpose.
   const absent = new Set([".agent-msgs/scratch/", "agents/skills/agent-usage-review/journal.md"]);
+  // Installed by scripts/nix-setup, so a fresh checkout lacks it; the package that provides it is tracked.
+  const installed = "tools/dclint/node_modules/.bin/dclint";
+  absent.add(installed);
+  expect(Object.keys(JSON.parse(read("tools/dclint/package.json")).devDependencies)).toContain("dclint");
   const missing: string[] = [];
   let checked = 0;
   for (const source of homeAnchoredSources()) {
