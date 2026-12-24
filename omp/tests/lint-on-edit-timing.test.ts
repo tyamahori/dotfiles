@@ -41,6 +41,7 @@ afterEach(() => {
 function extension() {
   let handler: Hook | undefined;
   const messages: string[] = [];
+  const warnings: string[] = [];
   lintOnEdit({
     on(_event: string, registered: Hook) {
       handler = registered;
@@ -51,8 +52,15 @@ function extension() {
   } as never);
   return {
     messages,
+    warnings,
     edit(path = "src/file.ts") {
-      handler?.({ toolName: "write", input: { path } }, { cwd: "/project" });
+      handler?.(
+        { toolName: "write", input: { path } },
+        {
+          cwd: "/project",
+          ui: { notify: (text: string) => warnings.push(text) },
+        },
+      );
     },
     patch(input: string) {
       handler?.({ toolName: "edit", input }, { cwd: "/project" });
@@ -74,6 +82,15 @@ function records(): TimingRecord[] {
       .map((line) => JSON.parse(line) as TimingRecord),
   );
 }
+
+test("shows a shared Mago skip warning without steering the agent to change the file", () => {
+  const warning = "php-check: warning: skipping Mago for PHP 7.4 (requires PHP 8.0 or later).";
+  spawn.mockReturnValue({ ...hookResult(), stderr: `${warning}\n` });
+  const ext = extension();
+  ext.edit("old.php");
+  expect(ext.warnings).toEqual([warning]);
+  expect(ext.messages).toEqual([]);
+});
 
 test("records the duration of the lint run and a findings outcome, and still steers", () => {
   let now = 100;

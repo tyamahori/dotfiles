@@ -36,6 +36,7 @@ type ToolEvent = {
 
 type ExtensionContext = {
   cwd?: string;
+  ui?: { notify(message: string, type: "warning"): void };
 };
 
 type ExtensionApi = {
@@ -106,6 +107,11 @@ function interpretLint(result: SpawnSyncReturns<string>): { outcome: LintOutcome
   return { outcome: "error" };
 }
 
+function notifyMagoSkip(ctx: ExtensionContext | undefined, stderr: string | null): void {
+  const warning = stderr?.trim();
+  if (warning?.startsWith("php-check: warning: skipping Mago for PHP ")) ctx?.ui?.notify(warning, "warning");
+}
+
 function steer(pi: ExtensionApi, reason: string): void {
   try {
     // omp 18.18.2 以降、ターン開始前に破棄されると reject する。try/catch では拾えないので .catch で受ける。
@@ -163,6 +169,7 @@ export default function lintOnEdit(pi: ExtensionApi): void {
       });
       const elapsedMs = performance.now() - startedAt;
       const { outcome, reason } = interpretLint(result);
+      notifyMagoSkip(ctx, result.stderr);
       if (reason !== undefined) steer(pi, reason);
       recordTiming?.(outcome, elapsedMs);
     }

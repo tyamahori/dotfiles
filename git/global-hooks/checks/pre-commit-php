@@ -31,4 +31,5 @@ cd "$staged"
 export PHP_CHECK_ROOT="$root" PHP_CHECK_MODE=commit
 # shellcheck disable=SC1091
 source "$lib/baseline.bash"
-(baseline_check "$hook" "${targets[@]}")
+# Keep non-blocking PHP warnings out of the baseline's captured rows.
+(PHP_CHECK_WARN_FD=3 baseline_check "$hook" "${targets[@]}") 3>&2

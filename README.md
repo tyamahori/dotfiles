@@ -1425,16 +1425,27 @@ duplicate silently shadows the brew copy and forks behavior.
   set the terminal's shell to `$HOME/.local/state/nix/profiles/dotfiles/bin/zsh`.
   Open a new pane after updates and check `echo $ZSH_VERSION`.
 - **PHP checks** — run `php-check` from a trusted project root, or select
-  checks (e.g. `php-check phpstan mago`). For each check, a standalone
+  checks (e.g. `php-check phpstan mago`). Use `php-check --changed` for the
+  working copies of staged, unstaged and non-ignored untracked PHP files, or
+  `php-check --staged` for an index snapshot with the installed `vendor/`.
+  Both accept check names, e.g. `php-check --changed phpstan ecs`. They
+  check whole files, including existing findings, and skip deleted files,
+  symlinks, Blade templates and dependency/build directories. An empty
+  selection succeeds without running any check. Run the full command before
+  a PR to catch issues in unchanged callers. For each check, a standalone
   Composer check script wins, then project configuration at the root,
   `libConfig/`, `config/` or `tools/<tool>/`. Psalm can replace PHPStan;
   Pint, PHP-CS-Fixer or PHPCS can replace ECS. For custom wrappers or other
-  locations, use the project's command directly. Project scripts and
+  locations, use the project's command directly. Scoped checks forward
+  paths to simple Composer checks; scripts with fixed targets or unsupported
+  arguments fail explicitly instead of running a wider check. Project scripts and
   configuration run as your user.
   Missing checks use `tools/php/`: PHPStan at max with bleeding edge, strict
   and deprecation rules, Mago lint, ECS and Rector in dry-run mode. Laravel
   apps with `laravel/framework` and `bootstrap/app.php` also get Larastan
-  on the PHPStan fallback. `scripts/nix-setup` installs the locked Composer
+  on the PHPStan fallback. For targets below PHP 8.0 the CLI and hooks warn
+  and skip only the shared Mago check. Project Mago commands are unchanged.
+  `scripts/nix-setup` installs the locked Composer
   dependencies, `scripts/link` links the CLI and `update-tools` updates the
   locks. Run `bun test tools/php/php-check.test.ts` after updates.
 - **Private project shells** — run `dev-env-init` at a Git project root

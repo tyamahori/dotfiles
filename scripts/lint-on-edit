@@ -121,7 +121,10 @@ case "$linter" in
     ;;
   ruff) findings=$(ruff check --no-cache --quiet --output-format concise "$file" 2>&1 | head -c 4000) || true ;;
   oxlint) findings=$(oxlint_findings "$file" 2>&1 | head -c 4000) || true ;;
-  php) findings=$(php_findings "$file" 2>&1 | head -c 4000) || true ;;
+  php)
+    # Warnings go to stderr, not the blocking findings payload.
+    { findings=$(PHP_CHECK_WARN_FD=3 php_findings "$file" 2>&1 | head -c 4000) || true; } 3>&2
+    ;;
   actionlint) findings=$(actionlint -no-color "$file" 2>&1 | head -c 4000) || true ;;
   hadolint) findings=$(hadolint --failure-threshold style --format tty "$file" 2>&1 | head -c 4000) || true ;;
   sqruff)

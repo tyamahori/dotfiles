@@ -33,42 +33,98 @@ function manifest(): array
 }
 
 // Only individual check commands qualify, never a combined lint/fix pipeline.
-function checkScript(array $scripts, string $tool): ?string
+/**
+ * @param array<array-key, mixed> $scripts
+ * @param list<string> $paths
+ * @return list<string>|null
+ */
+function checkScript(array $scripts, string $tool, array $paths): ?array
 {
     foreach ($scripts as $name => $body) {
         $commands = (array) $body;
-        if (count($commands) !== 1 || !is_string($commands[0] ?? null)
-            || !preg_match('/^[a-zA-Z][a-zA-Z0-9:_-]*$/D', (string) $name)) {
+        if (count($commands) !== 1 || ! is_string($commands[0] ?? null)
+            || ! is_string($name) || preg_match('/^[a-zA-Z][a-zA-Z0-9:_-]*$/D', $name) !== 1) {
             continue;
         }
         // A runtime PHP version selector is part of the check, not a second lint step.
         $command = str_replace("$(php -r 'echo PHP_VERSION;')", PHP_VERSION, trim($commands[0]));
-        if (!preg_match('~^(?:@?php +(?:-d *\S+ +)*)?(?:\./)?(?:vendor/bin/)?' . $tool . '(?: |$)~', $command)
-            || preg_match('/[;&|<>\r\n`$]|--(?:fix|generate-baseline|update-baseline|set-baseline|alter|config-set|config-delete)\b/', $command)) {
+        $start = '~^(?:@?php +(?:-d *\S+ +)*)?(?:\./)?(?:vendor/bin/)?' . $tool . '(?: |$)~';
+        $args = preg_replace($start, '', $command, 1, $matches);
+        if ($matches !== 1 || $args === null
+            || preg_match('/[;&|<>\r\n`$]|--(?:fix|generate-baseline|update-baseline|set-baseline|alter|config-set|config-delete)\b/', $command) !== 0) {
             continue;
         }
         $check = match ($tool) {
             'rector', 'php-cs-fixer' => str_contains($command, '--dry-run'),
             'pint' => str_contains($command, '--test'),
-            'mago' => preg_match('/\blint\b/', $command) && !str_contains($command, ' -f'),
-            'ecs' => str_contains($command, ' check') && !str_contains($command, ' -f'),
-            'phpstan' => preg_match('/\banaly[sz]e\b/', $command) && !preg_match('/ -b/', $command),
+            'mago' => preg_match('/\blint\b/', $command) === 1 && ! str_contains($command, ' -f'),
+            'ecs' => str_contains($command, ' check') && ! str_contains($command, ' -f'),
+            'phpstan' => preg_match('/\banaly[sz]e\b/', $command) === 1 && preg_match('/ -b/', $command) === 0,
             default => true,
         };
-        if ($check) {
-            return $name;
+        if (! $check) {
+            continue;
         }
+        $run = ['composer', 'run-script', '--no-interaction', $name];
+        if ($paths === []) {
+            return $run;
+        }
+        require_appendable_script($name, $tool, $args);
+        return [...$run, '--', ...check_targets($tool, $paths)];
     }
     return null;
 }
 
-// Returning null is the only way to opt into the dotfiles policy.
-function projectCheck(string $check, array $project): ?array
+// Composer appends paths, so any existing positional target would widen the check.
+function require_appendable_script(string $name, string $tool, string $args): void
 {
+    $verb = match ($tool) {
+        'phpstan' => ['analyse', 'analyze'],
+        'ecs' => ['check'],
+        'rector' => ['process'],
+        'php-cs-fixer' => ['fix'],
+        'mago' => ['lint'],
+        default => [''],
+    };
+    // Unknown options can select extra inputs (e.g. PHPCS --file-list).
+    $options = '~(?:^|[ ]+)(?:
+        (?:-c|--config|--workspace)(?:[ ]+|=)[\w./-]+
+        |--(?:level|memory-limit|php-version|standard)="?[\w./:-]+"?
+        |--(?:dry-run|test|verbose|no-progress|no-progress-bar|no-interaction|no-ansi)
+    )(?=[ ]|$)~x';
+    $remaining = preg_replace($options, '', $args);
+    if ($remaining === null || ! in_array(trim($remaining), $verb, true)) {
+        throw new RuntimeException("Cannot limit Composer script '{$name}' to selected files. Run it separately.");
+    }
+}
+
+/**
+ * @param list<string> $paths
+ * @return list<string>
+ */
+function check_targets(string $tool, array $paths): array
+{
+    // Explicit paths otherwise override the project's PHP CS Fixer Finder exclusions.
+    return $tool === 'php-cs-fixer' && $paths !== [] ? ['--path-mode=intersection', ...$paths] : $paths;
+}
+
+// Returning null is the only way to opt into the dotfiles policy.
+/**
+ * @param key-of<CHECKS> $check
+ * @param array<string, mixed> $project
+ * @param list<string> $paths
+ * @return list<string>|null
+ */
+function projectCheck(string $check, array $project, array $paths = []): ?array
+{
+    $scripts = $project['scripts'] ?? [];
+    if (! is_array($scripts)) {
+        throw new RuntimeException('Invalid Composer scripts.');
+    }
     foreach (CHECKS[$check] as $tool) {
-        $script = checkScript($project['scripts'] ?? [], $tool);
-        if ($script !== null) {
-            return ['composer', 'run-script', '--no-interaction', $script];
+        $command = checkScript($scripts, $tool, $paths);
+        if ($command !== null) {
+            return $command;
         }
     }
     foreach (CHECKS[$check] as $tool) {
@@ -96,23 +152,38 @@ function projectCheck(string $check, array $project): ?array
         if (!is_file($bin) && in_array($tool, ['phpstan', 'ecs', 'rector', 'mago'], true)) {
             $bin = PHP_TOOLS . '/' . $tool;
         }
-        return match ($tool) {
+        $command = match ($tool) {
             'phpstan' => [$bin, 'analyse', '-c', $config],
             'psalm' => [$bin, '--config=' . $config],
             'ecs' => [$bin, 'check', '-c', $config],
             'pint' => [$bin, '--test', ...($config ? ['--config=' . $config] : [])],
             'php-cs-fixer' => [$bin, 'fix', '--dry-run', ...($config ? ['--config=' . $config] : [])],
-            'phpcs' => [$bin, ...($config ? ['--standard=' . $config] : ['.'])],
+            'phpcs' => [$bin, ...($config !== null ? ['--standard=' . $config] : [])],
             'rector' => [$bin, 'process', '--dry-run', '-c', $config],
             'mago' => [$bin, '--workspace', '.', '--config', $config, 'lint'],
         };
+        if ($tool === 'phpcs' && $config === null && $paths === []) {
+            $command[] = '.';
+        }
+        return [...$command, ...check_targets($tool, $paths)];
     }
     return null;
 }
 
-function magoCommand(array $project, string $workspace): array
+/**
+ * @param array<string, mixed> $project
+ * @return list<string>|null
+ */
+function magoCommand(array $project, string $workspace): ?array
 {
     $version = $project['config']['platform']['php'] ?? $project['require']['php'] ?? '';
-    $target = preg_match('/^[~^= >]*(\d+\.\d+)\b/', $version, $match) ? $match[1] : PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;
+    $target = is_string($version) && preg_match('/^[~^= >]*(\d+\.\d+)\b/', $version, $match) === 1
+        ? $match[1] : PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;
+    if (version_compare($target, '8.0', '<')) {
+        // Hooks keep warnings separate from the diagnostic rows compared with HEAD.
+        $stream = getenv('PHP_CHECK_WARN_FD') === '3' ? 'php://fd/3' : 'php://stderr';
+        file_put_contents($stream, "php-check: warning: skipping Mago for PHP {$target} (requires PHP 8.0 or later).\n");
+        return null;
+    }
     return [PHP_TOOLS . '/mago', '--workspace', $workspace, '--config', __DIR__ . '/mago.toml', '--php-version', $target, 'lint'];
 }

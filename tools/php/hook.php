@@ -37,8 +37,9 @@ function lintFiles(string $mode, string $workspace, array $files): bool
 {
     $project = manifest();
     $found = false;
-    if (!projectCheck('mago', $project)) {
-        $data = diagnostics([...magoCommand($project, $workspace), '--reporting-format=json', '--reporting-target=stdout', ...array_keys($files)], 1);
+    $mago = projectCheck('mago', $project) === null ? magoCommand($project, $workspace) : null;
+    if ($mago !== null) {
+        $data = diagnostics([...$mago, '--reporting-format=json', '--reporting-target=stdout', ...array_keys($files)], 1);
         foreach ($data['issues'] ?? [] as $issue) {
             $span = array_column($issue['annotations'], null, 'kind')['Primary']['span'];
             row($files[$span['file_id']['path']], $span['start']['line'], $issue['code'], 'Mago ' . $issue['code'] . ': ' . $issue['message']);

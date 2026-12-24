@@ -5,6 +5,67 @@ declare(strict_types=1);
 
 require dirname(__DIR__) . '/tools/php/project.php';
 
+function capture(array $command): string
+{
+    $process = proc_open($command, [STDIN, ['pipe', 'w'], STDERR], $pipes);
+    if ($process === false) {
+        throw new RuntimeException("Cannot start $command[0].");
+    }
+    $output = stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
+    if (proc_close($process) !== 0 || $output === false) {
+        throw new RuntimeException("$command[0] failed to prepare PHP targets.");
+    }
+    return $output;
+}
+
+// Check index contents, including project configuration, without stashing working edits.
+function enterIndex(): void
+{
+    $prefix = rtrim(capture(['git', 'rev-parse', '--show-prefix']), "\n");
+    $root = getcwd();
+    $tmp = sys_get_temp_dir() . '/php-check-' . bin2hex(random_bytes(12));
+    if (!mkdir($tmp, 0700)) {
+        throw new RuntimeException('Cannot create index snapshot.');
+    }
+    register_shutdown_function(static function () use ($root, $tmp): void {
+        chdir($root);
+        capture(['rm', '-rf', '--', $tmp]);
+    });
+    capture(['git', 'checkout-index', '--all', "--prefix=$tmp/"]);
+    $dir = "$tmp/$prefix";
+    if (is_dir('vendor') && !file_exists($dir . 'vendor') && !is_link($dir . 'vendor')
+        && !symlink("$root/vendor", $dir . 'vendor')) {
+        throw new RuntimeException('Cannot link installed dependencies.');
+    }
+    if (!chdir($dir)) {
+        throw new RuntimeException('Cannot enter index snapshot.');
+    }
+}
+
+function changedSources(bool $staged): array
+{
+    $diff = ['git', 'diff', '--relative', '--no-renames', '--name-only', '--diff-filter=AMT', '-z'];
+    $names = capture([...$diff, '--cached', '--', '*.php']);
+    if (!$staged) {
+        $names .= capture([...$diff, '--', '*.php']);
+        $names .= capture(['git', 'ls-files', '--others', '--exclude-standard', '-z', '--', '*.php']);
+    }
+    $paths = [];
+    foreach (explode("\0", $names) as $name) {
+        if ($name === '' || preg_match('~(^|/)(vendor|node_modules)/|^(storage|build|dist|coverage|bootstrap/cache)/|\.blade\.php$~', $name)) {
+            continue;
+        }
+        $paths[$name] = "./$name";
+    }
+    if ($staged && $paths) {
+        enterIndex();
+    }
+    $root = getcwd();
+    return array_values(array_filter($paths, static fn (string $path): bool =>
+        is_file($path) && realpath($path) === $root . substr($path, 1)));
+}
+
 function sources(): array
 {
     $paths = [];
@@ -40,20 +101,33 @@ function fallback(string $check, array $project, array $paths): array
                 $laravel ? "$dir/laravel/phpstan.neon" : "$dir/phpstan.neon", ...$paths],
         'ecs' => [PHP_TOOLS . '/ecs', 'check', '--no-progress-bar', '-c', "$dir/ecs.php", ...$paths],
         'rector' => [PHP_TOOLS . '/rector', 'process', '--dry-run', '--no-progress-bar', '-c', "$dir/rector.php", ...$paths],
-        'mago' => [...magoCommand($project, getcwd()), ...$paths],
     };
 }
 
 try {
-    $checks = array_slice($argv, 1) ?: array_keys(CHECKS);
+    $checks = array_slice($argv, 1);
+    $scope = in_array($checks[0] ?? '', ['--changed', '--staged'], true) ? array_shift($checks) : null;
+    $checks = $checks ?: array_keys(CHECKS);
     if (array_diff($checks, array_keys(CHECKS))) {
-        throw new RuntimeException('Usage: php-check [phpstan|ecs|rector|mago ...]');
+        throw new RuntimeException('Usage: php-check [--changed|--staged] [phpstan|ecs|rector|mago ...]');
+    }
+    $paths = $scope === null ? null : changedSources($scope === '--staged');
+    if ($paths === []) {
+        fwrite(STDERR, "php-check: no PHP files for $scope\n");
+        exit(0);
     }
     $project = manifest();
     $status = 0;
     foreach ($checks as $check) {
-        $command = projectCheck($check, $project);
+        $command = projectCheck($check, $project, $scope === null ? [] : $paths);
         $owner = $command ? 'project' : 'dotfiles';
+        if ($command === null && $check === 'mago') {
+            $command = magoCommand($project, getcwd());
+            if ($command === null) {
+                continue;
+            }
+            $command = [...$command, ...($paths ??= sources())];
+        }
         $command ??= fallback($check, $project, $paths ??= sources());
         fwrite(STDERR, "php-check: $check ($owner) " . implode(' ', $command) . "\n");
         if ($command[0] !== 'composer' && !is_executable($command[0])) {
