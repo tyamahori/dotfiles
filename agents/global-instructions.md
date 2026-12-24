@@ -72,9 +72,9 @@ findings are hypotheses until a run or cited source settles them. Each change ge
 independent review. Rerun only the checks for adopted findings; new findings
 below high become follow-ups, not another round (measured).
 
-For PHP changes, run the project's relevant checks. For a check the project
-does not define, use `php-check phpstan`, `php-check mago`, `php-check ecs`
-or `php-check rector` from the trusted project root. Do not auto-fix.
+PHP changes (trusted project root): run `php-check --changed` after coding
+and `php-check --staged` on the exact candidate before commit. No auto-fix.
+Follow the PHP checks entry in `~/dotfiles/README.md`.
 
 ## Per-project personal rules
 

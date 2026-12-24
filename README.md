@@ -1428,8 +1428,13 @@ duplicate silently shadows the brew copy and forks behavior.
   checks (e.g. `php-check phpstan mago`). Use `php-check --changed` for the
   working copies of staged, unstaged and non-ignored untracked PHP files, or
   `php-check --staged` for an index snapshot with the installed `vendor/`.
-  Both accept check names, e.g. `php-check --changed phpstan ecs`. They
-  check whole files, including existing findings, and skip deleted files,
+  The shared agent instructions call for `--changed` after implementation
+  and `--staged` just before committing PHP. For selective commits, check
+  the proposed contents with a matching temporary `GIT_INDEX_FILE` without
+  changing the user's staging. Keep project checks not covered by `php-check`.
+  The edit and Git hooks still run their own narrower checks.
+  Both CLI modes accept check names, e.g. `php-check --changed phpstan ecs`.
+  They check whole files, including existing findings, and skip deleted files,
   symlinks, Blade templates and dependency/build directories. An empty
   selection succeeds without running any check. Run the full command before
   a PR to catch issues in unchanged callers. For each check, a standalone
@@ -1438,7 +1443,9 @@ duplicate silently shadows the brew copy and forks behavior.
   Pint, PHP-CS-Fixer or PHPCS can replace ECS. For custom wrappers or other
   locations, use the project's command directly. Scoped checks forward
   paths to simple Composer checks; scripts with fixed targets or unsupported
-  arguments fail explicitly instead of running a wider check. Project scripts and
+  arguments fail explicitly instead of running a wider check. If that happens,
+  run the remaining checks by name with the same scope flag and report the
+  skipped check. Don't silently widen scope or auto-fix. Project scripts and
   configuration run as your user.
   Missing checks use `tools/php/`: PHPStan at max with bleeding edge, strict
   and deprecation rules, Mago lint, ECS and Rector in dry-run mode. Laravel
