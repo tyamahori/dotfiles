@@ -226,6 +226,9 @@ test("gh pr create is denied unless it opens a draft", () => {
     "gh pr create -d --title t",
     "gh pr view 3",
     "gh pr ready 3",
+    "gh pr list --label new",
+    "gh pr edit 123 --add-label new",
+    "gh pr comment 123 -b create",
     "echo 'gh pr create'",
   ]) {
     expect(denyCommand(command, "codex")).toBeUndefined();
@@ -237,6 +240,18 @@ test("gh pr new, the alias of gh pr create, is denied unless it opens a draft", 
   expect(denyCommand("gh pr new --title t --body b", "claude")).toContain("--draft");
   for (const command of ["gh pr new --draft --fill", "gh pr new -d --title t"]) {
     expect(denyCommand(command, "codex")).toBeUndefined();
+  }
+});
+
+test("gsed -n and 1Password CLI (op) are denied consistently across clients", () => {
+  which.mockReturnValue("/available/replacement");
+  for (const client of ["claude", "omp", "agy"] as const) {
+    expect(denyCommand("gsed -n '1,5p' file", client)).toBeDefined();
+  }
+  for (const client of ["claude", "codex", "omp", "agy"] as const) {
+    expect(denyCommand("op item list", client)).toContain("1Password");
+    expect(denyCommand("/opt/homebrew/bin/op read op://vault/item/field", client)).toContain("1Password");
+    expect(denyCommand("command -v op", client)).toBeUndefined();
   }
 });
 

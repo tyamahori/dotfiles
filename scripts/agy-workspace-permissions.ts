@@ -26,7 +26,15 @@ const GIT_EXEC_FLAG_RE = /^(?:-c.*|--(?:exec-path|config-env)(?:=.*)?)$/;
 const GIT_SKIP_VALUE_FLAGS = new Set(["-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix"]);
 const ENV_SPLIT_FLAG_RE = /^(?:-S.*|--split-string(?:=.*)?)$/;
 const CODEX_DECISIONS = new Set<string>(["allow", "prompt", "forbidden"]);
-const repoRoot = resolve(import.meta.dir, "..");
+function realOrResolve(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return resolve(path);
+  }
+}
+
+const repoRoot = realOrResolve(resolve(import.meta.dir, ".."));
 
 export function underPrefix(actual: string, root: string): boolean {
   const prefix = root.endsWith(sep) ? root : `${root}${sep}`;

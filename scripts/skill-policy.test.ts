@@ -47,7 +47,7 @@ function matchingSnapshot(): HostSkillSnapshot {
       "owasp-top-10-testing": "name-only",
     },
     codexDisabled: ["~/.agents/skills/claude-api/SKILL.md", "~/.agents/skills/freee-api-skill/SKILL.md"],
-    ompIgnored: ["claude-api", "evidence-code-review", "freee-api-skill", "php-code-review"],
+    ompIgnored: ["claude-api", "codex-insights", "evidence-code-review", "freee-api-skill", "php-code-review"],
     ompManual: ["ads", "owasp-top-10-testing"],
   };
 }
@@ -144,13 +144,19 @@ test("each rule of the policy check rejects the nearest wrong input", () => {
   expect(issuesFor(policy, { ...snapshot, claudeOverrides: { ...snapshot.claudeOverrides, ads: "on" } })).toContain(
     "skillOverrides missing suppression: ads",
   );
-  // OMP must ignore retired skills too.
+  // OMP must ignore retired and Codex-only skills too.
   expect(
     issuesFor(policy, {
       ...snapshot,
       ompIgnored: snapshot.ompIgnored.filter((name) => name !== "evidence-code-review"),
     }),
   ).toContain("omp/config.yml ignoredSkills missing: evidence-code-review");
+  expect(
+    issuesFor(policy, {
+      ...snapshot,
+      ompIgnored: snapshot.ompIgnored.filter((name) => name !== "codex-insights"),
+    }),
+  ).toContain("omp/config.yml ignoredSkills missing: codex-insights");
 
   // Every element must be a string, and an empty list is a list.
   expect(() => parseSkillPolicy({ ...policy, disabled: ["claude-api", 1] })).toThrow(TypeError);
@@ -174,7 +180,17 @@ test("Claude and Antigravity allow exactly four pr-* commands and keep gh creden
   expect(claude.sandbox.excludedCommands.filter((s: string) => s.startsWith("pr-")).sort()).toEqual(
     commands.map((s) => `${s} *`),
   );
-  expect(claude.permissions.deny).toContain("Read(~/.config/gh/hosts.yml)");
+  for (const dir of [
+    "~/.aws/**",
+    "~/.config/gcloud/**",
+    "~/.config/gh/**",
+    "~/.config/op/**",
+    "~/.config/sonar-quality-gate/**",
+    "~/.gnupg/**",
+    "~/.ssh/**",
+  ]) {
+    expect(claude.permissions.deny).toContain(`Read(${dir})`);
+  }
   expect(agy.permissions.allow.filter((s: string) => s.startsWith("command(pr-")).sort()).toEqual(
     commands.map((s) => `command(${s})`),
   );

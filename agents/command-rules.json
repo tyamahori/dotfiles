@@ -32,7 +32,7 @@
           "valueFlags": "^(?:-[A-Za-z]*[nc]|--(?:lines|bytes))$"
         },
         { "executables": ["find"], "clients": ["omp"] },
-        { "executables": ["sed"], "nextArgPattern": "^(?:-[A-Za-z]*n[A-Za-z]*|--quiet|--silent)$" },
+        { "executables": ["sed", "gsed"], "nextArgPattern": "^(?:-[A-Za-z]*n[A-Za-z]*|--quiet|--silent)$" },
         { "executables": ["cat"], "requireNoRedirection": true }
       ],
       "excludeAfterPipe": true,
@@ -83,6 +83,14 @@
       "reason": "`brew upgrade` is blocked because it may remove running OMP kegs. Use `update-tools` (~/dotfiles/scripts/update-tools) instead."
     },
     {
+      "id": "onepassword-cli",
+      "matcher": "command",
+      "commands": [{ "executables": ["op"] }],
+      "clients": ["claude", "codex", "omp", "agy"],
+      "replacement": { "type": "native-tool" },
+      "reason": "1Password CLI (`op`) is blocked for agents on this machine."
+    },
+    {
       "id": "env-file-read",
       "matcher": "command",
       "commands": [
@@ -107,8 +115,12 @@
       "commands": [
         {
           "executables": ["gh"],
-          "subcommand": "pr",
-          "anyArgPattern": "^(?:create|new)$",
+          "subcommand": "pr create",
+          "noArgPattern": "^(?:--draft|-d)(?:=true)?$"
+        },
+        {
+          "executables": ["gh"],
+          "subcommand": "pr new",
           "noArgPattern": "^(?:--draft|-d)(?:=true)?$"
         }
       ],

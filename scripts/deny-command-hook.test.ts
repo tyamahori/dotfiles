@@ -84,18 +84,27 @@ test("Copilot CLI shell calls get Codex's rules with a top-level decision; other
   expect(copilot("edit", { path: "/tmp/app.ts", command: "python3 app.py" })).toBeUndefined();
 });
 
-test("Copilot view/grep never reach .env-style files; grep only searches listed regular files", () => {
+test("Copilot view/grep never reach .env-style files or restricted $HOME dirs; grep only searches listed regular files", () => {
   const dir = mkdtempSync(join(tmpdir(), "copilot-env-"));
+  const fakeHome = mkdtempSync(join(tmpdir(), "copilot-home-"));
+  const origHome = process.env.HOME;
+  process.env.HOME = fakeHome;
   try {
+    mkdirSync(join(fakeHome, ".ssh"), { recursive: true });
+    writeFileSync(join(fakeHome, ".ssh/id_ed25519"), "FAKE_KEY\n");
     writeFileSync(join(dir, "notes.txt"), "FAKE\n");
     writeFileSync(join(dir, "sample.env"), "FAKE_TOKEN=dummy\n");
     symlinkSync(join(dir, "sample.env"), join(dir, "link.txt"));
+    symlinkSync(join(fakeHome, ".ssh/id_ed25519"), join(dir, "ssh-key.txt"));
     mkdirSync(join(dir, "src"));
     const copilot = (toolName: string, toolArgs: unknown) =>
       denyCommandHook("copilot", JSON.stringify({ cwd: dir, toolName, toolArgs }))?.permissionDecisionReason;
     for (const [toolName, toolArgs, expected] of [
       ["view", { path: join(dir, ".env") }, "credential"],
       ["view", { path: join(dir, "link.txt") }, "credential"],
+      ["view", { path: "~/.ssh/id_ed25519" }, "Credential directories"],
+      ["view", { path: join(dir, "ssh-key.txt") }, "Credential directories"],
+      ["grep", { pattern: "FAKE", paths: ["ssh-key.txt"] }, "Credential directories"],
       ["view", { path: join(dir, "notes.txt") }, undefined],
       ["view", { path: join(dir, "src") }, undefined],
       // grep as copilot 1.0.91 sent it: the directory in paths, the file picked by glob.
@@ -113,7 +122,9 @@ test("Copilot view/grep never reach .env-style files; grep only searches listed 
     }
     expect(() => copilot("view", [join(dir, ".env")])).toThrow();
   } finally {
+    process.env.HOME = origHome;
     rmSync(dir, { recursive: true, force: true });
+    rmSync(fakeHome, { recursive: true, force: true });
   }
 });
 
@@ -197,6 +208,7 @@ test("Antigravity PreToolUse denies secret/policy violations, asks on flag-order
     expect(agy("run_command", { CommandLine: "env op item list" })).toMatchObject({ decision: "deny" });
     expect(agy("run_command", { CommandLine: "command -p cat .env.local" })).toMatchObject({ decision: "deny" });
     expect(agy("run_command", { CommandLine: "command -v op" })).toEqual({ decision: "allow" });
+    expect(agy("run_command", { CommandLine: 'env FOO=1 echo "a; python3 x.py"' })).toEqual({ decision: "allow" });
     expect(agy("run_command", { CommandLine: "gh repo delete owner/repo" })).toMatchObject({ decision: "deny" });
     expect(agy("run_command", { CommandLine: "gh -R owner/repo repo delete" })).toMatchObject({ decision: "deny" });
     expect(agy("run_command", { CommandLine: "gh repo -R owner/repo delete --yes" })).toMatchObject({
@@ -204,6 +216,8 @@ test("Antigravity PreToolUse denies secret/policy violations, asks on flag-order
     });
     expect(agy("run_command", { CommandLine: "gh -- repo delete owner/repo" })).toMatchObject({ decision: "deny" });
     expect(agy("run_command", { CommandLine: "rg SECRET .env.local" })).toMatchObject({ decision: "deny" });
+    expect(agy("run_command", { CommandLine: "rg -- -i .env.local" })).toMatchObject({ decision: "deny" });
+    expect(agy("run_command", { CommandLine: "grep -- -x ~/.ssh/id_ed25519" })).toMatchObject({ decision: "deny" });
     expect(agy("run_command", { CommandLine: "rg -eSECRET .env.local" })).toMatchObject({ decision: "deny" });
     expect(agy("run_command", { CommandLine: "rg --regexp=SECRET .env.local" })).toMatchObject({ decision: "deny" });
     expect(agy("run_command", { CommandLine: "rg -uu -g .env.local SECRET" })).toMatchObject({ decision: "deny" });
@@ -219,6 +233,7 @@ test("Antigravity PreToolUse denies secret/policy violations, asks on flag-order
     });
     // Searching for the literal pattern ".env" inside regular source stays allowed.
     expect(agy("run_command", { CommandLine: "rg .env app.ts" })).toEqual({ decision: "allow" });
+    expect(agy("run_command", { CommandLine: "rg -- .env app.ts" })).toEqual({ decision: "allow" });
 
     // Flag-order-sensitive destructive commands always pause for confirmation.
     expect(agy("run_command", { CommandLine: "git reset HEAD~1 --hard" })).toEqual({ decision: "ask" });
