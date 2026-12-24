@@ -122,3 +122,25 @@ test("every skill directory holds a SKILL.md", () => {
     dirs.filter((dir) => !existsSync(join(root, "agents/skills", dir.name, "SKILL.md"))).map((d) => d.name),
   ).toEqual([]);
 });
+
+test("defaults quoted in the guides and task-briefing are the constants the scripts use", () => {
+  const constant = (file: string, name: string) => new RegExp(`const ${name} = ([\\d_ *]+);`).exec(read(file))?.[1];
+  const batch = read("scripts/agent-batch.ts");
+  const batchGuide = read("docs/agent-batch.md");
+  const jobs = /--jobs (\d+), --timeout-minutes (\d+)\./.exec(batch);
+  expect(jobs).not.toBeNull();
+  expect(batchGuide).toContain(`| \`--jobs N\` | ${jobs?.[1]} |`);
+  expect(batchGuide).toContain(`| \`--timeout-minutes M\` | ${jobs?.[2]} |`);
+  for (const verdict of /type Verdict = ([^;]+);/.exec(batch)?.[1].matchAll(/"([^"]+)"/g) ?? [["", "missing"]]) {
+    expect(read("agents/skills/task-briefing/SKILL.md")).toContain(`\`${verdict[1]}\``);
+  }
+
+  const contract = read("docs/done-contract.md");
+  expect(contract).toContain(`check ごとに ${constant("scripts/done-contract.ts", "DEFAULT_TIMEOUT_SECONDS")} 秒`);
+  expect(contract).toContain(`${constant("scripts/done-contract.ts", "MAX_BLOCKS")}回差し戻したら`);
+
+  const evalGuide = read("docs/agent-eval.md");
+  const limit = constant("scripts/agent-eval-core.ts", "MAX_TIMEOUT_SECONDS");
+  const preset = constant("scripts/agent-eval-core.ts", "DEFAULT_TIMEOUT_SECONDS");
+  expect(evalGuide).toContain(`（1〜${limit}、既定は${preset}）`);
+});
