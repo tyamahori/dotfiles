@@ -10,7 +10,8 @@ rules:
   # writing, so guard branches misfire. Capture first, then grep the variable.
   # printf/echo producers are the prescribed fix shape and stay allowed.
   # Only files that declare pipefail are checked (pattern-either requires a
-  # preceding "set -o pipefail" or "set -euo pipefail"). Unlike the dotfiles
+  # preceding "set -o pipefail", "set -euo pipefail", "set -eo pipefail", or
+  # "set -uo pipefail"). Unlike the dotfiles
   # copy this cannot use repo directory names, so it is scoped to *.sh /
   # *.bash; extensionless scripts are covered only by a repo-local config.
   - id: pipe-into-grep-q-under-pipefail
@@ -26,6 +27,8 @@ rules:
       - pattern-either:
           - pattern-inside: set -o pipefail ... | grep -q
           - pattern-inside: set -euo pipefail ... | grep -q
+          - pattern-inside: set -eo pipefail ... | grep -q
+          - pattern-inside: set -uo pipefail ... | grep -q
       - pattern-not-inside: printf ... | grep -q
       - pattern-not-inside: echo ... | grep -q
     paths:

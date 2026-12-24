@@ -114,9 +114,11 @@ test("every Python skill test suite is executable and covered by the CI python s
   const workflow = Bun.YAML.parse(readFileSync(resolve(root, ".github/workflows/ci.yml"), "utf8")) as CiWorkflow;
   const run = stepRun(workflow, "python skill tests");
   expect(run).toContain("agents/skills/*/tests/test_*.py");
+  expect(run).toContain("agents/skills/*/test_*.py");
 
-  const suites = [...new Bun.Glob("agents/skills/*/tests/test_*.py").scanSync({ cwd: root })].sort();
-  expect(suites.length).toBeGreaterThanOrEqual(2);
+  const suites = [...new Bun.Glob("agents/skills/**/test_*.py").scanSync({ cwd: root })].sort();
+  expect(suites.length).toBeGreaterThanOrEqual(3);
+  expect(suites).toContain("agents/skills/agent-regression/test_eval.py");
   for (const suite of suites) {
     accessSync(resolve(root, suite), constants.X_OK);
   }

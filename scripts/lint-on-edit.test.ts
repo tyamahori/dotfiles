@@ -140,3 +140,25 @@ test("relative file_path entries honor JSONC exclusions and workflow checks with
   expect(runRelative({ tool_input: { file_path: ".github/workflows/ci.yml" } }, repo)).toContain("workflow finding");
   expect(runRelative({ tool_input: { file_path: ".github/./workflows/ci.yml" } }, repo)).toContain("workflow finding");
 });
+
+test("workflow findings from zizmor alone are attributed to zizmor rather than actionlint", () => {
+  home = mkdtempSync(join(tmpdir(), "lint-on-edit-"));
+  const repo = join(home, "proj");
+  const bin = join(home, "bin");
+  mkdirSync(join(repo, ".github/workflows"), { recursive: true });
+  mkdirSync(bin);
+  writeFileSync(join(bin, "actionlint"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  writeFileSync(join(bin, "zizmor"), '#!/bin/sh\necho "zizmor security issue"\nexit 1\n', { mode: 0o755 });
+  const workflow = join(repo, ".github/workflows/ci.yml");
+  writeFileSync(workflow, "name: ci\n");
+  const r = Bun.spawnSync([hook], {
+    cwd: repo,
+    env: { PATH: `${bin}:${process.env.PATH ?? "/usr/bin:/bin"}`, HOME: home },
+    stdin: Buffer.from(JSON.stringify({ tool_input: { file_path: workflow } })),
+  });
+  expect(r.exitCode).toBe(0);
+  const parsed = JSON.parse(r.stdout.toString()) as { decision: string; reason: string };
+  expect(parsed.decision).toBe("block");
+  expect(parsed.reason).toStartWith("zizmor found issues");
+  expect(parsed.reason).toContain("zizmor security issue");
+});

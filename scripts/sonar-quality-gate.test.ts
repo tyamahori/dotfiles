@@ -136,7 +136,9 @@ esac`,
 
     expect(r.exitCode).toBe(0);
     expect(r.stdout.toString()).toBe("vm-tok\n");
-    expect(readFileSync(join(f.home, "generate"), "utf8")).toContain("name=dotfiles-quality-gate-vmname");
+    const generateArgs = readFileSync(join(f.home, "generate"), "utf8");
+    expect(generateArgs).toContain("name=dotfiles-quality-gate-vmname");
+    expect(generateArgs).not.toContain("admin-pw");
     expect(readFileSync(join(f.home, "security-calls"), "utf8")).not.toContain("add-generic-password");
   } finally {
     f.cleanup();

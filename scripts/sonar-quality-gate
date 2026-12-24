@@ -76,17 +76,24 @@ store_keychain_secret() {
 	security add-generic-password -U -a "$account" -s "$service" -w "$secret" >/dev/null
 }
 
+curl_basic_auth() {
+	local user=$1 pass=$2 header
+	shift 2
+	header="Authorization: Basic $(printf '%s:%s' "$user" "$pass" | base64 | tr -d '\n')"
+	curl -q -fsS -H @- "$@" <<<"$header"
+}
+
 valid_token() {
 	local token=$1
 	local response
-	response=$(curl -fsS -u "$token:" "$SONAR_HOST_URL/api/authentication/validate" 2>/dev/null || true) # gitleaks:allow
+	response=$(curl -q -fsS -H @- "$SONAR_HOST_URL/api/authentication/validate" <<<"Authorization: Bearer $token" 2>/dev/null || true)
 	jq -e '.valid == true' >/dev/null 2>&1 <<<"$response"
 }
 
 valid_admin_password() {
 	local password=$1
 	local response
-	response=$(curl -fsS -u "admin:$password" "$SONAR_HOST_URL/api/authentication/validate" 2>/dev/null || true)
+	response=$(curl_basic_auth admin "$password" "$SONAR_HOST_URL/api/authentication/validate" 2>/dev/null || true)
 	jq -e '.valid == true' >/dev/null 2>&1 <<<"$response"
 }
 
@@ -97,7 +104,7 @@ managed_token_valid() {
 	local admin_password tokens
 	admin_password=$(keychain_secret admin "$ADMIN_SERVICE") || return 1
 	valid_admin_password "$admin_password" || return 1
-	tokens=$(curl -fsS -u "admin:$admin_password" "$SONAR_HOST_URL/api/user_tokens/search") ||
+	tokens=$(curl_basic_auth admin "$admin_password" "$SONAR_HOST_URL/api/user_tokens/search") ||
 		return 1
 	jq -e --arg name "$TOKEN_NAME" \
 		'.userTokens[]? | select(.name == $name and .type == "GLOBAL_ANALYSIS_TOKEN")' \
@@ -118,13 +125,13 @@ admin_password() {
 	fi
 
 	local default_auth
-	default_auth=$(curl -fsS -u admin:admin "$SONAR_HOST_URL/api/authentication/validate" 2>/dev/null || true) # gitleaks:allow (SonarQube's documented default, probed to confirm it's unchanged)
+	default_auth=$(curl_basic_auth admin admin "$SONAR_HOST_URL/api/authentication/validate" 2>/dev/null || true) # gitleaks:allow (SonarQube's documented default, probed to confirm it's unchanged)
 	jq -e '.valid == true' >/dev/null 2>&1 <<<"$default_auth" ||
 		fail "local admin credentials are already changed; set SONAR_TOKEN or restore the $ADMIN_SERVICE Keychain item"
 
 	password="A1a!$(openssl rand -hex 20)" ||
 		fail "could not generate the local admin password"
-	curl -fsS -u admin:admin -X POST --data-urlencode login=admin --data-urlencode previousPassword=admin --data-urlencode "password=$password" "$SONAR_HOST_URL/api/users/change_password" >/dev/null || # gitleaks:allow (SonarQube's documented default, being replaced below)
+	printf '%s' "$password" | curl -fsS -u admin:admin -X POST --data-urlencode login=admin --data-urlencode previousPassword=admin --data-urlencode password@- "$SONAR_HOST_URL/api/users/change_password" >/dev/null || # gitleaks:allow (SonarQube's documented default, being replaced below)
 		fail "could not change the default local admin password"
 	store_keychain_secret admin "$ADMIN_SERVICE" "$password" ||
 		fail "could not store the local admin password in Keychain"
@@ -136,16 +143,16 @@ generate_token() {
 	local name=$1
 	local password tokens token_response
 	password=$(admin_password) || return 1
-	tokens=$(curl -fsS -u "admin:$password" "$SONAR_HOST_URL/api/user_tokens/search") ||
+	tokens=$(curl_basic_auth admin "$password" "$SONAR_HOST_URL/api/user_tokens/search") ||
 		fail "could not list local SonarQube tokens"
 	if jq -e --arg name "$name" '.userTokens[]? | select(.name == $name)' >/dev/null <<<"$tokens"; then
-		curl -fsS -u "admin:$password" -X POST \
+		curl_basic_auth admin "$password" -X POST \
 			--data-urlencode "name=$name" \
 			"$SONAR_HOST_URL/api/user_tokens/revoke" >/dev/null ||
 			fail "could not revoke the stale local analysis token"
 	fi
 
-	token_response=$(curl -fsS -u "admin:$password" -X POST \
+	token_response=$(curl_basic_auth admin "$password" -X POST \
 		--data-urlencode "name=$name" \
 		--data-urlencode type=GLOBAL_ANALYSIS_TOKEN \
 		"$SONAR_HOST_URL/api/user_tokens/generate") ||
@@ -168,7 +175,7 @@ ensure_project() {
 		fail "missing the $ADMIN_SERVICE Keychain item"
 	valid_admin_password "$admin_password" ||
 		fail "the stored local SonarQube admin password is invalid"
-	projects=$(curl -fsS -u "admin:$admin_password" --get \
+	projects=$(curl_basic_auth admin "$admin_password" --get \
 		--data-urlencode "projects=$project_key" \
 		"$SONAR_HOST_URL/api/projects/search") ||
 		fail "could not query local SonarQube projects"
@@ -177,7 +184,7 @@ ensure_project() {
 		return
 	fi
 
-	curl -fsS -u "admin:$admin_password" -X POST \
+	curl_basic_auth admin "$admin_password" -X POST \
 		--data-urlencode "project=$project_key" \
 		--data-urlencode "name=$project_name" \
 		"$SONAR_HOST_URL/api/projects/create" >/dev/null ||
@@ -267,8 +274,9 @@ project_name=${project_name:-$project_key}
 # measure first (docs/sonarqube.md), then run the gate.
 for report_key in sonar.javascript.lcov.reportPaths sonar.python.coverage.reportPaths; do
 	report_paths=$(read_property "$report_key" || true)
+	[[ -n $report_paths ]] || continue
 	IFS=, read -ra report_list <<<"$report_paths"
-	for report in "${report_list[@]}"; do
+	for report in ${report_list[@]+"${report_list[@]}"}; do
 		report=${report#"${report%%[![:space:]]*}"}
 		report=${report%"${report##*[![:space:]]}"}
 		[[ -z $report || $report == *'*'* ]] && continue

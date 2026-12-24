@@ -70,8 +70,19 @@ esac
 # dclint is a locked Node dependency (tools/dclint, installed by
 # scripts/nix-setup), not a PATH binary.
 dclint_bin="$HOME/dotfiles/tools/dclint/node_modules/.bin/dclint"
+compose_canonical_bin="$HOME/dotfiles/scripts/compose-canonical-check"
+has_dclint=0
+has_compose_canonical=0
 if [ "$linter" = dclint ]; then
-  [ -x "$dclint_bin" ] || exit 0
+  if [ -x "$dclint_bin" ] && command -v node >/dev/null; then
+    has_dclint=1
+  fi
+  if [ -x "$compose_canonical_bin" ] && command -v yq >/dev/null; then
+    has_compose_canonical=1
+  fi
+  if [ "$has_dclint" -eq 0 ] && [ "$has_compose_canonical" -eq 0 ]; then
+    linter=
+  fi
 elif ! command -v "$linter" >/dev/null; then
   linter=
 fi
@@ -111,6 +122,7 @@ php_findings() (
 
 # Never fail the hook itself; findings go back via decision:block.
 findings=
+reported_by=
 case "$linter" in
   # SC2016 ($ in single quotes) fires on intended jq/awk programs, and SC1091
   # (unfollowed source) is an environment note, not a defect in the edit; both
@@ -134,22 +146,26 @@ case "$linter" in
   # Also enforces this repo's long-form-only Compose Specification policy
   # (scripts/compose-canonical-check) alongside dclint's style rules.
   dclint)
-    findings=$("$dclint_bin" --formatter compact --no-color --max-warnings 0 "$file" 2>&1) || true
+    if [ "$has_dclint" -eq 1 ]; then
+      findings=$("$dclint_bin" --formatter compact --no-color --max-warnings 0 "$file" 2>&1) || true
+    fi
     canonical=
-    if command -v yq >/dev/null; then
-      canonical=$("$HOME/dotfiles/scripts/compose-canonical-check" "$file" 2>&1) || true
+    if [ "$has_compose_canonical" -eq 1 ]; then
+      canonical=$("$compose_canonical_bin" "$file" 2>&1) || true
     fi
     findings=$(printf '%s\n%s' "$findings" "$canonical" | sed '/^$/d' | head -c 4000) || true
     ;;
 esac
+[ -n "$findings" ] && reported_by="$linter"
 if [ "$extra_linter" = zizmor ]; then
   # zizmor prints "No findings to report" even with --quiet; only a non-zero
   # exit means findings (or a parse error worth showing).
   if ! extra_findings=$(zizmor --quiet --offline "$file" 2>&1); then
     findings=$(printf '%s\n%s' "$findings" "$extra_findings" | sed '/^$/d' | head -c 4000) || true
+    reported_by="${reported_by:+$reported_by/}$extra_linter"
   fi
 fi
 [ -n "$findings" ] || exit 0
 
-jq -n --arg reason "${linter:-$extra_linter} found issues in the file you just edited — fix them now:
+jq -n --arg reason "${reported_by:-${linter:-$extra_linter}} found issues in the file you just edited — fix them now:
 $findings" '{decision: "block", reason: $reason}'

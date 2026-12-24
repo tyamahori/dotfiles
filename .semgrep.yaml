@@ -4,10 +4,10 @@ rules:
   # writing, so guard branches misfire. Capture first, then grep the variable.
   # printf/echo producers are the prescribed fix shape and stay allowed.
   # Only files that actually declare pipefail are checked: pattern-either
-  # requires a preceding "set -o pipefail" or "set -euo pipefail" (the two
-  # forms used in this repo), so comment-only mentions of the bare word and
-  # explicit "set +o pipefail" disables stay exempt. Known ceiling: a comment
-  # quoting a full declaration form still matches; use nosemgrep there.
+  # requires a preceding "set -o pipefail", "set -euo pipefail",
+  # "set -eo pipefail", or "set -uo pipefail", so comment-only mentions of the
+  # bare word and explicit "set +o pipefail" disables stay exempt. Known ceiling:
+  # a comment quoting a full declaration form still matches; use nosemgrep there.
   - id: pipe-into-grep-q-under-pipefail
     languages: [generic]
     severity: ERROR
@@ -21,13 +21,39 @@ rules:
       - pattern-either:
           - pattern-inside: set -o pipefail ... | grep -q
           - pattern-inside: set -euo pipefail ... | grep -q
+          - pattern-inside: set -eo pipefail ... | grep -q
+          - pattern-inside: set -uo pipefail ... | grep -q
       - pattern-not-inside: printf ... | grep -q
       - pattern-not-inside: echo ... | grep -q
     paths:
       include:
+        - agents
         - antigravity
-        - scripts
+        - codex
         - git
+        - scripts
+
+  # scripts/omp-plugins fd6296f (measured, omp 18.2.0): omp's `--json`
+  # stdout truncates at ~512 bytes when captured through a pipe (i.e. via
+  # `$(...)`), and a later `<<<` herestring on omp output can hang forever.
+  # Redirect straight to a temp file instead and have jq read the file.
+  - id: omp-json-command-substitution
+    languages: [generic]
+    severity: ERROR
+    message: >-
+      "$(omp ... --json ...)" truncates omp's JSON stdout and a later `<<<`
+      on it can hang. Redirect to a temp file (`omp ... --json >"$tmp"`) and
+      read the file with jq instead.
+    options:
+      generic_ellipsis_max_span: 60
+    pattern: $(omp ... --json ...)
+    paths:
+      include:
+        - agents
+        - antigravity
+        - codex
+        - git
+        - scripts
 
   # docs/ops 2026-08-28: a plannotator installer wrote an absolute
   # /Users/... path into repo-managed codex/hooks.json through the home
@@ -57,4 +83,4 @@ rules:
       UUID literal — likely an agent session ID or other machine-local
       identifier. Keep session IDs in local-only (gitignored) files.
     patterns:
-      - pattern-regex: \b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b
+      - pattern-regex: \b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b
