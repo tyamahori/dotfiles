@@ -58,6 +58,7 @@ case $(cat "$n") in
   temporary) echo 'HTTP 503' >&2; exit 1;;
   network) echo 'dial tcp: lookup api.github.com: no such host' >&2; exit 1;;
   limited) echo 'API rate limit exceeded (HTTP 403)' >&2; exit 1;;
+  killed) echo '{"data":' ; kill -9 $$;;
 esac
 cat "$n"
 `,
@@ -218,11 +219,40 @@ test("a denied job preserves the other job's diagnostic, tail and exact omitted 
   expect(jobs[1].omittedBytes).toBe(Buffer.byteLength(log) - Buffer.byteLength(kept));
 });
 
+test("wait wakes when an open thread gets a reply or another thread takes its place", () => {
+  const open = (changes: Record<string, unknown>) => pr({ reviewThreads: page([{ ...thread, ...changes }]) });
+  for (const changed of [open({ comments: { totalCount: 3 } }), open({ id: "other" })]) {
+    const result = run("pr-wait", [open({}), changed], [...target, "--interval", "1"]);
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.out)).toMatchObject({ unresolvedThreads: 1 });
+  }
+}, 12000);
+
+test("an error near the end of a long log is excerpted without repeating the tail", () => {
+  const log = `${"a".repeat(8000)}\n##[error]broken\n${"b".repeat(500)}\nexit 1\n`;
+  const result = run("pr-failures", [pr({ commits: commits(ci("FAILURE", page([failure]))) }), log]);
+  expect(result.code).toBe(0);
+  const [job] = JSON.parse(result.out).jobs;
+  expect(job.log + job.tail).toBe(log.slice(-6000));
+  expect(job.omittedBytes).toBe(log.length - 6000);
+});
+
+test("a gh process killed by a signal is a failure, not a partial result", () => {
+  const status = run("pr-status", ["killed"]);
+  expect(status.code).toBe(1);
+  expect(status.out).toBe("");
+  const logs = run("pr-failures", [pr({ commits: commits(ci("FAILURE", page([failure]))) }), "killed"]);
+  expect(logs.code).toBe(1);
+  expect(JSON.parse(logs.out).jobs[0]).toMatchObject({ log: null, logError: true });
+});
+
 test("invalid PR, repository and polling inputs fail before contacting GitHub", () => {
   for (const args of [
     ["-1"],
     ["7", "-R", "host/owner/repo"],
     ["7", "--interval", "0"],
+    // Above this the delay overflows a 32-bit timer, which fires at once and polls in a tight loop.
+    ["7", "--interval", "2147484"],
     ["7", "--interval"],
     ["7", "--merge"],
   ]) {
