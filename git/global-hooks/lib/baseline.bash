@@ -130,7 +130,7 @@ baseline_compare() {
 	# Cleanup is armed right after allocation, so no failure below can leak it.
 	BASELINE_TMP=$(mktemp -d) || { echo "pre-commit: cannot create a temporary directory; blocking." >&2; return 1; }
 	trap 'rm -rf "$BASELINE_TMP"' EXIT
-	if git rev-parse -q --verify HEAD >/dev/null; then
+	if git rev-parse -q --verify HEAD >/dev/null 2>&1; then
 		baseline_added "$@" >"$BASELINE_TMP/added" || { echo "pre-commit: cannot read the staged diff; blocking." >&2; return 1; }
 		baseline_snapshot "$BASELINE_TMP/head" "$@" || { echo "pre-commit: cannot extract HEAD for the baseline; blocking." >&2; return 1; }
 		if ((${#BASELINE_HEAD_FILES[@]})); then

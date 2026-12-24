@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import ruleTable from "../agents/command-rules.json";
@@ -81,7 +82,15 @@ const rules = (ruleTable as RuleTable).rules.map((rule) => ({
   ),
 }));
 type CompiledMatch = (typeof rules)[number]["commands"][number];
-const repoRoot = resolve(import.meta.dir, "..");
+function realOrResolve(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return resolve(path);
+  }
+}
+
+const repoRoot = realOrResolve(resolve(import.meta.dir, ".."));
 
 /**
  * This is intentionally a token scanner, not a shell parser. It recognizes
@@ -449,7 +458,7 @@ export function commandIndex(words: string[]): number {
 function executableName(word = ""): string {
   const name = word.slice(word.lastIndexOf("/") + 1);
   if (name === word) return name;
-  return resolve(word.replace(/^~(?=\/)/, homedir())).startsWith(`${repoRoot}/scripts/`) ? word : name;
+  return realOrResolve(word.replace(/^~(?=\/)/, homedir())).startsWith(`${repoRoot}/scripts/`) ? word : name;
 }
 
 // git's global options that take the next word as their value; every other

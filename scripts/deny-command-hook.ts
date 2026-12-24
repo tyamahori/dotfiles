@@ -1,6 +1,6 @@
-import { existsSync, realpathSync, statSync } from "node:fs";
+import { accessSync, constants, existsSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { isEnvPath } from "../omp/extensions/deny-env-reads.ts";
 import {
   type AgyHookDecision,
@@ -35,6 +35,8 @@ type AgyDecision = AgyHookDecision;
 const COPILOT_READ_TOOLS: Record<string, true> = { view: true, grep: true, rg: true };
 const COPILOT_ENV_READ_REASON =
   "`.env`-style credential files are blocked from the view/grep tools. These files hold plaintext secrets — don't load one into context unless the user explicitly asked you to inspect that exact file.";
+const COPILOT_RESTRICTED_READ_REASON =
+  "Credential directories under $HOME (.ssh, .aws, .gnupg, .config/gh, .config/gcloud, .config/op, .config/sonar-quality-gate) are blocked from the view/grep tools.";
 const COPILOT_GREP_SCOPE_REASON =
   "The grep/rg tools only search explicitly listed regular files on this machine: a directory, a missing path, or no path at all can pull `.env`-style credential files into context whatever the glob says. List the specific files to search in `path`/`paths`.";
 const AGY_ENV_READ_REASON =
@@ -78,8 +80,9 @@ function copilotEnvRead(toolName: string, args: unknown, cwd: unknown): string |
   if (targets.some((target) => isEnvPath(target, base) || ENV_NAME.test(target))) return COPILOT_ENV_READ_REASON;
   if (toolName !== "view" && targets.length === 0) return COPILOT_GREP_SCOPE_REASON;
   for (const target of targets) {
-    const absolute = resolve(base, target.replace(/^~(?=\/|$)/, homedir()));
-    const real = existsSync(absolute) ? realpathSync(absolute) : undefined;
+    const { expanded, kernel, lexical } = resolveBothPaths(base, target, userHome());
+    if (isAnyRestrictedPath(expanded, kernel, lexical)) return COPILOT_RESTRICTED_READ_REASON;
+    const real = existsSync(expanded) ? realpathSync(expanded) : undefined;
     if (real && ENV_NAME.test(real)) return COPILOT_ENV_READ_REASON;
     if (toolName !== "view" && (real === undefined || !statSync(real).isFile())) return COPILOT_GREP_SCOPE_REASON;
   }
@@ -102,18 +105,30 @@ function userHome(): string {
   return process.env.HOME || homedir();
 }
 
+function isExecutableFile(path: string): boolean {
+  try {
+    accessSync(path, constants.X_OK);
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
 export function augmentAgyGuiPath(currentPath: string, home = userHome()): string {
   const entries = currentPath.split(":").filter(Boolean);
   const usrIdx = entries.indexOf("/usr/bin");
   if (usrIdx === -1) return currentPath;
   const dataHome =
     process.platform === "darwin" ? join(home, "Library") : process.env.XDG_DATA_HOME || join(home, ".local/share");
+  const orbBin = join(home, ".orbstack/bin");
   const candidates = [
     join(home, ".npm-global/bin"),
     join(process.env.PNPM_HOME || join(dataHome, "pnpm"), "bin"),
     join(home, "go/bin"),
     join(home, ".local/bin"),
     join(home, ".local/state/nix/profiles/dotfiles/bin"),
+    ...(isExecutableFile(join(orbBin, "orb")) ? [orbBin] : []),
+    "/nix/var/nix/profiles/default/bin",
     join(home, ".bun/bin"),
     join(home, ".dotnet/tools"),
     "/opt/homebrew/bin",
@@ -321,7 +336,6 @@ type SearchTokenStep = { skip: number; isPattern: boolean; hit?: string; operand
 
 function stepSearchToken(tokens: string[], i: number, base: string): SearchTokenStep {
   const w = tokens[i] ?? "";
-  if (w === "--") return { skip: 0, isPattern: false };
   if (SEARCH_PATTERN_FLAGS.has(w)) return { skip: 1, isPattern: true };
   if (SEARCH_FILE_GLOB_FLAGS.has(w)) {
     return {
@@ -337,8 +351,18 @@ function stepSearchToken(tokens: string[], i: number, base: string): SearchToken
 
 function checkSearchTokens(tokens: string[], base: string): string | undefined {
   let hasExplicitPattern = false;
+  let afterDoubleDash = false;
   const operands: string[] = [];
   for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i] ?? "";
+    if (!afterDoubleDash && token === "--") {
+      afterDoubleDash = true;
+      continue;
+    }
+    if (afterDoubleDash) {
+      operands.push(token);
+      continue;
+    }
     const step = stepSearchToken(tokens, i, base);
     if (step.hit) return step.hit;
     if (step.isPattern) hasExplicitPattern = true;
@@ -346,6 +370,10 @@ function checkSearchTokens(tokens: string[], base: string): string | undefined {
     i += step.skip;
   }
   return checkDirectOperands(hasExplicitPattern ? operands : operands.slice(1), base);
+}
+
+function shellQuote(word: string): string {
+  return `'${word.replaceAll("'", "'\\''")}'`;
 }
 
 function shellSecretReadReason(exe: string, rest: string[], base: string): string | undefined {
@@ -376,7 +404,9 @@ function agyShellDenyReason(command: string, base: string): string | undefined {
     if (exe === "op") return AGY_OP_REASON;
     if (isGhRepoDelete(exe, rest)) return AGY_GH_REPO_DELETE_REASON;
     const wrappedPolicy =
-      head !== (words[commandIndex(words)] ?? "") ? commandReason(unwrapped.join(" "), "agy", base) : undefined;
+      head !== (words[commandIndex(words)] ?? "")
+        ? commandReason(unwrapped.map(shellQuote).join(" "), "agy", base)
+        : undefined;
     if (wrappedPolicy) return wrappedPolicy;
     const secretHit = shellSecretReadReason(exe, rest, base);
     if (secretHit) return secretHit;

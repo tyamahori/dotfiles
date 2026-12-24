@@ -23,11 +23,17 @@ augment_agy_hook_path() {
 		"$HOME/go/bin" \
 		"$HOME/.local/bin" \
 		"$HOME/.local/state/nix/profiles/dotfiles/bin" \
+		"$HOME/.orbstack/bin" \
+		"/nix/var/nix/profiles/default/bin" \
 		"$HOME/.bun/bin" \
 		"$HOME/.dotnet/tools" \
 		"/opt/homebrew/bin" \
 		"/usr/local/bin"; do
-		[ -d "$dir" ] || continue
+		if [ "$dir" = "$HOME/.orbstack/bin" ]; then
+			[ -x "$dir/orb" ] || continue
+		else
+			[ -d "$dir" ] || continue
+		fi
 		case ":${before}:${extra}:${after}:" in
 			*":$dir:"*) ;;
 			*) extra="${extra:+$extra:}$dir" ;;

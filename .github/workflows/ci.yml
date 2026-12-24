@@ -20,7 +20,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
 
       # scripts/audit-python-usage.test.ts runs the script through uv, as everything Python here does.
-      # pipx uses this uv to install semgrep below, so the uv cache holds semgrep and its
+      # `uv tool install` installs semgrep below, so the uv cache holds semgrep and its
       # dependencies; key it on this file, where the semgrep version is pinned.
       - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
         with:
@@ -48,8 +48,8 @@ jobs:
           tar xzf "$RUNNER_TEMP/oxlint.tgz" -C "$RUNNER_TEMP"
           install -m 755 "$RUNNER_TEMP/oxlint-x86_64-unknown-linux-gnu" "$bin/oxlint"
           echo "$bin" >>"$GITHUB_PATH"
-          # pipx puts semgrep in ~/.local/bin.
-          pipx install semgrep==1.179.0
+          # uv tool install puts semgrep in ~/.local/bin and populates the setup-uv cache.
+          uv tool install semgrep==1.179.0
           bun install --frozen-lockfile --ignore-scripts
           bun install --frozen-lockfile --cwd tools/dclint
 
@@ -132,6 +132,7 @@ jobs:
 
       - name: python skill tests
         run: |
-          for test_file in agents/skills/*/tests/test_*.py; do
+          shopt -s nullglob
+          for test_file in agents/skills/*/tests/test_*.py agents/skills/*/test_*.py; do
             "$test_file"
           done

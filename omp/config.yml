@@ -131,7 +131,10 @@ tools:
   restrictedFolders:
     - ~/.ssh
     - ~/.aws
+    - ~/.config/gcloud
     - ~/.config/gh
+    - ~/.config/op
+    - ~/.config/sonar-quality-gate
     - ~/.gnupg
 # Marking a PR ready asks. Merging or closing a PR, deleting branches, force
 # push, reset --hard, repo delete and gh api DELETE are allowed by the user's
@@ -192,6 +195,7 @@ skills:
     - php-code-review
     - php-project-guide
     - upgrade-php
+    - codex-insights
     - freee-api-skill
     - claude-api
     - mcp-builder

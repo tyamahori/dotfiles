@@ -78,6 +78,8 @@ if [[ -n ~/.zcompdump(#qN.mh-24) ]]; then compinit -C; else compinit; fi
 # 古い dump に _jj がなくても最初の Tab から使えるよう、起動時は登録だけ行う。
 [[ -r "$_comp_cache_dir/_jj" ]] && compdef -a _jj jj
 unset _comp_cache_dir
+# bun completions
+[ -s "$HOME/.bun/_bun" ] && source "$HOME/.bun/_bun"
 
 zstyle ':completion:*' menu select                                  # 候補を矢印キーで選ぶ
 zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}' 'r:|[._-]=* r:|=*'  # 大小無視、区切り文字の途中一致
@@ -273,14 +275,18 @@ export TERMINAL_BROWSER_FPS=30
 export TERMINAL_BROWSER_RENDER_SCALE=1
 alias ll='ls -la'
 alias reload='source ~/.zshrc'
-alias nix-curl='${commands[nix]:-/nix/var/nix/profiles/default/bin/nix} run --no-update-lock-file "path:$HOME/dotfiles/nix#curl" --'
+nix-curl() {
+  local nix_bin="${commands[nix]:-/nix/var/nix/profiles/default/bin/nix}"
+  local flake_dir="$HOME/dotfiles/nix"
+  "$nix_bin" run --no-update-lock-file "path:${flake_dir:A}#curl" -- "$@"
+}
 alias claude-team='CLAUDE_CONFIG_DIR=~/.claude-team claude'
 alias claude-personal='CLAUDE_CONFIG_DIR=~/.claude-personal claude'
 alias openhack-team='CLAUDE_CONFIG_DIR="$HOME/.claude-team" OPENHACK_HOME="$HOME/.openhack-team" openhack'
 alias openhack-personal='CLAUDE_CONFIG_DIR="$HOME/.claude-personal" OPENHACK_HOME="$HOME/.openhack-personal" openhack'
 
-# JetBrains Context CLI
-export PATH="$PATH:${HOME}/.jbcontext/bin"
+# JetBrains Context CLI (existing machines only; see docs/new-machine.md)
+[[ -d "${HOME}/.jbcontext/bin" ]] && path+=("${HOME}/.jbcontext/bin")
 
 # cd 自体を zoxide にする（通常のパスは従来どおり、それ以外は訪問履歴から飛ぶ）。
 (( $+commands[zoxide] )) && eval "$(zoxide init zsh --cmd cd)"
@@ -301,6 +307,3 @@ add-zsh-hook precmd _agent_usage_precmd
 unset _plugin_share
 # Kiro CLI post block. Keep at the bottom of this file.
 [[ -f "${HOME}/Library/Application Support/kiro-cli/shell/zshrc.post.zsh" ]] && builtin source "${HOME}/Library/Application Support/kiro-cli/shell/zshrc.post.zsh"
-
-# bun completions
-[ -s "$HOME/.bun/_bun" ] && source "$HOME/.bun/_bun"

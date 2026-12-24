@@ -5,7 +5,7 @@
       {
         "hooks": [
           {
-            "command": "$HOME/.local/bin/codex-notify permission-request",
+            "command": "\"$HOME/.local/bin/codex-notify\" permission-request",
             "timeout": 5,
             "type": "command"
           }
@@ -156,7 +156,7 @@
       {
         "hooks": [
           {
-            "command": "$HOME/.local/bin/plannotator",
+            "command": "\"$HOME/.local/bin/plannotator\"",
             "timeout": 345600,
             "type": "command"
           }

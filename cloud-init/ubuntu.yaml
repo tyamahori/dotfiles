@@ -62,8 +62,8 @@ write_files:
       # The fzf-tab module needs the matching Nix zsh and glibc. Keep the
       # system shell until the profile zsh is installed and executable.
       NIX_ZSH=$(getent passwd "$USER_NAME" | cut -d: -f6)/.local/state/nix/profiles/dotfiles/bin/zsh
-      if [ ! -x "$NIX_ZSH" ]; then
-        echo "Nix zsh is missing; retaining /usr/bin/zsh" >&2
+      if [ ! -x "$NIX_ZSH" ] || ! "$NIX_ZSH" -fc true; then
+        echo "Nix zsh is missing or not runnable; retaining /usr/bin/zsh" >&2
         exit 1
       fi
       grep -qxF "$NIX_ZSH" /etc/shells || echo "$NIX_ZSH" >>/etc/shells

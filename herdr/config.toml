@@ -78,13 +78,13 @@ enabled = false
 [[keys.command]]
 key = "cmd+r"
 type = "shell"
-command = '''p=$("$HERDR_BIN_PATH" pane split --pane "$HERDR_ACTIVE_PANE_ID" --direction right --cwd "$PWD" --focus | jq -r .result.pane.pane_id) && "$HERDR_BIN_PATH" pane run "$p" 'hunk diff --watch --agent-notes && exit' '''
+command = '''p=$("$HERDR_BIN_PATH" pane split --pane "$HERDR_ACTIVE_PANE_ID" --direction right --cwd "$PWD" --focus | jq -er .result.pane.pane_id) && "$HERDR_BIN_PATH" pane run "$p" 'hunk diff --watch --agent-notes && exit' '''
 description = "Hunk を右隣の pane で開く"
 
 [[keys.command]]
 key = "cmd+shift+r"
 type = "shell"
-command = '''p=$("$HERDR_BIN_PATH" tab create --workspace "$HERDR_ACTIVE_WORKSPACE_ID" --cwd "$PWD" --label hunk --focus | jq -r .result.root_pane.pane_id) && "$HERDR_BIN_PATH" pane run "$p" 'hunk diff --watch --agent-notes && exit' '''
+command = '''p=$("$HERDR_BIN_PATH" tab create --workspace "$HERDR_ACTIVE_WORKSPACE_ID" --cwd "$PWD" --label hunk --focus | jq -er .result.root_pane.pane_id) && "$HERDR_BIN_PATH" pane run "$p" 'hunk diff --watch --agent-notes && exit' '''
 description = "Hunk を新しいタブで開く"
 
 # scripts/tool-release-review の最新レポートを Claude で開く（承認した項目だけ適用）。

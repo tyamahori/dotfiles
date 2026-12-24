@@ -163,7 +163,12 @@ function checkOmpSync(policy: SkillPolicy, snapshot: HostSkillSnapshot, issues: 
   if (manualDiff.extra.length > 0) {
     issues.push(`.omp/config.yml manualSkills has undeclared entries: ${manualDiff.extra.join(", ")}`);
   }
-  const requiredIgnored = sortedUnique([...policy.disabled, ...policy.retired, ...policy.hostOnly.claude]);
+  const requiredIgnored = sortedUnique([
+    ...policy.disabled,
+    ...policy.retired,
+    ...policy.hostOnly.claude,
+    ...policy.hostOnly.codex,
+  ]);
   const ignoredSet = new Set(snapshot.ompIgnored);
   const missingIgnored = requiredIgnored.filter((name) => !ignoredSet.has(name));
   if (missingIgnored.length > 0) {
