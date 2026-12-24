@@ -1,6 +1,6 @@
 # 完了条件をハーネスが確かめる（done-contract）
 
-エージェントは着手の前に、何ができたら終わりかをコマンドとして宣言します。ターンを終えようとすると、Claude Code と Codex では Stop hook が、OMP では extension がその宣言を読み、検証が通っていなければ終了を差し戻します。完了を決めるのはエージェントの自己申告ではなく、宣言した検証コマンドの終了コードです。
+エージェントは着手の前に、何ができたら終わりかをコマンドとして宣言します。ターンを終えようとすると、Claude Code、Codex、Antigravity CLI では Stop hook が、OMP では extension がその宣言を読み、検証が通っていなければ終了を差し戻します。完了を決めるのはエージェントの自己申告ではなく、宣言した検証コマンドの終了コードです。
 
 ## 文章の規則では終了の瞬間を守れなかった
 
@@ -78,7 +78,7 @@ worktree の内容が変わらないまま2回差し戻したら、3回目は終
 
 ## 同じ checkout を使う別のセッションは止めない
 
-Claude Code と Codex の Stop hook は、そのセッションの transcript に契約の ID（`dc-` で始まる8桁）が現れるときだけ働きます。`new` や `verify` の出力に ID が入るので、契約を開いたセッションと、それを検証したセッションが対象になります。OMP は、そのセッションが bash で `done-contract new`・`add`・`verify` を呼んだかどうかで判定します。再起動や `/resume` のあとは、`verify` を一度呼べばゲートが戻ります。
+Claude Code、Codex、Antigravity CLI の Stop hook は、そのセッションの transcript に契約の ID（`dc-` で始まる8桁）が現れるときだけ働きます。`new` や `verify` の出力に ID が入るので、契約を開いたセッションと、それを検証したセッションが対象になります。OMP は、そのセッションが bash で `done-contract new`・`add`・`verify` を呼んだかどうかで判定します。再起動や `/resume` のあとは、`verify` を一度呼べばゲートが戻ります。
 
 未達の契約が残っている worktree で別の契約を開こうとすると拒否されます。別のセッションの契約かもしれないからで、置き換えるなら `--replace` を付けます。
 
