@@ -383,3 +383,65 @@ test("the severity thresholds the review skills state are the ones review-flow.p
     ).toBe(`${file}: true`);
   }
 });
+
+// The same credential directories are fenced in three hosts; a directory added to one
+// config and not the others, or left out of a guide, is a hole nobody sees.
+test("the credential directories are the same in OMP, Claude Code and Antigravity, and in the guides", () => {
+  const sorted = (dirs: Iterable<string>) => [...new Set(dirs)].sort();
+  const omp = sorted(
+    (/^ {2}restrictedFolders:\n((?: {4}- .+\n)+)/m.exec(read("omp/config.yml"))?.[1] ?? "")
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => line.replace(/^ {4}- /, "")),
+  );
+  expect(omp.length).toBeGreaterThan(3);
+
+  const claude = JSON.parse(read("claude/settings.json")) as { permissions: { deny: string[] } };
+  expect(sorted(claude.permissions.deny.flatMap((rule) => /^Read\((~\/\.[^*]+)\/\*\*\)$/.exec(rule)?.[1] ?? []))).toEqual(
+    omp,
+  );
+
+  const agy = JSON.parse(read("antigravity/permissions.json")) as { permissions: { deny: string[] } };
+  expect(
+    sorted(agy.permissions.deny.flatMap((rule) => /^read_file\(@HOME@(\/\.[^)]+)\)$/.exec(rule)?.[1] ?? []).map((dir) => `~${dir}`)),
+  ).toEqual(omp);
+
+  const named = (text: string) => sorted(text.match(/~\/\.[a-z][\w/.-]*/g) ?? []);
+  const guide = read("docs/omp.md").split("\n");
+  const ompLine = guide.find((line) => line.includes("`tools.restrictedFolders` の")) ?? "";
+  expect(named(ompLine.slice(ompLine.indexOf("`tools.restrictedFolders` の")))).toEqual(omp);
+  const claudeLine = guide.find((line) => line.includes("資格情報を置くディレクトリ（")) ?? "";
+  expect(named(/資格情報を置くディレクトリ（([^）]+)）/.exec(claudeLine)?.[1] ?? "")).toEqual(omp);
+  expect(named(/credential\s+deny \(([^)]+)\)/.exec(read("README.md"))?.[1] ?? "")).toEqual(omp);
+});
+
+// docs/omp.md once listed force push under `ask` while the settings denied it.
+test("docs/omp.md sorts Claude Code's destructive commands into ask and deny as the settings do", () => {
+  const { permissions } = JSON.parse(read("claude/settings.json")) as { permissions: { ask: string[]; deny: string[] } };
+  const line = read("docs/omp.md")
+    .split("\n")
+    .find((text) => text.startsWith("- Claude Code: `claude/settings.json` の `permissions.ask` が、"));
+  if (line === undefined) throw new Error("docs/omp.md lost the Claude Code ask/deny bullet");
+  const askSentence = line.slice(0, line.indexOf("を確認にします"));
+  const denySentence = /このため(.+?)は `permissions\.deny` に置いて/.exec(line)?.[1] ?? "";
+  // A rule's command words, up to the first flag or glob: `Bash(gh api *-X DELETE*)` is `gh api`.
+  const head = (rule: string) =>
+    (/^Bash\((.+)\)$/.exec(rule)?.[1] ?? "")
+      .split(" ")
+      .filter((word) => /^[a-z]+$/.test(word))
+      .slice(0, 3)
+      .join(" ");
+  const heads = (rules: string[]) => [...new Set(rules.map(head).filter((words) => words.includes(" ")))];
+  const mentions = (sentence: string, words: string) => {
+    // The guide abbreviates siblings: `gh repo edit`/`rename`/`archive`.
+    const parts = words.split(" ");
+    return sentence.includes(words) || (sentence.includes(`\`${parts.slice(0, -1).join(" ")} `) && sentence.includes(`\`${parts.at(-1)}`));
+  };
+  expect(heads(permissions.ask).filter((words) => !mentions(askSentence, words))).toEqual([]);
+  expect(heads(permissions.deny).filter((words) => !mentions(denySentence, words) && !/push/.test(words))).toEqual([]);
+  const pushRules = (rules: string[]) => rules.some((rule) => /^Bash\(git .*push/.test(rule));
+  expect({ ask: /push/.test(askSentence), deny: /push/.test(denySentence) }).toEqual({
+    ask: pushRules(permissions.ask),
+    deny: pushRules(permissions.deny),
+  });
+});
