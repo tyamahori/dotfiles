@@ -18,7 +18,7 @@ Mac の OMP から Herdr を通じて、Ubuntu の VM 内で Claude Code・Codex
 2. 最小構成の Ubuntu では `orb -m dev-base` で VM に入り、次のコマンドを実行します。Codex の設定ファイルがすでにある場合は、最後の `ln` を実行せずに内容を確認します。
 
    ```bash
-   ~/dotfiles/tools/playwright/node_modules/.bin/playwright install-deps chromium
+   (cd ~/dotfiles/tools/playwright && ./node_modules/.bin/playwright install-deps chromium)
    sudo mkdir -p /etc/codex
    sudo ln -s "$(realpath ~/dotfiles/codex/config.toml)" /etc/codex/config.toml
    ```
