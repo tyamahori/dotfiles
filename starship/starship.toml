@@ -1,5 +1,5 @@
 add_newline = false
-format = """${env_var.host}$directory$git_branch$git_commit$git_state$git_status$direnv${custom.task}
+format = """${env_var.host}$directory$git_branch$git_commit$git_state$git_status$direnv${custom.task}${env_var.vm}
 ${env_var.agent_usage}
 $status$cmd_duration$character"""
 right_format = '$time'
@@ -65,6 +65,11 @@ style = 'dimmed white'
 [env_var.host]
 variable = 'STARSHIP_HOST'
 format = '$env_value'
+
+[env_var.vm]
+variable = 'STARSHIP_VM'
+format = '[@$env_value]($style)'
+style = 'dimmed white'
 
 [env_var.agent_usage]
 variable = 'STARSHIP_AGENT_USAGE'

@@ -150,7 +150,8 @@ The prompt shows three parts:
    Merge/rebase state and detached commit IDs are also shown. After that,
    `direnv:not allowed` / `direnv:denied` appears only when the directory's
    `.envrc` needs `direnv allow`, and `task` marks a directory with a
-   `Taskfile.yml`.
+   `Taskfile.yml`. In OrbStack VMs, a dim `@hostname` follows these details.
+   Root shells keep the full `user@hostname` prefix.
 2. Agent usage from OMP snapshots, cached for 60 seconds, one row per pool
    that has a snapshot (Claude personal, Claude team, Codex, Grok, agy). Claude's
    `F`/`A`/`S` are Fable weekly/all-model weekly/session windows; Codex shows

@@ -220,7 +220,10 @@ _agent_usage_precmd() {
   return 0
 }
 
-if [[ "$OSTYPE" == linux* || -n "$SSH_CONNECTION" ]] || (( EUID == 0 )); then
+unset STARSHIP_HOST STARSHIP_VM
+if [[ -d /run/orbstack ]] && (( EUID != 0 )); then
+  export STARSHIP_VM="${(%):-%m}"
+elif [[ "$OSTYPE" == linux* || -n "$SSH_CONNECTION" ]] || (( EUID == 0 )); then
   export STARSHIP_HOST="${(%):-%n@%m }"
 fi
 
