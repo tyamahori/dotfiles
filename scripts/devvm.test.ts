@@ -14,6 +14,8 @@ function projectFixture(home: string) {
     writeFileSync(join(home, name), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
   expect(run("git", "init", "-q").exitCode).toBe(0);
   stub("herdr", `echo '[{"label":"example"}]'`);
+  stub("docker", "exit 1");
+  if (process.platform === "linux") stub("lockf", 'shift; exec flock -w "$@"');
   return { cwd, env, run, stub };
 }
 
@@ -53,6 +55,10 @@ test("doctor requires a single UP response on the Mac for projects only", () => 
   const home = mkdtempSync(join(tmpdir(), "devvm-"));
   try {
     const { cwd, env, stub } = projectFixture(home);
+    env.DOTFILES_ROOT = cwd;
+    mkdirSync(join(cwd, "scripts"));
+    writeFileSync(join(cwd, "scripts/devvm-dashboard"), "[[ $1 == doctor && $2 == example ]]");
+    writeFileSync(join(cwd, "scripts/devvm-doctor"), "");
     stub(
       "orb",
       `if [[ $1 == list ]]; then
@@ -134,6 +140,7 @@ function releaseFixture(home: string) {
   mkdirSync(join(cwd, "herdr"));
   writeFileSync(join(cwd, "scripts/locked-deps"), "");
   writeFileSync(join(cwd, "scripts/devvm-apply"), "");
+  symlinkSync(join(import.meta.dir, "devvm-dashboard"), join(cwd, "scripts/devvm-dashboard"));
   writeFileSync(join(cwd, "herdr/devvm.service"), "");
   const commit = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "--allow-empty"];
   expect(run(...commit, "-qm", "published").exitCode).toBe(0);
@@ -243,7 +250,10 @@ test("up needs no SonarQube token; allow grants only explicit exceptions in both
   *) exit 1 ;;
 esac`,
     );
-    expect(run(devvm, "up").exitCode).toBe(0);
+    const result = run(devvm, "up");
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr.toString()).toContain("Dashboard unavailable");
+    expect(result.stdout.toString()).not.toContain("https://dashboard.");
     expect(existsSync(join(home, "issued"))).toBe(false);
     expect(existsSync(join(home, "token-access"))).toBe(false);
     const firewall = join(cwd, "nftables.conf");
@@ -256,6 +266,58 @@ esac`,
       expect(body).toContain("ip daddr { 192.0.2.5 } accept");
       expect(body).toContain("ip daddr { 192.0.2.0/24, 0.250.250.254 } drop");
     }
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("Dashboard cleanup leaves manual relays alone, respects cancellation and targets the owned ID", () => {
+  const home = mkdtempSync(join(tmpdir(), "devvm-"));
+  try {
+    const { cwd, env, run, stub } = projectFixture(home);
+    stub("orb", `echo "$*" >>"$HOME/actions"`);
+    stub(
+      "docker",
+      `shift 2
+case $1 in
+  ps) echo "relay-id $OWNER" ;;
+  *) echo "$*" >>"$HOME/actions" ;;
+esac`,
+    );
+    const actions = join(home, "actions");
+    expect(run(devvm, "down").exitCode).toBe(0);
+    expect(readFileSync(actions, "utf8")).toBe("stop example\n");
+    const remove = (answer: string) =>
+      Bun.spawnSync([devvm, "rm"], { cwd, env: { ...env, OWNER: "example" }, stdin: Buffer.from(answer) });
+    expect(remove("n\n").exitCode).not.toBe(0);
+    expect(readFileSync(actions, "utf8")).toBe("stop example\n");
+    expect(remove("y\n").exitCode).toBe(0);
+    expect(readFileSync(actions, "utf8")).toBe("stop example\nrm -f relay-id\ndelete -f example\n");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("doctor reports a missing Dashboard without creating a tunnel or starting a container", () => {
+  const home = mkdtempSync(join(tmpdir(), "devvm-"));
+  try {
+    const { run, stub } = projectFixture(home);
+    stub(
+      "orb",
+      `case "$1 $3" in
+  "list json") echo '[{"name":"example","state":"running","config":{"isolated":true,"isolate_network":true}}]' ;;
+  "config network.https") echo true ;;
+  "config network.expose_domains_to_lan") echo false ;;
+esac`,
+    );
+    stub("curl", `echo '{"status":"UP"}'`);
+    stub("docker", 'if [[ $3 != ps ]]; then touch "$HOME/mutated"; fi');
+    stub("ssh", 'touch "$HOME/mutated"');
+    const result = run(devvm, "doctor");
+    expect(result.exitCode).toBe(1);
+    expect(result.stdout.toString()).toContain("FAIL Dashboard");
+    expect(existsSync(join(home, "mutated"))).toBe(false);
+    expect(existsSync(join(home, ".cache/devvm"))).toBe(false);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

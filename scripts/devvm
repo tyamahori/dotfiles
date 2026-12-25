@@ -22,7 +22,7 @@ fail() {
 usage() {
 	cat >&2 <<-'EOF'
 		usage: devvm base   create the golden VM dev-base
-		       devvm up     create/start this repo's VM, clone, register with Herdr, allow
+		       devvm up     create/start this repo's VM, register with Herdr and start Playwright Dashboard
 		       devvm allow  re-resolve allowed domains and reload the VM's firewall
 		       devvm update apply the published dotfiles revision to running managed VMs
 		       devvm doctor [--base]  diagnose a running project VM or dev-base without repairs
@@ -269,6 +269,11 @@ cmd_up() {
 	fi
 
 	echo "devvm: $name is up; repo at ~/project/$name"
+	if bash "$DOTFILES_ROOT/scripts/devvm-dashboard" up "$name"; then
+		echo "devvm: Dashboard https://dashboard.$name.orb.local/"
+	else
+		echo "devvm: warning: Dashboard unavailable; VM is up. Check OrbStack and retry devvm up" >&2
+	fi
 }
 
 cmd_doctor() {
@@ -305,6 +310,12 @@ cmd_doctor() {
 			echo 'FAIL SonarQube (Mac): HTTP unavailable or status not UP'
 			rc=1
 		fi
+		if bash "$DOTFILES_ROOT/scripts/devvm-dashboard" doctor "$name"; then
+			echo "OK Dashboard: https://dashboard.$name.orb.local/"
+		else
+			echo "FAIL Dashboard: check OrbStack and retry devvm up"
+			rc=1
+		fi
 	fi
 	orb run -m "$name" -p=false env -u SSH_AUTH_SOCK DEVVM_NAME="$name" zsh -lc 'exec bash -s' \
 		<"$DOTFILES_ROOT/scripts/devvm-doctor" 2>/dev/null || rc=1
@@ -331,10 +342,17 @@ cmd_snapshot() {
 	fi
 }
 
+stop_dashboard() {
+	bash "$DOTFILES_ROOT/scripts/devvm-dashboard" "$1" "$2" ||
+		echo "devvm: warning: could not clean up Dashboard for $2; check OrbStack" >&2
+}
+
 cmd_down() {
-	local root
+	local root name
 	root=$(repo_root)
-	orb stop "$(vm_name "$root")"
+	name=$(vm_name "$root")
+	stop_dashboard down "$name"
+	orb stop "$name"
 }
 
 cmd_rm() {
@@ -343,6 +361,7 @@ cmd_rm() {
 	name=$(vm_name "$root")
 	read -r -p "Delete VM $name, including uncommitted work in it? [y/N] " answer
 	[[ $answer == [yY] ]] || exit 1
+	stop_dashboard rm "$name"
 	id=$(herdr machine list --json | jq -r --arg l "$name" '.. | objects | select(.label? == $l) | .id // empty' | head -1)
 	[[ -n $id ]] && herdr machine remove "$id"
 	orb delete -f "$name"

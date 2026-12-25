@@ -1,0 +1,195 @@
+#!/bin/bash
+# Mac side. Called only for project machines, after devvm's isolation check.
+set -euo pipefail
+umask 077
+name=$2
+[[ $name =~ ^[a-z0-9][a-z0-9-]*$ && $name != dev-base ]] || exit 1
+container=dashboard.$name
+host=$container.orb.local
+state=$HOME/.cache/devvm
+ctl=$state/$name.sock
+image=nginx@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+
+if [[ $1 != doctor && $# == 2 ]]; then
+	mkdir -p "$state"
+	exec lockf -t 15 "$state/$name.lock" /bin/bash "$0" "$@" locked
+fi
+
+docker_orb() { docker --context orbstack "$@"; }
+control() { ssh -S "$ctl" -O "$1" "$name@orb" >/dev/null 2>&1; }
+https() { curl -q --noproxy '*' -fsS -m 3 "$@" "https://$host/index.html"; }
+healthy() {
+	[[ -n $id && -S $ctl ]] && control check &&
+		https 2>/dev/null | grep -Fq '<title>Playwright Dashboard</title>'
+}
+
+stop_tunnel() {
+	[[ -S $ctl ]] || return 0
+	if control check; then
+		control exit
+	else
+		# An abruptly terminated master leaves its socket behind.
+		rm -f "$ctl"
+	fi
+}
+
+stop() {
+	local rc=0
+	stop_tunnel || rc=1
+	if [[ -n $id ]]; then
+		docker_orb rm -f "$id" >/dev/null || rc=1
+	fi
+	return "$rc"
+}
+
+# Only remove our own immutable ID. A manual relay may already own this name.
+if ! row=$(docker_orb ps -a --no-trunc --filter "name=^/dashboard\\.$name$" \
+	--format '{{.ID}} {{.Label "devvm.dashboard"}}'); then
+	if [[ $1 != doctor ]]; then stop_tunnel; fi
+	exit 1
+fi
+id=${row%% *}
+if [[ -n $id && $row != "$id $name" ]]; then
+	if [[ $1 != doctor ]]; then stop_tunnel; fi
+	echo "devvm: $container is not managed by devvm; leaving it untouched" >&2
+	exit 1
+fi
+case $1 in
+down | rm)
+	stop
+	exit
+	;;
+up | doctor) ;;
+*) exit 2 ;;
+esac
+if [[ $(orb config get network.expose_domains_to_lan) != false || $(orb config get network.https) != true ]]; then
+	if [[ $1 == up ]]; then stop; fi
+	echo 'devvm: Dashboard requires OrbStack HTTPS with LAN domain sharing disabled' >&2
+	exit 1
+fi
+if healthy; then exit 0; fi
+[[ $1 == up ]] || exit 1
+stop
+id=''
+trap 'stop' EXIT
+
+# Start with no upstream. Learn the TLS proxy's peer and forwarded Mac address
+# from our own verified requests; OrbStack uses different paths for v4 and v6.
+id=$(docker_orb run -d --rm --name "$container" --label "devvm.dashboard=$name" \
+	--label "dev.orbstack.domains=$host@8080" --label dev.orbstack.http-port=8080 \
+	--read-only --tmpfs /tmp:rw,noexec,nosuid,size=8m --user nginx --cap-drop=ALL \
+	--security-opt=no-new-privileges --memory=64m --pids-limit=32 --entrypoint /bin/sh "$image" -ec "
+	printf '%s\n' \"\$1\" >/tmp/nginx.conf
+	printf '%s\n' \"\$2\" >/tmp/server.conf
+	exec nginx -c /tmp/nginx.conf -g 'daemon off;'" nginx '
+worker_processes 1;
+pid /tmp/nginx.pid;
+error_log stderr warn;
+events { worker_connections 256; }
+http {
+  access_log off;
+  map_hash_bucket_size 256;
+  client_body_temp_path /tmp/client;
+  proxy_temp_path /tmp/proxy;
+  fastcgi_temp_path /tmp/fastcgi;
+  uwsgi_temp_path /tmp/uwsgi;
+  scgi_temp_path /tmp/scgi;
+  include /tmp/server.conf;
+}' "server { listen 8080; return 200 \"\$remote_addr/\$http_x_forwarded_for\"; }")
+peer() {
+	local pair
+	# A single curl --retry caches the VM wildcard address even after
+	# OrbStack registers the container. Resolve afresh on each attempt.
+	for _ in {1..10}; do
+		if pair=$(https "$1" -m 1 2>/dev/null) && [[ $pair =~ ^[0-9a-fA-F:.]+/[0-9a-fA-F:.]+$ ]]; then
+			printf '  "%s" 1;\n' "$pair"
+			return
+		fi
+		sleep 0.5
+	done
+	echo "devvm: OrbStack HTTPS route not ready: $host ($1)" >&2
+	return 1
+}
+docker_orb exec "$id" curl -fsS --retry 2 --retry-connrefused -o /dev/null http://127.0.0.1:8080/
+v4=$(peer -4)
+v6=$(peer -6)
+
+guest_running() {
+	orb list -f json | jq -e --arg name "$name" 'any(.[]; .name == $name and .state == "running" and
+		.config.isolated == true and .config.isolate_network == true)' >/dev/null
+}
+
+guest_running
+# Keep the per-run identity off argv, Docker metadata and persistent disks.
+pem=$(openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj /CN=devvm -keyout /dev/stdout 2>/dev/null)
+# shellcheck disable=SC2016 # expanded by the guest
+runtime=$(printf '%s\n' "$pem" | orb run -m "$name" -p=false bash -ec '
+	umask 077
+	# The CLI forks a Dashboard process. Stop the whole service on recovery,
+	# not just its parent, or the next show will find a stale singleton.
+	if systemctl --user is-active --quiet devvm-dashboard.service; then
+		systemctl --user stop devvm-dashboard.service
+	fi
+	d=$XDG_RUNTIME_DIR/devvm-dashboard
+	mkdir -p "$d"
+	cat >"$d/identity.pem"
+	printf "%s\n" "$1" >"$d/server.mjs"
+	systemd-run --user --quiet --collect --unit=devvm-dashboard \
+		-p RuntimeDirectory=devvm-dashboard --working-directory="$HOME/project/$2" \
+		zsh -lc "exec node $d/server.mjs $d/socket"
+	echo "$d"' _ "$(<"${0%/*}/devvm-dashboard.mjs")" "$name")
+[[ $runtime =~ ^/run/user/[0-9]+/devvm-dashboard$ ]]
+trap 'stop; if guest_running; then orb run -m "$name" systemctl --user stop devvm-dashboard.service; fi' EXIT
+port=$(bun -e 'const s = Bun.listen({hostname:"127.0.0.1", port:0, socket:{data(){}}}); console.log(s.port); s.stop()')
+ssh -fMNT -S "$ctl" -o BatchMode=yes -o ForwardAgent=no -o ExitOnForwardFailure=yes -o ConnectTimeout=5 \
+	-L "127.0.0.1:$port:$runtime/socket" "$name@orb" >/dev/null
+
+printf '%s\n' "$pem" | docker_orb exec -i "$id" sh -ec 'umask 077; cat >/tmp/identity.pem'
+docker_orb exec -i "$id" sh -ec 'cat >/tmp/server.conf; nginx -t -c /tmp/nginx.conf -q; kill -HUP 1' <<EOF
+map "\$remote_addr/\$http_x_forwarded_for" \$mac {
+  default 0;
+$v4
+$([[ $v4 == "$v6" ]] || echo "$v6")
+}
+map "\$http_upgrade:\$http_origin" \$connection_mode {
+  default deny;
+  ":" close;
+  ":https://$host" close;
+  "websocket:https://$host" upgrade;
+}
+server {
+  listen 8080;
+  if (\$mac = 0) { return 403; }
+  if (\$http_x_forwarded_proto != https) { return 403; }
+  if (\$host != $host) { return 403; }
+  if (\$connection_mode = deny) { return 403; }
+  add_header X-Frame-Options DENY always;
+  add_header Referrer-Policy no-referrer always;
+  location / {
+    proxy_pass https://host.docker.internal:$port;
+    proxy_ssl_certificate /tmp/identity.pem;
+    proxy_ssl_certificate_key /tmp/identity.pem;
+    proxy_ssl_trusted_certificate /tmp/identity.pem;
+    proxy_ssl_verify on;
+    proxy_ssl_name devvm;
+    proxy_http_version 1.1;
+    proxy_set_header Host 127.0.0.1;
+    proxy_set_header Connection \$connection_mode;
+    proxy_set_header Upgrade \$http_upgrade;
+    proxy_set_header Authorization "";
+    proxy_set_header Cookie "";
+    proxy_connect_timeout 3s;
+    proxy_read_timeout 1h;
+    proxy_buffering off;
+  }
+}
+EOF
+for _ in {1..30}; do
+	if healthy; then
+		trap - EXIT
+		exit 0
+	fi
+	sleep 0.2
+done
+echo "devvm: Dashboard did not answer through the SSH tunnel for $name" >&2
+exit 1

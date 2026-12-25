@@ -38,6 +38,14 @@ devvm up
 
 最後に表示される VM 名とリポジトリの場所を確認します。VM 名は Mac のディレクトリ名を小文字にし、英数字とハイフン以外をハイフンに置き換えたものです。
 
+### Playwright Dashboard を開く
+
+`devvm up` が表示した URL（例：`https://dashboard.example.orb.local/`）を Mac のブラウザで開きます。VM 内で Playwright のセッションを開始すると、Dashboard に表示されます。プロジェクトのアプリやデータベースは別途起動してください。
+
+Mac では OrbStack の Docker と自動 HTTPS を有効にし、ドメインの LAN 共有は無効にします。初回は中継コンテナ用の nginx イメージをダウンロードする場合があります。`devvm down` と削除を承認した `devvm rm` は、SSH トンネルを閉じて中継コンテナを削除します。
+
+Dashboard の起動に失敗しても VM は使えます。`devvm doctor` で接続を確認し、設定を直してから `devvm up` を再実行してください。同名のコンテナを手動で作成していた場合、`devvm` はそのコンテナを変更しません。
+
 ## 既存 VM の更新（Mac）
 
 - 起動中の VM に公開済みの変更を適用するには `devvm update` を実行します。対象は稼働中の `dev-base` と Herdr に登録した管理対象の VM です。プロジェクトを一つだけ指定する操作ではありません。

@@ -1225,6 +1225,14 @@ Herdr's pane API and project login status. It does not start stopped machines.
 `devvm up` installs the project Herdr user service if absent. For a missing
 socket, check `systemctl --user status herdr.service` in the VM.
 
+`devvm up` also starts Playwright Dashboard in the isolated project VM.
+Open the printed `https://dashboard.<repo>.orb.local/` URL on the Mac.
+This requires OrbStack Docker, automatic HTTPS and LAN domain sharing off.
+The first run may pull the pinned nginx image. A relay failure leaves the VM
+usable; `devvm doctor` checks the connection and `devvm up` retries it.
+`devvm down` and confirmed `devvm rm` close the SSH tunnel and remove the
+temporary relay container. Start project apps and databases separately.
+
 For project VMs, `devvm doctor` checks SonarQube health on the Mac only.
 Run `sonar-quality-gate` in a clean Mac checkout of the same commit. Changes
 that exist only in the VM are not analyzed. Keep network isolation enabled
