@@ -397,13 +397,17 @@ test("the credential directories are the same in OMP, Claude Code and Antigravit
   expect(omp.length).toBeGreaterThan(3);
 
   const claude = JSON.parse(read("claude/settings.json")) as { permissions: { deny: string[] } };
-  expect(sorted(claude.permissions.deny.flatMap((rule) => /^Read\((~\/\.[^*]+)\/\*\*\)$/.exec(rule)?.[1] ?? []))).toEqual(
-    omp,
-  );
+  expect(
+    sorted(claude.permissions.deny.flatMap((rule) => /^Read\((~\/\.[^*]+)\/\*\*\)$/.exec(rule)?.[1] ?? [])),
+  ).toEqual(omp);
 
   const agy = JSON.parse(read("antigravity/permissions.json")) as { permissions: { deny: string[] } };
   expect(
-    sorted(agy.permissions.deny.flatMap((rule) => /^read_file\(@HOME@(\/\.[^)]+)\)$/.exec(rule)?.[1] ?? []).map((dir) => `~${dir}`)),
+    sorted(
+      agy.permissions.deny
+        .flatMap((rule) => /^read_file\(@HOME@(\/\.[^)]+)\)$/.exec(rule)?.[1] ?? [])
+        .map((dir) => `~${dir}`),
+    ),
   ).toEqual(omp);
 
   const named = (text: string) => sorted(text.match(/~\/\.[a-z][\w/.-]*/g) ?? []);
@@ -417,7 +421,9 @@ test("the credential directories are the same in OMP, Claude Code and Antigravit
 
 // docs/omp.md once listed force push under `ask` while the settings denied it.
 test("docs/omp.md sorts Claude Code's destructive commands into ask and deny as the settings do", () => {
-  const { permissions } = JSON.parse(read("claude/settings.json")) as { permissions: { ask: string[]; deny: string[] } };
+  const { permissions } = JSON.parse(read("claude/settings.json")) as {
+    permissions: { ask: string[]; deny: string[] };
+  };
   const line = read("docs/omp.md")
     .split("\n")
     .find((text) => text.startsWith("- Claude Code: `claude/settings.json` の `permissions.ask` が、"));
@@ -435,7 +441,10 @@ test("docs/omp.md sorts Claude Code's destructive commands into ask and deny as 
   const mentions = (sentence: string, words: string) => {
     // The guide abbreviates siblings: `gh repo edit`/`rename`/`archive`.
     const parts = words.split(" ");
-    return sentence.includes(words) || (sentence.includes(`\`${parts.slice(0, -1).join(" ")} `) && sentence.includes(`\`${parts.at(-1)}`));
+    return (
+      sentence.includes(words) ||
+      (sentence.includes(`\`${parts.slice(0, -1).join(" ")} `) && sentence.includes(`\`${parts.at(-1)}`))
+    );
   };
   expect(heads(permissions.ask).filter((words) => !mentions(askSentence, words))).toEqual([]);
   expect(heads(permissions.deny).filter((words) => !mentions(denySentence, words) && !/push/.test(words))).toEqual([]);

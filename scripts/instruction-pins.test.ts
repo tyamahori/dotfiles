@@ -147,7 +147,9 @@ test("defaults quoted in the guides and task-briefing are the constants the scri
 });
 
 test("the Slack notice the instructions quote is the one the hook requires", () => {
-  const quoted = /Slack posts on my behalf end exactly with\s+`([^`]+)`/.exec(read("agents/global-instructions.md"))?.[1];
+  const quoted = /Slack posts on my behalf end exactly with\s+`([^`]+)`/.exec(
+    read("agents/global-instructions.md"),
+  )?.[1];
   expect(quoted).toBe(SLACK_NOTICE);
 });
 
