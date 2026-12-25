@@ -5,9 +5,17 @@ description: OMPからClaude Code経由でClaude Artifacts(claude.ai)を作成�
 
 ## 経路
 
-Artifactの作成・取得はClaude Code組み込みの `Artifact` ツールで行う（公式: https://code.claude.com/docs/en/artifacts ）。ブラウザ操作（`claude-in-chrome`等）は使わない。アカウント内での非公開の作成と、Share による公開・共有を区別する。
+Artifactの作成・取得はClaude CodeのArtifact用ツールで行う（公式: https://code.claude.com/docs/en/artifacts ）。ブラウザ操作（`claude-in-chrome`等）は使わない。アカウント内での非公開の作成と、Share による公開・共有を区別する。
 
-`Artifact` ツールは `claude -p`・Agent SDK・MCPサーバー文脈では既定で無効になる。そのため `claude -p` は使えない。OMPは `omp-herdr-collab` の spawn/send で**対話セッションのClaude Code**を起動して依頼する。`claude -p` で「Artifactツールが無い」と確認しても、利用不可の証拠にはならない。
+ツール名はセッションによって違う。`mcp__claude-artifacts__*` があればそれを使い、無ければ組み込みの `Artifact` を使う。Claude Code 2.1.358 のセッションには `Artifact` が無く、`mcp__claude-artifacts__*` が置き換え先として案内された（2026-12-26 実測）。
+
+| 操作 | `mcp__claude-artifacts__*` のツール |
+|---|---|
+| 新規作成 | `publish_files`。HTMLを `index.html` として渡し、`slug` は付けない |
+| 内容の取得 | `read_artifact`。全文をファイルに保存するときは `list_files` と `read_file` の `paths` |
+| 既存Artifactの上書き | `slug` を付けた `publish_files`・`publish_version`、または `edit_version` |
+
+`Artifact` ツールは `claude -p`・Agent SDK・MCPサーバー文脈では既定で無効になる。`mcp__claude-artifacts__*` が `claude -p` で使えるかは未確認なので、どちらの場合も `claude -p` は使わない。OMPは `omp-herdr-collab` の spawn/send で**対話セッションのClaude Code**を起動して依頼する。`claude -p` で「Artifactツールが無い」と確認しても、利用不可の証拠にはならない。
 
 ## 事前確認
 
@@ -17,7 +25,7 @@ Artifactの作成・取得はClaude Code組み込みの `Artifact` ツールで�
 2. 環境変数 `CLAUDE_CODE_DISABLE_ARTIFACT`・`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` が未設定で、Claudeの設定に `enableArtifact: false` も `permissions.deny` の `Artifact` も無いこと。
 3. `HERDR_ENV=1` であること（spawn/send の前提）。
 
-briefingの最初の手順で、ペイン側のClaudeにも `Artifact` ツールの有無を確かめさせる。無ければローカルHTMLで代用させず、`status: unavailable` と理由を書かせる。
+briefingの最初の手順で、ペイン側のClaudeにも `mcp__claude-artifacts__*` と `Artifact` の有無を、遅延ロードのツールも含めて確かめさせる。どちらも無ければローカルHTMLで代用させず、`status: unavailable` と理由を書かせる。
 
 ## 手順
 
@@ -58,12 +66,12 @@ $S/despawn.sh <pane>
 ## Artifactの指定方法
 
 - 既存Artifactは URL（`https://claude.ai/artifact/<id>`）で明示する。「直前の」のような曖昧な指定は認めない。
-- タイトルはHTMLの `<title>` が優先され、依頼文で指定したタイトルは使われない（2026-10-17 実測）。タイトルを指定したいときは、Artifact作成前にHTMLの `<title>` を直しておく。
+- 組み込みの `Artifact` では、HTMLの `<title>` が優先され、依頼文で指定したタイトルは使われない（2026-10-17 実測）。`publish_files` では `title` に `<title>` と同じ文字列を渡す。タイトルを指定したいときは、どちらの場合もArtifact作成前にHTMLの `<title>` を直しておく。
 
 ## 受け渡し形式
 
 - アップロードするHTMLは `.agent-msgs/scratch/artifacts/<name>.html` に置く。CSSとJSはインラインにし、画像は data URI にする。外部から読み込めるのは Google Fonts と許可された CDN だけ。
-- briefingでは、アカウント内に新規・非公開で作成すること、ファイルを編集しないこと、共有しないことを指示する。return file の本文は次の形式に固定する。
+- briefingでは、アカウント内に新規・非公開で作成すること、ファイルを編集しないこと、共有しないことを指示する。`publish_files` を使う場合は、`slug` を付けないことと、結果の `read` が `owner`（所有者だけが閲覧できる）であることの確認も指示する。return file の本文は次の形式に固定する。
 
 ```
 [FYI] artifact publish result
@@ -79,7 +87,7 @@ reason: <作成・取得できなかったときだけ>
 
 ## 失敗時の扱い
 
-Artifactが見つからない、内容を取得できない、作成に失敗した、といった場合は「推測で埋めない」を `omp-herdr-collab` の trust boundary と同じ強さで守る。URLが return file に無ければ、`herdr agent read <name>` で `Artifact(...)` の結果行を確かめる。それでも無ければ作成・取得を確認できないとユーザーへ報告する。
+Artifactが見つからない、内容を取得できない、作成に失敗した、といった場合は「推測で埋めない」を `omp-herdr-collab` の trust boundary と同じ強さで守る。URLが return file に無ければ、`herdr agent read <name>` で `publish_files` または `Artifact(...)` の結果行を確かめる。それでも無ければ作成・取得を確認できないとユーザーへ報告する。
 
 ## UI方針との関係
 
