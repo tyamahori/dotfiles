@@ -89,8 +89,9 @@ Read the skill before starting the matching work. In read-only review sessions
 (`codex exec -s read-only`), skip these skill loads; the review prompt defines
 the criteria.
 
-- Match skills to the goal. Before choosing skills for a multi-domain task,
-  read `skill-router` FIRST if eligible. Skip it for routine tasks.
+- Multi-domain tasks: read `skill-router` FIRST if eligible. Skip routine tasks.
+- Before `imozuru` or `imogui`, read
+  `~/.agents/skills/skill-router/references/source-reading.md`.
 - Framing that needs discussion, or independent units to run unattended
   (`agent-batch`): `task-briefing`.
 - Japanese prose the user reads as a document (docs, reports, minutes, emails,

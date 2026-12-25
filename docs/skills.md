@@ -66,8 +66,8 @@ dotfiles で導入するスキルを、このリポジトリで OMP を起動し
 | --- | --- | --- |
 | [opensrc](../agents/skills/opensrc/SKILL.md) | 自動 | 公開ライブラリの内部動作や互換性を、使用中のバージョンのソースで確かめる |
 | [context7](../agents/skills/context7/SKILL.md) | 依頼 | 「Context7 で調べて」。公開ライブラリの使い方をバージョン別に検索する |
-| `imozuru` | 自動 | 未知の分野を深く調べるとき、著者や引用をたどって原文を保存する |
-| `imogui` | 自動 | `imozuru` が集めた原文や手元の一次資料を照らし合わせ、判断の根拠や複数のテーマに共通する原理をまとめる |
+| `imozuru` | 自動 | 未知の分野を深く調べるとき、著者や引用をたどって原文を保存する。[精読する範囲の選び方](../agents/skills/skill-router/references/source-reading.md) |
+| `imogui` | 自動 | `imozuru` が集めた原文や手元の一次資料を照らし合わせ、判断の根拠や複数のテーマに共通する原理をまとめる。[精読する範囲の選び方](../agents/skills/skill-router/references/source-reading.md) |
 | [docs-drift](../agents/skills/docs-drift/SKILL.md) | 依頼 | 「設定と文書のずれを調べて」。実装や指示と突き合わせ、編集せずに報告する |
 | [natural-japanese](../agents/skills/natural-japanese/SKILL.md) | 自動 | 日本語の議事録、メール、ガイド、PR 本文などを書く・直す。通常のチャットは対象外 |
 | [japanese-tech-writing](../agents/skills/japanese-tech-writing/SKILL.md) | 自動 | 技術記事や書籍の章で、段落の組み立てと論拠を整える |
