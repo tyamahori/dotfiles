@@ -1,0 +1,5 @@
+#!/bin/bash
+# bun run adds project binaries to PATH; resolve the independent check first.
+export TS_JS_OXLINT
+TS_JS_OXLINT=$(command -v oxlint)
+exec bun run --config=/dev/null --no-install --no-env-file "$(dirname "$(realpath "$0")")/ts-js-check.ts" "$@"

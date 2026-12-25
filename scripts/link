@@ -293,6 +293,7 @@ ln -snfv "${REPO_ROOT}/scripts/semgrep-quality-gate" "$HOME/.local/bin/semgrep-q
 ln -snfv "${REPO_ROOT}/scripts/devvm" "$HOME/.local/bin/devvm"
 ln -snfv "${REPO_ROOT}/scripts/dev-env-init" "$HOME/.local/bin/dev-env-init"
 ln -snfv "${REPO_ROOT}/scripts/php-check" "$HOME/.local/bin/php-check"
+ln -snfv "${REPO_ROOT}/scripts/ts-js-check" "$HOME/.local/bin/ts-js-check"
 ln -snfv "${REPO_ROOT}/scripts/tool-restart" "$HOME/.local/bin/tool-restart"
 ln -snfv "${REPO_ROOT}/scripts/update-tools" "$HOME/.local/bin/update-tools"
 ln -snfv "${REPO_ROOT}/scripts/agent-eval" "$HOME/.local/bin/agent-eval"

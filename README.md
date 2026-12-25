@@ -222,7 +222,10 @@ Current checks:
   readability rules (complexity 10, nesting depth 3, 60-line functions,
   4 parameters, no `any`, no non-null assertions, no `@ts-` comment
   suppressions; test files may have long functions and non-null assertions).
-  Warnings fail too. Numbers in the message do not count, so a complexity that
+  To make control flow easier to follow, keep assignments out of conditions
+  and return values, avoid nested ternaries and shadowed names, and mark
+  intentional `switch` fallthroughs. Warnings fail too.
+  Numbers in the message do not count, so a complexity that
   drops from 12 to 11 is still the committed finding.
 - **pre-commit PHP** (`checks/pre-commit-php`) — checks staged PHP with Mago
   and ECS. Only new findings relative to HEAD block a commit. On agent edits,
@@ -1425,6 +1428,29 @@ duplicate silently shadows the brew copy and forks behavior.
   itself, it keeps its chosen shell so it can finish loading. To use Nix there,
   set the terminal's shell to `$HOME/.local/state/nix/profiles/dotfiles/bin/zsh`.
   Open a new pane after updates and check `echo $ZSH_VERSION`.
+- **TypeScript and JavaScript lint** — run `ts-js-check` at a trusted project
+  root for all sources, `ts-js-check --changed` for working copies of staged,
+  unstaged and non-ignored untracked files, or `ts-js-check --staged` for the
+  Git index (including staged configs, with the installed `node_modules`).
+  Both checks must pass. The CLI runs the project's ESLint, Biome lint and
+  Oxlint first, using the nearest config for each tool and preferring local
+  binaries. From a workspace package it selects only files under the current
+  directory but looks up configs and dependencies as far as the Git root.
+  Then it runs Oxlint with this dotfiles' `.oxlintrc.json` even
+  when the project permits the same code. Edit that file to change the
+  shared rules. Global warnings fail too. Without project configs only the
+  shared check runs. The CLI checks whole files, skips symlinks, dependencies
+  and build output, and never asks a linter to fix files. The edit and Git
+  hooks keep their narrower policy above.
+  Agents run `ts-js-check --changed` after coding and `ts-js-check --staged`
+  on the exact candidate before committing. For selective commits, use a
+  matching temporary `GIT_INDEX_FILE` without changing the user's staging.
+  Inspect findings, fix in-scope issues yourself and rerun the same check.
+  Ask before changing intended behavior or resolving conflicting rules.
+  Run custom package scripts and type checks separately. Configs and local
+  binaries run as your user. `scripts/link` installs the command; it needs
+  Bun and Oxlint on `PATH` and the linters configured by the project.
+  Run `bun test scripts/ts-js-check.test.ts` after changes.
 - **PHP checks** — run `php-check` from a trusted project root, or select
   checks (e.g. `php-check phpstan mago`). Use `php-check --changed` for the
   working copies of staged, unstaged and non-ignored untracked PHP files, or

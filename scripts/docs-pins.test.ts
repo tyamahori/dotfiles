@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { namedPaths } from "./measured-notes.ts";
+import { skillDirectories } from "./skill-directories.ts";
 
 const root = resolve(import.meta.dir, "..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
@@ -71,7 +72,7 @@ test("Codex config sets no sandbox_mode and keeps the Playwright MCP arguments o
 // Skills with a `local.patch` are vendored copies; their prose follows upstream.
 function authoredSkillDocs(): string[] {
   const skills = join(root, "agents/skills");
-  return readdirSync(skills)
+  return skillDirectories(skills)
     .filter((name) => !existsSync(join(skills, name, "local.patch")))
     .flatMap((name) =>
       (readdirSync(join(skills, name), { recursive: true }) as string[])
@@ -180,14 +181,17 @@ test("a quoted section of a skill or procedure file is one of its headings", () 
   };
   const missing: string[] = [];
   let checked = 0;
+  function checkQuotes(source: string, cited: string, quotes: string) {
+    const known = headingsOf(cited);
+    if (!known) return;
+    for (const [, quoted] of quotes.matchAll(/「([^」]+)」/g)) {
+      checked += 1;
+      if (!known.has(quoted)) missing.push(`${source}: ${cited}「${quoted}」`);
+    }
+  }
   for (const source of sources) {
     for (const [, cited, quotes] of read(source).matchAll(/`([^`\n]+)`\s*の((?:「[^」\n]+」)+)/g)) {
-      const known = headingsOf(cited);
-      if (!known) continue;
-      for (const [, quoted] of quotes.matchAll(/「([^」]+)」/g)) {
-        checked += 1;
-        if (!known.has(quoted)) missing.push(`${source}: ${cited}「${quoted}」`);
-      }
+      checkQuotes(source, cited, quotes);
     }
   }
   expect(missing).toEqual([]);
@@ -209,7 +213,7 @@ test("docs/skills.md has one row for each authored skill", () => {
   const rows = [...read("docs/skills.md").matchAll(/\.\.\/agents\/skills\/([\w-]+)\/SKILL\.md/g)].map(
     (match) => match[1],
   );
-  expect(rows.toSorted()).toEqual(readdirSync(join(root, "agents/skills")).toSorted());
+  expect(rows.toSorted()).toEqual(skillDirectories(join(root, "agents/skills")).toSorted());
 });
 
 test("README and the guides quote the global skills update exactly as update-tools runs it", () => {
@@ -289,7 +293,7 @@ test("a section cited by path in the always-loaded instructions is a heading of 
 
 test("each skill's frontmatter name is its directory name, and it has a description", () => {
   const skills = join(root, "agents/skills");
-  const wrong = readdirSync(skills).filter((name) => {
+  const wrong = skillDirectories(skills).filter((name) => {
     const front = /^---\n([\s\S]*?)\n---/.exec(read(`agents/skills/${name}/SKILL.md`))?.[1] ?? "";
     return /^name:\s*(.+)$/m.exec(front)?.[1].trim() !== name || !/^description:\s*\S/m.test(front);
   });

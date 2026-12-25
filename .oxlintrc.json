@@ -14,7 +14,12 @@
     "eslint/max-depth": ["error", { "max": 3 }],
     "eslint/max-lines-per-function": ["error", { "max": 60, "skipBlankLines": true, "skipComments": true }],
     "eslint/max-params": ["error", { "max": 4 }],
+    "eslint/no-cond-assign": ["error", "always"],
     "eslint/no-empty": "error",
+    "eslint/no-fallthrough": "error",
+    "eslint/no-nested-ternary": "error",
+    "eslint/no-return-assign": ["error", "always"],
+    "eslint/no-shadow": "error",
     "typescript/ban-ts-comment": "error",
     "typescript/no-explicit-any": "error",
     "typescript/no-non-null-assertion": "error"

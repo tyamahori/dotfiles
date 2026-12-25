@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
-import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { skillDirectories } from "./skill-directories.ts";
 
 // Facts the agent instructions and skills restate from code. Each test compares
 // the sentence with its source, so the sentence cannot outlive a change there.
@@ -117,10 +118,8 @@ test("the isolated-autoresearch skill states the attempt cap its extension enfor
 });
 
 test("every skill directory holds a SKILL.md", () => {
-  const dirs = readdirSync(join(root, "agents/skills"), { withFileTypes: true }).filter((entry) => entry.isDirectory());
-  expect(
-    dirs.filter((dir) => !existsSync(join(root, "agents/skills", dir.name, "SKILL.md"))).map((d) => d.name),
-  ).toEqual([]);
+  const skills = join(root, "agents/skills");
+  expect(skillDirectories(skills).filter((name) => !existsSync(join(skills, name, "SKILL.md")))).toEqual([]);
 });
 
 test("defaults quoted in the guides and task-briefing are the constants the scripts use", () => {
