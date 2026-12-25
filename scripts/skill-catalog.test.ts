@@ -127,6 +127,36 @@ test("individual installs follow declarations, not a missing lock or a stale cop
   expect(run()).toBe(original);
 });
 
+test("guest links report skill drift without rewriting the published catalog or adopting local changes", () => {
+  const agents = join(home, ".agents");
+  const lock = join(agents, ".skill-lock.json");
+  const explicit = { source: "owner/repo" };
+  const pack = { source: "owner/pack" };
+  skill(join(agents, "skills/explicit"), "published");
+  skill(join(agents, "skills/removed"), "previous");
+  put(lock, JSON.stringify({ skills: { explicit, removed: pack } }));
+  const published = run();
+  const state = join(root, ".agent-msgs/skill-catalog.json");
+  const baseline = readFileSync(state, "utf8");
+
+  skill(join(agents, "skills/explicit"), "guest description");
+  skill(join(agents, "skills/extra"), "guest addition");
+  put(lock, JSON.stringify({ skills: { explicit, extra: pack } }));
+  const result = Bun.spawnSync([join(root, "scripts/skill-catalog")], {
+    cwd: home,
+    env: { HOME: home, PATH: process.env.PATH, DOTFILES_SKILL_CATALOG_REPORT_ONLY: "1" },
+  });
+  const report = result.stderr.toString();
+  expect(result.exitCode, report).toBe(0);
+  expect(report).toContain("source or description differs: explicit");
+  expect(report).toContain("not found locally: removed");
+  expect(report).toContain("not in shared catalog: extra");
+  expect(report).not.toContain("guest description");
+  expect(readFileSync(join(root, "docs/skills.md"), "utf8")).toBe(published);
+  expect(readFileSync(state, "utf8")).toBe(baseline);
+  expect(run()).toContain("`extra`");
+});
+
 test("an unavailable pack is kept; an updated pack drops removed members", () => {
   const agents = join(home, ".agents");
   const lock = join(agents, ".skill-lock.json");

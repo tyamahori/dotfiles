@@ -51,6 +51,7 @@ for (const line of indexData?.split("\n") ?? []) {
   if (!segment.test(name) || !/^[\w./@-]+:[a-f0-9]{16}$/.test(key)) throw new Error("Invalid skill-catalog index");
   previous.set(name, key);
 }
+const reportOnly = process.env.DOTFILES_SKILL_CATALOG_REPORT_ONLY === "1";
 const current = new Map<string, string>();
 const unavailable = new Set<string>();
 const scanned = new Set<string>();
@@ -90,6 +91,8 @@ function metadata(file: string, name: string) {
 }
 
 function retain(name: string) {
+  // A guest must report missing installs, not fill them in from the shared catalog.
+  if (reportOnly) return;
   const key = previous.get(name);
   if (key && listed.has(name) && !current.has(name)) current.set(name, key);
 }
@@ -185,6 +188,16 @@ scan(join(root, "agents"), "repo");
 globalSkills();
 pluginSkills(false);
 pluginSkills(true);
+if (reportOnly) {
+  for (const [name, key] of previous) {
+    if (!current.has(name)) console.warn(`skill-catalog: not found locally: ${name}`);
+    else if (current.get(name) !== key) console.warn(`skill-catalog: source or description differs: ${name}`);
+  }
+  for (const name of current.keys()) {
+    if (!previous.has(name)) console.warn(`skill-catalog: not in shared catalog: ${name}`);
+  }
+  process.exit(0);
+}
 for (const [name, key] of previous) {
   if (unavailable.has(key.split(":")[0])) retain(name);
 }

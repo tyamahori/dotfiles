@@ -76,8 +76,8 @@ if changed tools/playwright scripts/playwright-setup scripts/playwright-mcp-linu
 	fi
 fi
 if changed agents antigravity claude codex copilot dotfiles ghostty git herdr homebrew launchd omp ruff starship \
-	scripts/link scripts/sync-antigravity-settings; then
-	./scripts/link >/dev/null
+	scripts/link scripts/sync-antigravity-settings scripts/skill-catalog scripts/skill-catalog.ts docs/skills.md; then
+	DOTFILES_SKILL_CATALOG_REPORT_ONLY=1 ./scripts/link >/dev/null
 fi
 check_checkout "$revision"
 [[ $(realpath "$profile") == "$active" ]] || { echo 'profile changed during install' >&2; exit 1; }

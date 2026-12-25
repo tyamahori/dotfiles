@@ -1248,8 +1248,10 @@ unpublished Mac edits or a newer remote tip. The VM fast-forwards
 `~/dotfiles` on clean `main` only. It builds the locked Linux Nix profile,
 checks its zsh, installs locked Bun, Composer and Playwright dependencies,
 refreshes changed managed links with `scripts/link`, then activates the
-profile. Older releases that lack the Linux MCP wrapper keep the guest's
-existing browser links.
+profile. During this refresh the VM reports differences in skill names,
+sources and descriptions without rewriting the shared catalog or installing
+global skills. Older releases that lack the Linux MCP wrapper keep the
+guest's existing browser links.
 It does not run `update-tools`, publish Git changes or upgrade unpinned
 global CLIs in the guest. A completed revision with the same active profile
 needs no rebuild.
