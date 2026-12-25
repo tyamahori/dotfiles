@@ -20,7 +20,7 @@ control() { ssh -S "$ctl" -O "$1" "$name@orb" >/dev/null 2>&1; }
 https() { curl -q --noproxy '*' -fsS -m 3 "$@" "https://$host/index.html"; }
 healthy() {
 	[[ -n $id && -S $ctl ]] && control check &&
-		https 2>/dev/null | grep -Fq '<title>Playwright Dashboard</title>'
+		https 2>/dev/null | grep -Fq '<script data-devvm-ime="2" type="module"'
 }
 
 stop_tunnel() {
@@ -134,10 +134,11 @@ runtime=$(printf '%s\n' "$pem" | orb run -m "$name" -p=false bash -ec '
 	mkdir -p "$d"
 	cat >"$d/identity.pem"
 	printf "%s\n" "$1" >"$d/server.mjs"
+	printf "%s\n" "$3" >"$d/ime.mjs"
 	systemd-run --user --quiet --collect --unit=devvm-dashboard \
 		-p RuntimeDirectory=devvm-dashboard --working-directory="$HOME/project/$2" \
 		zsh -lc "exec node $d/server.mjs $d/socket"
-	echo "$d"' _ "$(<"${0%/*}/devvm-dashboard.mjs")" "$name")
+	echo "$d"' _ "$(<"${0%/*}/devvm-dashboard.mjs")" "$name" "$(<"${0%/*}/devvm-dashboard-ime.mjs")")
 [[ $runtime =~ ^/run/user/[0-9]+/devvm-dashboard$ ]]
 trap 'stop; if guest_running; then orb run -m "$name" systemctl --user stop devvm-dashboard.service; fi' EXIT
 port=$(bun -e 'const s = Bun.listen({hostname:"127.0.0.1", port:0, socket:{data(){}}}); console.log(s.port); s.stop()')

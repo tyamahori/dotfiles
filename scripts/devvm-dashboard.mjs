@@ -10,6 +10,10 @@ const pem = readFileSync(new URL("identity.pem", import.meta.url));
 unlinkSync(new URL("identity.pem", import.meta.url));
 const dashboard = spawn("playwright-cli", ["show", "--host=127.0.0.1", "--port=0"], {
   stdio: ["ignore", "pipe", "inherit"],
+  env: {
+    ...process.env,
+    NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=${new URL("ime.mjs", import.meta.url)}`,
+  },
 });
 dashboard.on("exit", () => process.exit(1));
 

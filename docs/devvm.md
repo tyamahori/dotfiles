@@ -42,6 +42,8 @@ devvm up
 
 `devvm up` が表示した URL（例：`https://dashboard.example.orb.local/`）を Mac のブラウザで開きます。VM 内で Playwright のセッションを開始すると、Dashboard に表示されます。プロジェクトのアプリやデータベースは別途起動してください。
 
+日本語を入力するときは、対象のタブを選び、鍵のボタン（`Enable interactive mode`）を押します。画面内の入力欄をクリックし、Mac の日本語入力で変換・確定してください。変換中の文字はクリックした位置の近くに表示され、確定した文字だけが VM に届きます。
+
 Mac では OrbStack の Docker と自動 HTTPS を有効にし、ドメインの LAN 共有は無効にします。初回は中継コンテナ用の nginx イメージをダウンロードする場合があります。`devvm down` と削除を承認した `devvm rm` は、SSH トンネルを閉じて中継コンテナを削除します。
 
 Dashboard の起動に失敗しても VM は使えます。`devvm doctor` で接続を確認し、設定を直してから `devvm up` を再実行してください。同名のコンテナを手動で作成していた場合、`devvm` はそのコンテナを変更しません。
