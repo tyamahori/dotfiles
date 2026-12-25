@@ -46,16 +46,16 @@ devvm up
 
 ## 本人ログイン（プロジェクト VM）
 
-Mac で `orb -m example` を実行し、VM のシェルで次の操作を行います。ブラウザでの承認は Mac で行い、認証コードは本人が元の CLI にだけ入力します。
+Antigravity には、Herdr でプロジェクト VM のターミナルを開いてログインします。ほかの CLI には、Mac で `orb -m example` を実行して VM に入ってからログインします。ブラウザでの承認は Mac で行い、認証コードは本人が元の CLI にだけ入力します。
 
 | CLI | 状態の確認 | 未認証の場合 |
 |---|---|---|
 | Claude Code | `claude auth status` | `claude auth login` |
 | Codex | `codex login status` | `codex login --device-auth` |
-| Antigravity | `agy login --status` | `agy login --no-browser` で表示された URL を Mac で開き、認証コードを VM に入力 |
+| Antigravity | `env -u SSH_CONNECTION agy login --status` | Herdr で `agy login --no-browser` を実行し、表示された URL を Mac で開いて認証コードを VM に入力 |
 | GitHub CLI | `gh auth status --active --hostname github.com` | `gh auth login --hostname github.com` |
 
-ログイン後は `exit` で Mac に戻ります。OMP のプロバイダー認証はこの診断には含まれません。
+`orb` で VM に入った場合は `exit` で Mac に戻ります。OMP のプロバイダー認証はこの診断には含まれません。
 
 ## 診断（Mac）
 
@@ -97,7 +97,7 @@ herdr --machine example agent list
 | 症状 | 確認すること |
 |---|---|
 | `FAIL agy executable` | VM で `command -v agy` と `agy --version` を確認します。導入済みの版が消えた場合は、対応版の VM 内で `~/dotfiles/scripts/agy-linux` を実行します。 |
-| `FAIL Antigravity login` | プロジェクト VM で `agy login --status` を実行します。未認証なら同じ VM でログインします。 |
+| `FAIL Antigravity login` | `orb` 経由では `agy` 1.6.4 が Herdr でのログインを認識しないことがあります。プロジェクト VM で `env -u SSH_CONNECTION agy login --status` を実行し、未認証なら Herdr で同じ VM にログインします。 |
 | `FAIL Antigravity PreToolUse hook config` または `FAIL Antigravity Playwright config` | VM の `~/.gemini/config/plugins/dotfiles` が `~/dotfiles/antigravity/plugins/dotfiles` を指すか確認します。独自の設定があれば削除せず、差分を確認します。 |
 | `Herdr: registered but API socket missing` | VM で `systemctl --user status herdr.service` を確認します。 |
 | `FAIL SonarQube (Mac)` | [Mac 側の起動手順](sonarqube.md)を確認します。VM の隔離を解除する必要はありません。 |

@@ -88,7 +88,8 @@ main() {
 	else
 		check 'Claude login' timeout 10 claude auth status
 		check 'Codex login' timeout 10 codex login status
-		check 'Antigravity login' timeout 10 agy login --status
+		# Match the Herdr shell: agy 1.6.4 misses its local login with OrbStack's SSH_CONNECTION.
+		check 'Antigravity login' env -u SSH_CONNECTION timeout 10 agy login --status
 		check 'GitHub CLI login' timeout 10 gh auth status --active --hostname github.com
 		echo 'SKIP SonarQube in VM: run sonar-quality-gate on the Mac'
 	fi

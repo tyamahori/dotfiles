@@ -99,13 +99,16 @@ test("guest doctor checks Antigravity config on the template and login only in p
       `echo private-response
 case "$*" in
   --version) exit 0 ;;
-  "login --status") touch "$HOME/probed"; exit "$STATUS" ;;
+  "login --status")
+    touch "$HOME/probed"
+    [[ -z $SSH_CONNECTION ]] || exit 1
+    exit "$STATUS" ;;
   *) exit 2 ;;
 esac`,
     );
     const doctor = (name: string, status: string) =>
       Bun.spawnSync(["/bin/bash", join(import.meta.dir, "devvm-doctor")], {
-        env: { ...env, DEVVM_NAME: name, STATUS: status },
+        env: { ...env, DEVVM_NAME: name, STATUS: status, SSH_CONNECTION: "192.0.2.1 1234 192.0.2.2 22" },
       });
     const base = doctor("dev-base", "1");
     expect(base.stdout.toString()).toContain("OK agy executable");
