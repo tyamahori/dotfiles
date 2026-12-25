@@ -21,7 +21,7 @@ cd ~/project/dotfiles
 
 1. `scripts/init` — install Homebrew (macOS) and Nix
 2. `scripts/nix-setup` — build `nix#default` into `~/.local/state/nix/profiles/dotfiles`, install Bun from its official distribution, and install lockfile-pinned dependencies for scripts and local hooks. `scripts/setup` then uses pnpm to install Node.js and sets up npm and npx in `~/.npm-global`
-3. `scripts/apps` — macOS: install the repository Brewfile; Linux: install Claude Code from Anthropic's signed apt repository (latest channel), Docker CE from Docker's signed apt repository (adding you to the `docker` group), and Ghostty from the Ubuntu archive when the release ships it (26.04 and later; skipped on the 24.04 VM) (asks for sudo), Codex with npm, OMP with its upstream installer, and `ax` from its upstream release binary. It stops if the Docker snap is installed: remove it first with `sudo snap remove --purge docker` (this deletes the snap's images and volumes), because its AppArmor profile can block dockerd's DNS lookups so every pull fails
+3. `scripts/apps` — macOS: install the repository Brewfile; Linux: install Claude Code from Anthropic's signed apt repository (latest channel), Docker CE from Docker's signed apt repository (adding you to the `docker` group), and Ghostty from the Ubuntu archive when the release ships it (26.04 and later; skipped on the 24.04 VM) (asks for sudo), Codex with npm, Antigravity CLI (`agy`) from a checksum-pinned Linux release, OMP with its upstream installer, and `ax` from its upstream release binary. It stops if the Docker snap is installed: remove it first with `sudo snap remove --purge docker` (this deletes the snap's images and volumes), because its AppArmor profile can block dockerd's DNS lookups so every pull fails
 4. `scripts/cli-setup` (macOS) — install the [upstream CLIs](#package-layering); `scripts/pi-setup` (both platforms) — install Pi with Bun
 5. `scripts/python` — install the latest CPython via `uv`, register it as the global `python` / `python3`, and install or upgrade the debugpy and Strix CLI tools
 6. `scripts/link` — local placement only: create the stable `~/dotfiles` alias, symlink dotfiles, shared instructions, runtime adapters, and OMP configuration, set this repo's `core.hooksPath`, and load launchd jobs (macOS). It also writes files derived from what is installed: the herdr skill and agent-state hook scripts (from the `herdr` binary), and the Codex `skills.config` entries; on Linux it removes the Ghostty GL wrapper and desktop entry that older links generated. It never touches the network, so it is safe to rerun after any pull
@@ -1171,10 +1171,12 @@ host's.
 
 ### One VM per project (`devvm`)
 
+[VM setup, sign-in and daily operations (日本語)](docs/devvm.md)
+
 `scripts/devvm` (linked as `devvm`) gives each project its own clone of a
-golden VM, so claude and codex can run there with every permission while the
-OMP on the Mac drives them through Herdr. A project that should keep running
-on the Mac simply never runs `devvm`.
+golden VM. Claude Code, Codex and Antigravity CLI run there while OMP on
+the Mac drives them through Herdr. A project that should keep running on
+the Mac simply never runs `devvm`.
 
 ```bash
 devvm base   # once: build dev-base from cloud-init
@@ -1183,23 +1185,24 @@ cd ~/projects/<repo>
 devvm up     # clone dev-base as <repo>, clone origin to ~/project/<repo>, seed its .worktreeinclude files, log gh in, pre-trust it for claude, register with Herdr
 herdr --machine <repo> agent start <name> --kind claude --pane <pane> -- --dangerously-skip-permissions
 herdr --machine <repo> agent start <name> --kind codex --pane <pane> -- --dangerously-bypass-approvals-and-sandbox
+herdr --machine <repo> agent start <name> --kind agy --pane <pane>
 devvm doctor # check the running VM without repairing it or logging in
 devvm update # retry the published tool update across running managed VMs
 devvm allow  # refresh the VM firewall after changing devvm.allow or container addresses
 devvm down   # stop; devvm rm deletes the VM and its Herdr machine
 ```
 
-Run claude and codex in those Herdr panes, where you can watch their progress
+Run the agents in those Herdr panes, where you can watch their progress
 and interrupt them, and the caller reads only the part of the pane it needs.
 Use `orb -m <repo> zsh -lc '<command>'` only for short commands whose exit
 code and output are the result, such as tests, git, and package installs.
 
-Keep the Herdr client, desktop apps, Keychain and interactive account setup
-on the Mac. In the VM, use the Herdr server, local agent skills and hooks,
+Keep the Herdr client, desktop apps, Keychain and sign-in browser on
+the Mac. In the VM, use the Herdr server, local agent skills and hooks,
 `tsc --lsp --stdio`, `php-check`, `ts-js-check` and isolated headless
 Chromium. A Mac login or an IDE language server does not establish VM access.
-Prefer signing in to Claude and Codex in each project VM rather than storing
-credentials in the template. OMP provider access requires separate setup;
+Sign in to Claude, Codex and Antigravity (`agy login --no-browser`) in each
+project VM, never in the template. OMP provider access requires separate setup;
 the diagnostic does not send model requests.
 
 `devvm doctor` returns nonzero for missing prerequisites or failed probes.
@@ -1252,6 +1255,8 @@ profile. During this refresh the VM reports differences in skill names,
 sources and descriptions without rewriting the shared catalog or installing
 global skills. Older releases that lack the Linux MCP wrapper keep the
 guest's existing browser links.
+When a release introduces or changes `scripts/agy-linux`, the VM installs
+the pinned Antigravity CLI if missing. Existing installations are left alone.
 It does not run `update-tools`, publish Git changes or upgrade unpinned
 global CLIs in the guest. A completed revision with the same active profile
 needs no rebuild.

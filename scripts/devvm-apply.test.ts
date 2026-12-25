@@ -100,6 +100,20 @@ test("a moving remote cannot select a newer commit; a retry and a docs-only rele
   expect(git(repo, "rev-parse", "HEAD")).toBe(newer);
 });
 
+test("an existing VM retries a failed Antigravity bootstrap before recording the new release", () => {
+  const { home, run, publish, target } = guest();
+  expect(run().exitCode).toBe(0);
+  const script = join(home, "upstream/scripts/agy-linux");
+  writeFileSync(script, "", { mode: 0o755 });
+  const next = publish("scripts/agy-linux", '#!/bin/bash\n[[ $FAIL != agy ]] || exit 1\ntouch "$HOME/installed"');
+  const marker = join(home, ".local/state/devvm/applied");
+  expect(run("agy", next).exitCode).not.toBe(0);
+  expect(readFileSync(marker, "utf8").split(" ")[0]).toBe(target);
+  expect(run("", next).exitCode).toBe(0);
+  expect(existsSync(join(home, "installed"))).toBe(true);
+  expect(readFileSync(marker, "utf8").split(" ")[0]).toBe(next);
+});
+
 test("a Composer-only release installs locked dependencies without touching the Nix generation", () => {
   const { home, run, publish } = guest();
   expect(run().exitCode).toBe(0);

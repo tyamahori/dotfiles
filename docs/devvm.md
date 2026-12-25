@@ -1,0 +1,106 @@
+# OrbStack でプロジェクト専用の VM を使う
+
+Mac の OMP から Herdr を通じて、Ubuntu の VM 内で Claude Code・Codex・Antigravity CLI を動かす手順です。例では Mac のリポジトリを `~/project/example`、VM 名を `example` とします。
+
+## まず覚えること
+
+1. `devvm` は Mac で実行します。プロジェクトを指定するときは、その Git リポジトリに移動します。
+2. ログインするのはプロジェクト VM だけです。複製元の `dev-base` に認証情報を残すと、以後の複製にも引き継がれます。
+3. コードの編集とテストは VM 内の `~/project/example` で行います。Mac と VM の作業ツリーは別で、未コミットの変更は同期されません。
+
+初回は「診断」まで順に進めます。すでに VM がある場合は「既存 VM の更新」から、普段の作業は「エージェントの起動」から読んでください。
+
+## 複製元の作成（Mac で一度だけ）
+
+[Mac のセットアップ](new-machine.md)を済ませ、OrbStack を起動します。LAN へのポートとドメインの公開は無効のままにします。
+
+1. Mac で `devvm base` を実行します。`dev-base ready` が出るまで待ちます。すでに `dev-base` がある場合は作り直しません。
+2. 最小構成の Ubuntu では `orb -m dev-base` で VM に入り、次のコマンドを実行します。Codex の設定ファイルがすでにある場合は、最後の `ln` を実行せずに内容を確認します。
+
+   ```bash
+   ~/dotfiles/tools/playwright/node_modules/.bin/playwright install-deps chromium
+   sudo mkdir -p /etc/codex
+   sudo ln -s "$(realpath ~/dotfiles/codex/config.toml)" /etc/codex/config.toml
+   ```
+3. `exit` で Mac に戻り、`devvm doctor --base` を実行します。認証・Herdr・SonarQube は検査対象外です。
+4. `FAIL` がなければ `orb stop dev-base` で停止します。
+
+## プロジェクト VM の作成（Mac）
+
+Mac で `cd ~/project/example` を実行し、`git remote get-url origin` で複製元を確認します。`.worktreeinclude` があれば、VM に渡すファイルも確認します。`devvm up` は初回に `origin` からクローンし、指定された Git 管理外のファイルを取り込みます。既存ファイルは上書きしません。
+
+**信頼できるプロジェクトにだけ使ってください。** SSH エージェントを転送します。VM 側の GitHub CLI が未認証で、Mac 側でトークンを取得できる場合は、`devvm up` がそのトークンを VM に渡します。VM 内のエージェントもこれらの権限を使えます。
+
+```bash
+devvm up
+```
+
+最後に表示される VM 名とリポジトリの場所を確認します。VM 名は Mac のディレクトリ名を小文字にし、英数字とハイフン以外をハイフンに置き換えたものです。
+
+## 既存 VM の更新（Mac）
+
+- 起動中の VM に公開済みの変更を適用するには `devvm update` を実行します。対象は稼働中の `dev-base` と Herdr に登録した管理対象の VM です。プロジェクトを一つだけ指定する操作ではありません。
+- 停止中のプロジェクト VM は、Mac の対象リポジトリで次に `devvm up` を実行したときに更新します。停止中の複製元自体を更新する場合は `orb start dev-base` の後に `devvm update` を実行します。
+- 更新元は Mac の dotfiles の `origin/main` です。未公開の変更は反映されません。プロジェクトのソースコードも更新しません。
+- `scripts/agy-linux` を追加・変更した版を適用すると、未導入の VM に Antigravity CLI（`agy`）が入ります。配布ファイルの SHA-512 を照合し、既存の `agy` は置き換えません。
+
+## 本人ログイン（プロジェクト VM）
+
+Mac で `orb -m example` を実行し、VM のシェルで次の操作を行います。ブラウザでの承認は Mac で行い、認証コードは本人が元の CLI にだけ入力します。
+
+| CLI | 状態の確認 | 未認証の場合 |
+|---|---|---|
+| Claude Code | `claude auth status` | `claude auth login` |
+| Codex | `codex login status` | `codex login --device-auth` |
+| Antigravity | `agy login --status` | `agy login --no-browser` で表示された URL を Mac で開き、認証コードを VM に入力 |
+| GitHub CLI | `gh auth status --active --hostname github.com` | `gh auth login --hostname github.com` |
+
+ログイン後は `exit` で Mac に戻ります。OMP のプロバイダー認証はこの診断には含まれません。
+
+## 診断（Mac）
+
+```bash
+cd ~/project/example
+devvm doctor
+```
+
+`FAIL` がなく終了コードが `0` なら診断は成功です。`doctor` は停止中の VM を起動せず、修復やログインもしません。AI にプロンプトは送りません。
+
+Antigravity は `agy --version`、実行前フックの設定、Playwright の設定、ログイン状態を個別に確認します。ブラウザの動作確認では、共通の Playwright MCP サーバーで `about:blank` を開きます。各 AI からの呼び出しは試しません。
+
+## エージェントの起動（Mac）
+
+1. Herdr で `example` の空いているペインを開き、VM 側で `cd ~/project/example` を実行します。
+2. Mac で `herdr --machine example pane list` を実行し、そのペインの ID を確認します。
+3. 次の例の `w1:p1` を実際の ID に置き換えます。Claude Code なら `--kind claude`、Codex なら `--kind codex` を指定します。
+
+```bash
+herdr --machine example agent start worker --kind agy --pane w1:p1
+herdr --machine example agent list
+```
+
+進捗や承認要求は起動したペインで確認します。別のエージェントを同時に使う場合は、別の空きペインと別の名前を指定します。
+
+## 日常の操作（Mac）
+
+| 目的 | 操作 |
+|---|---|
+| VM 内の変更を確認する | `orb -m example zsh -lc 'cd ~/project/example && git status -sb'` |
+| コンテナの状態を確認する | `orb -m example zsh -lc 'cd ~/project/example && docker compose ps'` |
+| SonarQube で解析する | Mac で VM と同じコミットをチェックアウトし、未コミットの変更がない状態で [sonar-quality-gate](sonarqube.md) を実行 |
+| 作業を止める | 作業中の処理を終えてから Mac の対象リポジトリで `devvm down`。再開は `devvm up` |
+
+`devvm rm` は未コミットの変更を含む VM 全体を削除します。停止には使いません。
+
+## 困ったとき
+
+| 症状 | 確認すること |
+|---|---|
+| `FAIL agy executable` | VM で `command -v agy` と `agy --version` を確認します。導入済みの版が消えた場合は、対応版の VM 内で `~/dotfiles/scripts/agy-linux` を実行します。 |
+| `FAIL Antigravity login` | プロジェクト VM で `agy login --status` を実行します。未認証なら同じ VM でログインします。 |
+| `FAIL Antigravity PreToolUse hook config` または `FAIL Antigravity Playwright config` | VM の `~/.gemini/config/plugins/dotfiles` が `~/dotfiles/antigravity/plugins/dotfiles` を指すか確認します。独自の設定があれば削除せず、差分を確認します。 |
+| `Herdr: registered but API socket missing` | VM で `systemctl --user status herdr.service` を確認します。 |
+| `FAIL SonarQube (Mac)` | [Mac 側の起動手順](sonarqube.md)を確認します。VM の隔離を解除する必要はありません。 |
+| 更新が途中で止まった | VM の `~/dotfiles` で `git status -sb` を確認します。変更を保全して `main` をクリーンに戻し、エラーの原因を解消してから Mac で同じ操作を再実行します。 |
+
+解決しない場合は [devvm の仕様](../README.md#one-vm-per-project-devvm)と照合し、管理者に実行場所と `FAIL` の行を伝えます。認証用の URL やコード、トークンは共有しません。

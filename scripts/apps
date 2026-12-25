@@ -5,7 +5,7 @@ set -euo pipefail
 # macOS: the Brewfile (including OMP); scripts/cli-setup owns upstream CLIs.
 # Linux: those CLIs have no Brewfile, so Claude Code and Docker CE come from
 # their apt repos and the rest are installed per user; Copilot CLI comes from
-# Nix on both OSes. Versions follow upstream latest.
+# Nix on both OSes. The agy bootstrap is pinned for existing VMs too.
 SCRIPT_DIR="$(cd -P "$(dirname "$0")" && pwd)"
 
 if [ "$(uname)" = Darwin ]; then
@@ -14,6 +14,7 @@ if [ "$(uname)" = Darwin ]; then
 fi
 
 npm install -g @openai/codex
+"${SCRIPT_DIR}/agy-linux"
 
 # Claude Code from Anthropic's signed apt repo, latest channel to match the
 # claude-code@latest cask. nixpkgs trails releases and the read-only store

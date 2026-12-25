@@ -1,6 +1,6 @@
 #!/bin/bash
 # One OrbStack VM per project, cloned from the golden VM dev-base, where
-# claude and codex run with every permission. Run from the project's Git repo
+# Claude Code, Codex and Antigravity run. Run from the project's Git repo
 # on the Mac; the VM is named after the repo directory.
 #
 # The nftables rule `devvm allow` installs is a fence against accidents, not

@@ -62,6 +62,9 @@ fi
 check_checkout "$revision"
 export PATH="$HOME/.bun/bin:$candidate/bin:$PATH"
 unset BUN_OPTIONS
+if [[ -f scripts/agy-linux ]] && changed scripts/agy-linux; then
+	./scripts/agy-linux
+fi
 if changed bun.lock package.json tools/japanese-prose-lint tools/dclint \
 	'tools/php/composer.*' 'tools/php/laravel/composer.*' scripts/locked-deps; then
 	install_locked_deps "$PWD"

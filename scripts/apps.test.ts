@@ -1,6 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -23,6 +23,7 @@ const stubs: Record<string, string> = {
   systemctl: ":",
   id: '[ "$1" = -un ] && echo me || echo docker',
   ax: ":",
+  agy: ":",
 };
 for (const [name, body] of Object.entries(stubs)) {
   writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
@@ -34,6 +35,7 @@ mkdirSync(lists);
 writeFileSync(join(lists, "claude-code.list"), "");
 writeFileSync(join(lists, "docker.sources"), "");
 const script = join(dir, "apps");
+symlinkSync(join(import.meta.dir, "agy-linux"), join(dir, "agy-linux"));
 writeFileSync(
   script,
   readFileSync(resolve(import.meta.dir, "apps"), "utf8").replaceAll("/etc/apt/sources.list.d", lists),
@@ -61,6 +63,61 @@ test("an unset USER (cron, env -i) still reaches the docker group check", () => 
   expect(r.status).toBe(0);
 });
 
+test("Linux publishes the verified agy binary only after it runs successfully", () => {
+  const guest = mkdtempSync(join(dir, "agy-install-"));
+  const installed = join(guest, ".local/bin/agy");
+  const archive = join(guest, "fixture.tar.gz");
+  writeFileSync(
+    join(guest, "antigravity"),
+    '#!/bin/sh\n[ "$1" = --version ] && [ "$BROKEN" != 1 ] || exit 1\necho 1.6.4\n',
+  );
+  const pack = Bun.spawnSync(["tar", "-czf", archive, "antigravity"], { cwd: guest });
+  expect(pack.exitCode, pack.stderr.toString()).toBe(0);
+  const digest = createHash("sha512").update(readFileSync(archive)).digest("hex");
+  const installer = readFileSync(join(dir, "agy-linux"), "utf8").replace(/sha=[a-f0-9]{128}/g, `sha=${digest}`);
+  const installerPath = join(guest, "install");
+  writeFileSync(installerPath, installer, { mode: 0o755 });
+  for (const [name, body] of Object.entries({
+    uname: "echo x86_64",
+    curl: 'cp "$HOME/fixture.tar.gz" cli.tar.gz',
+    sha512sum: 'exec shasum -a 512 "$@"',
+  })) {
+    writeFileSync(join(guest, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  }
+  // Use the same GNU ln -T as Ubuntu when testing on macOS.
+  if (process.platform === "darwin") symlinkSync(Bun.which("gln")!, join(guest, "ln"));
+  const env = { HOME: guest, PATH: `${guest}:/usr/bin:/bin` };
+  const broken = Bun.spawnSync([installerPath], { env: { ...env, BROKEN: "1" } });
+  expect(broken.exitCode).not.toBe(0);
+  expect(existsSync(installed)).toBe(false);
+  const result = Bun.spawnSync([installerPath], { env });
+  expect(result.exitCode, result.stderr.toString()).toBe(0);
+  expect(Bun.spawnSync([installed, "--version"], { env }).stdout.toString()).toBe("1.6.4\n");
+});
+
+test("Antigravity rejects a changed download before extraction and leaves an existing CLI alone", () => {
+  const guest = mkdtempSync(join(dir, "agy-"));
+  const installed = join(guest, ".local/bin/agy");
+  for (const [name, body] of Object.entries({
+    uname: "echo aarch64",
+    curl: "echo changed >cli.tar.gz",
+    tar: 'touch "$HOME/extracted"',
+    sha512sum: 'exec shasum -a 512 "$@"',
+  })) {
+    writeFileSync(join(guest, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  }
+  const install = () =>
+    Bun.spawnSync([join(dir, "agy-linux")], { env: { PATH: `${guest}:/usr/bin:/bin`, HOME: guest } });
+  const result = install();
+  expect(result.exitCode).not.toBe(0);
+  expect(result.stdout.toString()).toContain("cli.tar.gz: FAILED");
+  expect(existsSync(join(guest, "extracted"))).toBe(false);
+  expect(existsSync(installed)).toBe(false);
+  writeFileSync(installed, "user CLI", { mode: 0o755 });
+  expect(install().exitCode).toBe(0);
+  expect(readFileSync(installed, "utf8")).toBe("user CLI");
+});
+
 test("Linux ax installation verifies checksums.txt and refuses a tampered binary", () => {
   const axDir = mkdtempSync(join(dir, "ax-"));
   const axBin = join(axDir, "bin");
@@ -68,6 +125,7 @@ test("Linux ax installation verifies checksums.txt and refuses a tampered binary
   mkdirSync(axBin);
   mkdirSync(join(axHome, ".local/bin"), { recursive: true });
   writeFileSync(join(axHome, ".local/bin/omp"), "", { mode: 0o755 });
+  writeFileSync(join(axHome, ".local/bin/agy"), "", { mode: 0o755 });
 
   const binaryBody = "#!/bin/sh\necho 0.1.25\n";
   const fixture = join(axDir, "ax-fixture");

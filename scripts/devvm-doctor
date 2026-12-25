@@ -52,6 +52,7 @@ main() {
 	for tool in bun omp claude codex tsc php-check ts-js-check; do
 		check "$tool executable" command -v "$tool"
 	done
+	check 'agy executable' timeout 10 agy --version
 	for client in agents claude codex; do
 		check "$client skill: test-design" test -s "$HOME/.$client/skills/test-design/SKILL.md"
 	done
@@ -63,9 +64,13 @@ main() {
 		check "$client PreToolUse hook config" env CLIENT="$client" jq -e \
 			'any(.hooks.PreToolUse[].hooks[]; (.command // "") | contains("deny-command-hook.ts") and endswith(env.CLIENT))' "$config"
 	done
+	local plugin=$HOME/.gemini/config/plugins/dotfiles
+	check 'Antigravity PreToolUse hook config' jq -e \
+		'any(."dotfiles-guards".PreToolUse[].hooks[]; (.command // "") | contains("antigravity/hooks/deny-command.sh"))' "$plugin/hooks.json"
 	local preset='.command == "playwright-mcp" and .args == (env.MCP_ARGS | fromjson)'
 	check 'OMP Playwright config' jq -e ".mcpServers.playwright | $preset" ~/.omp/agent/mcp.json
 	check 'Claude Playwright config' jq -e ".mcpServers.playwright | $preset" ~/.claude.json
+	check 'Antigravity Playwright config' jq -e ".mcpServers.playwright | $preset" "$plugin/mcp_config.json"
 	if timeout 10 codex mcp get playwright --json | jq -e ".enabled == true and (.transport | $preset)" >/dev/null; then
 		echo 'OK Codex Playwright config'
 	else
@@ -83,6 +88,7 @@ main() {
 	else
 		check 'Claude login' timeout 10 claude auth status
 		check 'Codex login' timeout 10 codex login status
+		check 'Antigravity login' timeout 10 agy login --status
 		check 'GitHub CLI login' timeout 10 gh auth status --active --hostname github.com
 		echo 'SKIP SonarQube in VM: run sonar-quality-gate on the Mac'
 	fi

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -79,6 +79,45 @@ fi`,
       expect(result.stdout.toString() + result.stderr.toString()).not.toContain("private response");
     }
     expect(doctor(up, 7).exitCode).toBe(1);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("guest doctor checks Antigravity config on the template and login only in projects without exposing output", () => {
+  const home = mkdtempSync(join(tmpdir(), "devvm-"));
+  try {
+    const { env, stub } = projectFixture(home);
+    const plugin = join(home, ".gemini/config/plugins/dotfiles");
+    mkdirSync(plugin, { recursive: true });
+    for (const file of ["hooks.json", "mcp_config.json"]) {
+      symlinkSync(join(import.meta.dir, "../antigravity/plugins/dotfiles", file), join(plugin, file));
+    }
+    stub("timeout", 'shift; case "$1" in agy) exec "$@" ;; *) exit 1 ;; esac');
+    stub(
+      "agy",
+      `echo private-response
+case "$*" in
+  --version) exit 0 ;;
+  "login --status") touch "$HOME/probed"; exit "$STATUS" ;;
+  *) exit 2 ;;
+esac`,
+    );
+    const doctor = (name: string, status: string) =>
+      Bun.spawnSync(["/bin/bash", join(import.meta.dir, "devvm-doctor")], {
+        env: { ...env, DEVVM_NAME: name, STATUS: status },
+      });
+    const base = doctor("dev-base", "1");
+    expect(base.stdout.toString()).toContain("OK agy executable");
+    expect(base.stdout.toString()).toContain("OK Antigravity PreToolUse hook config");
+    expect(base.stdout.toString()).toContain("OK Antigravity Playwright config");
+    expect(existsSync(join(home, "probed"))).toBe(false);
+    const project = doctor("example", "1");
+    expect(project.stdout.toString()).toContain("FAIL Antigravity login");
+    expect(project.stdout.toString() + project.stderr.toString()).not.toContain("private-response");
+    expect(doctor("example", "0").stdout.toString()).toContain("OK Antigravity login");
+    rmSync(join(plugin, "mcp_config.json"));
+    expect(doctor("dev-base", "1").stdout.toString()).toContain("FAIL Antigravity Playwright config");
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
