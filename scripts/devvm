@@ -332,12 +332,15 @@ cmd_snapshot() {
 }
 
 cmd_down() {
-	orb stop "$(vm_name "$(repo_root)")"
+	local root
+	root=$(repo_root)
+	orb stop "$(vm_name "$root")"
 }
 
 cmd_rm() {
-	local name answer id
-	name=$(vm_name "$(repo_root)")
+	local root name answer id
+	root=$(repo_root)
+	name=$(vm_name "$root")
 	read -r -p "Delete VM $name, including uncommitted work in it? [y/N] " answer
 	[[ $answer == [yY] ]] || exit 1
 	id=$(herdr machine list --json | jq -r --arg l "$name" '.. | objects | select(.label? == $l) | .id // empty' | head -1)

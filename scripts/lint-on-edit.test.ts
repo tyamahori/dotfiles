@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -161,4 +161,45 @@ test("workflow findings from zizmor alone are attributed to zizmor rather than a
   expect(parsed.decision).toBe("block");
   expect(parsed.reason).toStartWith("zizmor found issues");
   expect(parsed.reason).toContain("zizmor security issue");
+});
+
+// Compose files have two checks with different needs: dclint needs node, the canonical
+// check needs yq. Either one missing must not silence the other or leak a launcher error.
+test("a Compose edit reports the canonical check alone when dclint cannot run, and nothing when neither can", () => {
+  home = mkdtempSync(join(tmpdir(), "lint-on-edit-"));
+  const tools = join(home, "tools");
+  const withYq = join(home, "with-yq");
+  mkdirSync(tools);
+  mkdirSync(withYq);
+  // The hook's own needs, but neither node nor yq.
+  for (const tool of ["bash", "cat", "jq", "dirname", "basename", "head", "sed", "env"]) {
+    const path = Bun.which(tool);
+    if (path === null) throw new Error(`${tool} is not on PATH`);
+    symlinkSync(path, join(tools, tool));
+  }
+  writeFileSync(join(withYq, "yq"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  const dclint = join(home, "dotfiles/tools/dclint/node_modules/.bin/dclint");
+  const canonical = join(home, "dotfiles/scripts/compose-canonical-check");
+  mkdirSync(dirname(dclint), { recursive: true });
+  mkdirSync(dirname(canonical), { recursive: true });
+  writeFileSync(canonical, "#!/bin/sh\necho 'short syntax'\nexit 1\n", { mode: 0o755 });
+  const compose = join(home, "proj/compose.yaml");
+  mkdirSync(dirname(compose));
+  writeFileSync(compose, "services: {}\n");
+  const edit = (path: string) => {
+    const r = Bun.spawnSync([hook], {
+      env: { PATH: path, HOME: home ?? "" },
+      stdin: Buffer.from(JSON.stringify({ tool_input: { file_path: compose } })),
+    });
+    const out = r.stdout.toString();
+    return { status: r.exitCode, reason: out === "" ? "" : (JSON.parse(out) as { reason: string }).reason };
+  };
+  const canonicalOnly = { status: 0, reason: expect.stringMatching(/found issues[^\n]*\nshort syntax$/) };
+
+  // dclint is not installed at all.
+  expect(edit(`${withYq}:${tools}`)).toEqual(canonicalOnly);
+  // dclint is installed, node is not: its launcher error is not a finding.
+  writeFileSync(dclint, "#!/usr/bin/env node\n", { mode: 0o755 });
+  expect(edit(`${withYq}:${tools}`)).toEqual(canonicalOnly);
+  expect(edit(tools)).toEqual({ status: 0, reason: "" });
 });

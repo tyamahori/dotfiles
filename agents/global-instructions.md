@@ -194,8 +194,7 @@ Without a Git toplevel, skip the copy and say so.
 
 Plannotator is the persistent review surface for plans, diffs, and
 stakeholder HTML. For live terminal diff review with `hunk`, join with
-`hunk-review`, address the user's comments before completion, and never delete
-them. Offer a
+`hunk-review` and address the user's comments before completion. Offer a
 walkthrough after non-trivial implementation. Publish finished pages to
 stakeholders as Claude artifacts; repository IR/Markdown stays the source of
 truth.

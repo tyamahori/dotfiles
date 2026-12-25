@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import { existsSync, lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { denyCommand } from "./command-policy.ts";
 import { skillDirectories } from "./skill-directories.ts";
+import { SLACK_NOTICE } from "./slack-notice.ts";
 
 // Facts the agent instructions and skills restate from code. Each test compares
 // the sentence with its source, so the sentence cannot outlive a change there.
@@ -142,4 +144,28 @@ test("defaults quoted in the guides and task-briefing are the constants the scri
   const limit = constant("scripts/agent-eval-core.ts", "MAX_TIMEOUT_SECONDS");
   const preset = constant("scripts/agent-eval-core.ts", "DEFAULT_TIMEOUT_SECONDS");
   expect(evalGuide).toContain(`（1〜${limit}、既定は${preset}）`);
+});
+
+test("the Slack notice the instructions quote is the one the hook requires", () => {
+  const quoted = /Slack posts on my behalf end exactly with\s+`([^`]+)`/.exec(
+    read("agents/global-instructions.md"),
+  )?.[1];
+  expect(quoted).toBe(SLACK_NOTICE);
+});
+
+test("the map of the three layers names the hosts the shared instructions name", () => {
+  const hosts = (text: string | undefined) => sorted((text ?? "").split(/、|, | and /).map((host) => host.trim()));
+  const shared = /^Shared by (.+)\.$/m.exec(read("agents/global-instructions.md"))?.[1];
+  const map = /^このマシンのエージェント（([^）]+)）/m.exec(read("docs/software-engineering.md"))?.[1];
+  expect(hosts(map)).toEqual(hosts(shared));
+  expect(hosts(shared).length).toBeGreaterThan(3);
+});
+
+// Sentences cut from the always-loaded text because a command rule says the same thing at
+// the moment it matters. If a rule goes, its sentence has to come back.
+test("rules that replaced instruction sentences still deny on every host and say what to do instead", () => {
+  for (const client of ["claude", "codex", "omp", "agy"] as const) {
+    expect(denyCommand("hunk session comment clear", client)).toContain("leave it in place");
+    expect(denyCommand("python3 script.py", client)).toContain("uv run script.py");
+  }
 });

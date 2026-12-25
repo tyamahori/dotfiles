@@ -138,10 +138,11 @@ Kiro desktop app without closing the terminal.
 
 Run `./scripts/nix-setup` and `./scripts/link`, then `reload` in existing shells
 or open a new pane. `scripts/link` links `starship/starship.toml` to
-`~/.config/starship.toml`. Ghostty/Herdr and font settings need no changes;
-the prompt uses plain-text symbols rather than Nerd Font icons.
+`~/.config/starship.toml`. The Git and status segments use plain-text symbols;
+the usage labels use Symbols Nerd Font icons, with plain-text fallbacks in the
+Antigravity app's built-in terminal.
 
-The three lines show:
+The prompt shows three parts:
 
 1. Directory (repository name in bold), branch, and Git state: `+N` staged,
    `!N` modified, `?N` untracked, `-N` deleted, `rN` renamed, plus
@@ -150,11 +151,12 @@ The three lines show:
    `direnv:not allowed` / `direnv:denied` appears only when the directory's
    `.envrc` needs `direnv allow`, and `task` marks a directory with a
    `Taskfile.yml`.
-2. Claude/Codex usage from OMP snapshots, cached for 60 seconds. Claude's
+2. Agent usage from OMP snapshots, cached for 60 seconds, one row per pool
+   that has a snapshot (Claude personal, Claude team, Codex, Grok, agy). Claude's
    `F`/`A`/`S` are Fable weekly/all-model weekly/session windows; Codex shows
    its primary window. Parentheses show time until reset, and `*` marks
    snapshots older than one hour. Usage turns yellow at 50% and red at 80%.
-   Without available snapshots, this line is empty.
+   Without available snapshots, this part is empty.
 3. `exit:N` on failure, `pipe:…` for failed pipeline stages, duration for
    commands taking at least two seconds, and the input marker. The current
    time (`HH:MM`) sits at the right edge of this line. Commands running 45
