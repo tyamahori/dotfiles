@@ -1505,7 +1505,7 @@ duplicate silently shadows the brew copy and forks behavior.
   On Linux, Nix installs the 1Password CLI (`op`). `update-tools` tracks
   the version in nixpkgs-unstable; `devvm update` installs the published
   revision. Sign in only in a project VM, never in the template.
-  Both platforms get `aws2-wrap`, `rclone`, GnuPG 2.5, NSS tools (`certutil`),
+  Both platforms get `aws2-wrap`, `rclone`, LazySQL (`lazysql`), GnuPG 2.5, NSS tools (`certutil`),
   OpenSSL 4.1, WebP, LZ4, XZ, Zstandard and JDK 27.
   On Linux the profile also supplies `git-wt`, `runn`, `devbox`, `kubectl`, `docker-compose`,
   `ctx7`, `opensrc`, `intelephense`, `typescript-language-server`, `trafilatura`
