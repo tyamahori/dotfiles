@@ -7,6 +7,6 @@
     "zsh-autosuggestions", "zsh-completions", "zsh-syntax-highlighting"
   ],
   "darwin": ["aws2-wrap", "gnupg_25_experimental", "jdk27", "libwebp", "lz4", "mas", "nss_latest", "openssl_4_1", "pinentry-curses", "rclone", "xz", "zstd"],
-  "linux": ["node-gyp", "sqlite", "unzip"],
+  "linux": ["_1password-cli", "node-gyp", "sqlite", "unzip"],
   "x86_64-linux": ["ast-grep", "ffmpeg"]
 }

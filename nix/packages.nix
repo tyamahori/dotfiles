@@ -24,6 +24,10 @@ let
           --replace-fail "#!${p.python3.interpreter}" "#!${p.python3.interpreter} -I"
       '';
     }
+    else if name == "_1password-cli" then (import inputs.nixpkgs {
+      inherit system;
+      config.allowUnfreePackages = [ "1password-cli" ];
+    })._1password-cli
     else if name == "mas" then inputs.masPkgs.legacyPackages.${system}.mas
     else if name == "jdk27" then p.linkFarm "jdk27-profile" {
       bin = "${p.jdk27.home}/bin";

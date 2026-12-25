@@ -1487,6 +1487,9 @@ duplicate silently shadows the brew copy and forks behavior.
   `nix/packages.nix` selects recipes and `nix/flake.lock` pins them. Run
   `./scripts/nix-setup` and open a new shell. The default Nix profile stays
   separate. `update-tools` keeps old generations and does not run Nix GC.
+  On Linux, Nix installs the 1Password CLI (`op`). `update-tools` tracks
+  the version in nixpkgs-unstable; `devvm update` installs the published
+  revision. Sign in only in a project VM, never in the template.
   On macOS, Nix also supplies `aws2-wrap`, `rclone`, GnuPG 2.5, NSS tools
   (`certutil`), OpenSSL 4.1, WebP, LZ4, XZ and Zstandard.
   GnuPG uses a macOS dialog by default. For
