@@ -1,8 +1,11 @@
 import { afterAll, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { createInterface } from "node:readline";
 import { stripVTControlCharacters } from "node:util";
 
 const zsh = Bun.which("zsh");
@@ -214,6 +217,82 @@ test.skipIf(process.platform !== "darwin" || process.getuid?.() === 0)(
     expect(start("-il")).toBe("integration");
   },
 );
+
+const canRunPhp = zsh && Bun.which("php") && process.getuid?.() !== 0;
+test.skipIf(!canRunPhp)("Mac and devvm PHP servers use distinct ports and leave CLI settings alone", async () => {
+  const home = join(dir, "php");
+  const root = join(home, "public files");
+  mkdirSync(root, { recursive: true });
+  symlinkSync(resolve(import.meta.dir, ".."), join(home, "dotfiles"));
+  const shell = readFileSync(resolve(import.meta.dir, "../dotfiles/.zshenv"), "utf8");
+  if (process.platform === "darwin") {
+    writeFileSync(join(home, ".zshenv"), shell);
+  } else {
+    const state = join(home, ".local/state/devvm");
+    mkdirSync(state, { recursive: true });
+    writeFileSync(join(state, "applied"), "release");
+    writeFileSync(join(home, ".zshenv"), shell.replaceAll("/run/orbstack", home));
+  }
+  writeFileSync(
+    join(root, "index.php"),
+    `<?php
+    trigger_error('server diagnostic', E_USER_WARNING);
+    echo json_encode([
+      getenv('PHP_CLI_SERVER_WORKERS'), ini_get('memory_limit'), $_SERVER['SERVER_PORT'],
+      ob_get_length(), isset($_ENV['HOME']), $_REQUEST, $_COOKIE['cookie']
+    ]);`,
+  );
+  const env = { HOME: home, PATH: Bun.env.PATH, PHP_MEMORY_LIMIT: "96M" };
+  const run = (cmd: string) => Bun.spawnSync([zsh!, "--no-globalrcs", "-c", cmd], { env });
+  const cli = `php -r 'echo json_encode([getenv("PHP_CLI_SERVER_WORKERS"), php_ini_loaded_file()]);'`;
+  const native = run(`command ${cli}`);
+  expect(native.exitCode).toBe(0);
+  expect(run(cli).stdout).toEqual(native.stdout);
+
+  const start = async (workers: string | undefined, check: (url: string) => Promise<void>) => {
+    const server = spawn(zsh!, ["--no-globalrcs", "-c", 'php -S -t "$1"', "_", root], {
+      env: { ...env, PHP_CLI_SERVER_WORKERS: workers },
+      detached: true,
+    });
+    try {
+      const lines = createInterface({ input: server.stderr });
+      const [line] = await once(lines, "line", { signal: AbortSignal.timeout(3000) });
+      const url = /http:\/\/127\.0\.0\.1:[1-9]\d*/.exec(line)?.[0];
+      if (!url) throw new Error(line);
+      await check(url);
+    } finally {
+      if (server.exitCode === null && server.signalCode === null) {
+        process.kill(-server.pid!, "SIGINT");
+        await once(server, "exit");
+      }
+    }
+  };
+  await start(undefined, (first) =>
+    start("2", async (second) => {
+      expect(first).not.toBe(second);
+      for (const [url, workers] of [
+        [first, "4"],
+        [second, "2"],
+      ]) {
+        const response = await fetch(`${url}/?query=yes`, {
+          method: "POST",
+          body: new URLSearchParams({ form: "yes" }),
+          headers: { Cookie: "cookie=separate" },
+          signal: AbortSignal.timeout(1000),
+        });
+        expect(await response.json()).toEqual([
+          workers,
+          "96M",
+          new URL(url).port,
+          0,
+          false,
+          { query: "yes", form: "yes" },
+          "separate",
+        ]);
+      }
+    }),
+  );
+});
 
 test.skipIf(!zsh)("Codex shells share a temporary uv cache within a thread without changing the host cache", () => {
   const home = join(dir, "codex-home");

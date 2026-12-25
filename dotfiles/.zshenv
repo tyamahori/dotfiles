@@ -18,6 +18,23 @@ fi
 # agent_pane_busy. Must run before the Kiro pre block in .zprofile.
 [[ $TERM_PROGRAM == herdr ]] && export Q_TERM_DISABLED=1
 
+# Only direct `php -S` launches on macOS and in managed guests, including `zsh -lc`.
+if (( EUID != 0 )) && [[ $OSTYPE == darwin* || ( -d /run/orbstack && -f $HOME/.local/state/devvm/applied ) ]]; then
+  php() {
+    if [[ ${1-} != -S ]]; then
+      command php "$@"
+      return
+    fi
+    shift
+    # Bind port zero directly: reserving and releasing a port first would race.
+    if (( $# == 0 )) || [[ $1 == -* ]]; then
+      set -- 127.0.0.1:0 "$@"
+    fi
+    PHP_CLI_SERVER_WORKERS=${PHP_CLI_SERVER_WORKERS:-4} \
+      command php -c "$HOME/dotfiles/tools/php/devvm-server.ini" -S "$@"
+  }
+fi
+
 # Standalone apphosts cannot discover the SDK in the Nix store via PATH.
 if [[ -z $DOTNET_ROOT && -x $HOME/.local/state/nix/profiles/dotfiles/share/dotnet/dotnet ]]; then
   export DOTNET_ROOT="$HOME/.local/state/nix/profiles/dotfiles/share/dotnet"

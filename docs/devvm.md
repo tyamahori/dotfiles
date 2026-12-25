@@ -38,6 +38,17 @@ devvm up
 
 最後に表示される VM 名とリポジトリの場所を確認します。VM 名は Mac のディレクトリ名を小文字にし、英数字とハイフン以外をハイフンに置き換えたものです。
 
+### PHP の開発サーバーを起動する
+
+Mac と devvm では、zsh から同じ設定で PHP の開発サーバーを起動できます。プロジェクトのディレクトリで `php -S -t public` を実行すると、`127.0.0.1` の空きポートで起動します。端末に表示された URL は、起動した側のブラウザで開いてください。Mac と VM の `127.0.0.1` は別です。停止は `Ctrl+C` です。
+
+- ポートを固定するには `php -S 127.0.0.1:8080 -t public` と指定します。`-t` を省くと、現在のディレクトリが公開対象になります。
+- ワーカー数の既定値は `4` です。起動時に `PHP_CLI_SERVER_WORKERS=2 PHP_MEMORY_LIMIT=128M php -S -t public` のように変更できます。
+- [サーバー共通の ini](../tools/php/devvm-server.ini) は PHP 8.3 以上が対象です。PHP のエラーはレスポンスに含めず、非推奨の警告も端末に記録します。
+- この設定は `php` の最初の引数が `-S` のときだけ使います。通常の CLI や Composer には適用しません。PHP 本来の設定で起動するには `command php -S 127.0.0.1:0 -t public` を使います。
+
+[PHP の本番用設定例](https://github.com/php/php-src/blob/php-8.6.1/php.ini-production) に合わせて、リクエストの処理、出力バッファ、セッション Cookie の扱いを設定しています。開発中の変更をすぐに反映するため、OPcache はリクエストごとに更新を確認します。キャッシュ容量は PHP の既定値を使います。ローカルの HTTP 接続では Cookie の `Secure` 属性を強制しません。
+
 ### Playwright Dashboard を開く
 
 `devvm up` が表示した URL（例：`https://dashboard.example.orb.local/`）を Mac のブラウザで開きます。VM 内で Playwright のセッションを開始すると、Dashboard に表示されます。プロジェクトのアプリやデータベースは別途起動してください。
