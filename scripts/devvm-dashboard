@@ -20,7 +20,7 @@ control() { ssh -S "$ctl" -O "$1" "$name@orb" >/dev/null 2>&1; }
 https() { curl -q --noproxy '*' -fsS -m 3 "$@" "https://$host/index.html"; }
 healthy() {
 	[[ -n $id && -S $ctl ]] && control check &&
-		https 2>/dev/null | grep -Fq '<script data-devvm-ime="2" type="module"'
+		https 2>/dev/null | grep -Fq '<script data-devvm-dashboard="3" type="module"'
 }
 
 stop_tunnel() {
@@ -125,6 +125,12 @@ pem=$(openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj /CN=devvm -keyou
 # shellcheck disable=SC2016 # expanded by the guest
 runtime=$(printf '%s\n' "$pem" | orb run -m "$name" -p=false bash -ec '
 	umask 077
+	# Chromium chooses the screencast pixel density at launch, not on attach.
+	config=$HOME/.playwright/cli.config.json
+	if [[ ! -e $config && ! -L $config ]]; then
+		mkdir -p "${config%/*}"
+		(set -C; printf "%s\n" "$4" >"$config")
+	fi
 	# The CLI forks a Dashboard process. Stop the whole service on recovery,
 	# not just its parent, or the next show will find a stale singleton.
 	if systemctl --user is-active --quiet devvm-dashboard.service; then
@@ -138,7 +144,8 @@ runtime=$(printf '%s\n' "$pem" | orb run -m "$name" -p=false bash -ec '
 	systemd-run --user --quiet --collect --unit=devvm-dashboard \
 		-p RuntimeDirectory=devvm-dashboard --working-directory="$HOME/project/$2" \
 		zsh -lc "exec node $d/server.mjs $d/socket"
-	echo "$d"' _ "$(<"${0%/*}/devvm-dashboard.mjs")" "$name" "$(<"${0%/*}/devvm-dashboard-ime.mjs")")
+	echo "$d"' _ "$(<"${0%/*}/devvm-dashboard.mjs")" "$name" "$(<"${0%/*}/devvm-dashboard-ime.mjs")" \
+	"$(<"${0%/*}/../tools/playwright/devvm-cli.json")")
 [[ $runtime =~ ^/run/user/[0-9]+/devvm-dashboard$ ]]
 trap 'stop; if guest_running; then orb run -m "$name" systemctl --user stop devvm-dashboard.service; fi' EXIT
 port=$(bun -e 'const s = Bun.listen({hostname:"127.0.0.1", port:0, socket:{data(){}}}); console.log(s.port); s.stop()')

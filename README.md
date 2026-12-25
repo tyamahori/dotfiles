@@ -1229,6 +1229,10 @@ socket, check `systemctl --user status herdr.service` in the VM.
 Open the printed `https://dashboard.<repo>.orb.local/` URL on the Mac.
 For Japanese input, select the tab, enable interactive mode and click the
 remote field. The Mac IME handles conversion; only committed text goes to the VM.
+New `playwright-cli` Chromium sessions stream at twice the pixel density
+without changing the page layout. `devvm up` seeds the VM's
+`~/.playwright/cli.config.json` only if absent. The launch flag applies to
+all CLI browsers; see [the VM guide](docs/devvm.md) for existing settings.
 This requires OrbStack Docker, automatic HTTPS and LAN domain sharing off.
 The first run may pull the pinned nginx image. A relay failure leaves the VM
 usable; `devvm doctor` checks the connection and `devvm up` retries it.

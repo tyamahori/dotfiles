@@ -86,7 +86,7 @@ function prepareDashboard(bundle) {
   const image = "(0,V.jsx)(`img`,{ref:g,id:`display`";
   const patched = replaceOnce(focused, image, `d&&A&&imeInput(V.jsx,e._client,A),${image}`);
   writeFileSync(asset, `${focusIME}\n${imeInput}\n${patched}`);
-  writeFileSync(index, replaceOnce(html, "<script type=", '<script data-devvm-ime="2" type='));
+  writeFileSync(index, replaceOnce(html, "<script type=", '<script data-devvm-dashboard="3" type='));
   return fileURLToPath(dir);
 }
 
@@ -100,9 +100,15 @@ if (process.argv[1]?.endsWith("/entry/dashboardApp.js")) {
         'const dashboardDir = libPath("vite", "dashboard");',
         `const dashboardDir = ${JSON.stringify(prepareDashboard(url))};`,
       );
+      // Keep recording dimensions and CSS click coordinates independent of the live raster.
+      const stream = replaceOnce(
+        source,
+        "size: { width: 1280, height: 800 },\n          ...this._recordingPath",
+        "size: this._recordingPath ? { width: 1280, height: 800 } : { width: 2560, height: 1600 },\n          ...this._recordingPath",
+      );
       const keydown = "async keydown(params2) {";
       loaded.source = replaceOnce(
-        source,
+        stream,
         keydown,
         `async insertText({ page, origin, text }) {
         if (page !== pageId(this._page) || origin !== new URL(this._page.url()).origin) return;
