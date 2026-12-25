@@ -65,7 +65,12 @@ test("doctor requires a single UP response on the Mac for projects only", () => 
   printf '[{"name":"%s","state":"running","config":{"isolated":true,"isolate_network":true}}]' "$VM"
 fi`,
     );
-    stub("curl", `touch "$HOME/probed"; echo "$RESPONSE"; exit "$CODE"`);
+    stub(
+      "curl",
+      `touch "$HOME/probed"
+[[ \${!#} == https://sonarqube.local/api/system/status ]] || { echo '<html>308 Permanent Redirect</html>'; exit 0; }
+echo "$RESPONSE"; exit "$CODE"`,
+    );
     function doctor(response: string, code = 0, base = false) {
       return Bun.spawnSync([devvm, "doctor", ...(base ? ["--base"] : [])], {
         cwd,

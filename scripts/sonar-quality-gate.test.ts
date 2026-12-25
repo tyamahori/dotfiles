@@ -203,6 +203,7 @@ function localGate() {
   f.stub(
     "docker",
     `[[ $1 == run ]] || exit 0
+printf '%s\\n' "$@" > "$HOME/args"
 echo "scanner log"
 for arg in "$@"; do
   case $arg in
@@ -214,7 +215,8 @@ exit "\${SCAN_EXIT:-0}"`,
   );
   f.stub(
     "curl",
-    `case "$*" in
+    `echo "\${!#}" >> "$HOME/urls"
+case "$*" in
   *api/ce/task*|*api/qualitygates/*)
     [[ $* != *"$SONAR_TOKEN"* && $(</dev/stdin) == "Authorization: Bearer $SONAR_TOKEN" ]] || exit 1
     echo "$*" >> "$HOME/requests" ;;
@@ -231,11 +233,28 @@ esac`,
   return f;
 }
 
+test("Mac defaults to HTTPS for the API and reaches the scanner's server inside Compose", () => {
+  const f = localGate();
+  try {
+    expect(f.run([], { ...localEnv, SONAR_HOST_URL: "" }).exitCode).toBe(0);
+    const urls = readFileSync(join(f.home, "urls"), "utf8").trim().split("\n");
+    expect(urls).toContain("https://sonarqube.local/api/system/status");
+    expect(urls).toContain("https://sonarqube.local/api/qualitygates/project_status");
+    for (const url of urls) expect(url).toStartWith("https://sonarqube.local/api/");
+    const args = readFileSync(join(f.home, "args"), "utf8");
+    expect(args).toContain("--network\nsonarqube_default\n");
+    expect(args).toContain("-e\nSONAR_HOST_URL=http://server:9000\n");
+  } finally {
+    f.cleanup();
+  }
+});
+
 test("local Mac gate waits less than five seconds to recheck and follows this scan's analysis ID", () => {
   const f = localGate();
   try {
-    const result = f.run([], localEnv);
+    const result = f.run([], { ...localEnv, COMPOSE_PROJECT_NAME: "local-analysis" });
     expect(result.exitCode).toBe(0);
+    expect(readFileSync(join(f.home, "args"), "utf8")).toContain("--network\nlocal-analysis_default\n");
     expect(result.stdout.toString()).toBe("sonar-quality-gate: passed (my-key)\n");
     expect(Number(readFileSync(join(f.home, "delays"), "utf8"))).toBeLessThan(5);
     expect(readFileSync(join(f.home, "requests"), "utf8")).toContain("analysisId=analysis-1");
@@ -285,6 +304,8 @@ test("on the Mac the scanner runs in a container that also mounts a Git director
       .stdout.toString()
       .trim();
     expect(args).toContain(`${realGitDir}:${realGitDir}:ro\n`);
+    expect(args).toContain("-e\nSONAR_HOST_URL\n");
+    expect(args).not.toContain("--network");
     expect(args).toContain("sonarsource/sonar-scanner-cli\n");
   } finally {
     f.cleanup();

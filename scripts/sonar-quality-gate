@@ -3,7 +3,6 @@ set -euo pipefail
 
 DOTFILES_ROOT=${DOTFILES_ROOT:-"$HOME/dotfiles"}
 COMPOSE_FILE="$DOTFILES_ROOT/sonarqube/compose.yaml"
-SONAR_HOST_URL=${SONAR_HOST_URL:-http://sonarqube.local}
 TOKEN_SERVICE=dotfiles-sonarqube-token
 ADMIN_SERVICE=dotfiles-sonarqube-admin
 TOKEN_ACCOUNT=${USER:-local-user}
@@ -22,6 +21,11 @@ require() {
 }
 
 os=$(uname -s)
+if [[ $os == Darwin ]]; then
+	SONAR_HOST_URL=${SONAR_HOST_URL:-https://sonarqube.local}
+else
+	SONAR_HOST_URL=${SONAR_HOST_URL:-http://sonarqube.local}
+fi
 issue_name=
 if [[ ${1:-} == --issue-token ]]; then
 	issue_name=${2:-}
@@ -39,7 +43,7 @@ start_server() {
 
 	docker compose -f "$COMPOSE_FILE" up -d
 
-	if [[ $SONAR_HOST_URL == http://sonarqube.local ]]; then
+	if [[ $SONAR_HOST_URL == https://sonarqube.local || $SONAR_HOST_URL == http://sonarqube.local ]]; then
 		local domain_registration
 		for _ in {1..5}; do
 			domain_registration=$(dscacheutil -q host -a name sonarqube.local || true)
@@ -316,14 +320,18 @@ if [[ $os == Darwin ]]; then
 	fi
 	# The Git directory is mounted too because a worktree's lives outside it.
 	git_dir=$(git -C "$project_root" rev-parse --path-format=absolute --git-common-dir)
-	scanner=(docker run --rm --platform "$platform" -e SONAR_HOST_URL -e SONAR_TOKEN
+	scanner=(docker run --rm --platform "$platform" -e SONAR_TOKEN
 		-v "$project_root:$project_root:ro" -v "$git_dir:$git_dir:ro"
 		-v "$cache:/opt/sonar-scanner/.sonar/cache")
-	if [[ $SONAR_HOST_URL == http://sonarqube.local ]]; then
+	if [[ $SONAR_HOST_URL == https://sonarqube.local || $SONAR_HOST_URL == http://sonarqube.local ]]; then
 		report=$scratch/report-task.txt
 		touch "$report"
-		scanner+=(-v "$report:/tmp/report-task.txt")
+		# The scanner JVM doesn't share the Mac's trust store for OrbStack HTTPS.
+		scanner+=(--network "${COMPOSE_PROJECT_NAME:-sonarqube}_default" -e SONAR_HOST_URL=http://server:9000
+			-v "$report:/tmp/report-task.txt")
 		gate_args=(-Dsonar.qualitygate.wait=false -Dsonar.scanner.metadataFilePath=/tmp/report-task.txt)
+	else
+		scanner+=(-e SONAR_HOST_URL)
 	fi
 	scanner+=(-w "$project_root" "$image")
 else

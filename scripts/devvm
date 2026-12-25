@@ -330,11 +330,11 @@ cmd_doctor() {
 			echo 'FAIL Herdr: registered but pane list failed'
 			rc=1
 		fi
-		if curl -q --noproxy '*' -fsS -m 5 http://sonarqube.local/api/system/status 2>/dev/null |
+		if curl -q --noproxy '*' -fsS -m 5 https://sonarqube.local/api/system/status 2>/dev/null |
 			jq -se 'length == 1 and .[0].status == "UP"' >/dev/null 2>&1; then
 			echo 'OK SonarQube (Mac): UP'
 		else
-			echo 'FAIL SonarQube (Mac): HTTP unavailable or status not UP'
+			echo 'FAIL SonarQube (Mac): HTTPS unavailable or status not UP'
 			rc=1
 		fi
 		if bash "$DOTFILES_ROOT/scripts/devvm-dashboard" doctor "$name"; then

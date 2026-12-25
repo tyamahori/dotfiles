@@ -90,12 +90,13 @@ commandはGit repository内のどのdirectoryから実行してもよい。
 Git rootを検出して、次の処理を順に行う。
 
 1. OrbStackでSonarQube Serverを起動する。
-2. `http://sonarqube.local`が応答するまで待つ。
+2. Macから`https://sonarqube.local`が応答するまで待つ。
 3. 初回にadmin passwordとanalysis tokenを生成してmacOS Keychainへ保存する（保存済みtokenが無効になっていた場合は再生成する）。
 4. 未作成のprojectをlocal Serverへ登録する。
 5. OrbStackのContainerでSonarScanner CLIを実行し、Quality Gateの判定を最大300秒待つ。
 
-Macから`http://sonarqube.local`に接続するときは、`sonar-quality-gate`が0.5秒ごとに処理状況を確認する。
+ScannerはComposeのネットワーク内で`http://server:9000`に直接接続する。Macが信頼するOrbStackの証明書をScannerに追加する必要はない。
+Macでは`sonar-quality-gate`が`https://sonarqube.local`で0.5秒ごとに処理状況を確認する。
 同じprojectの解析が重なっても、今回の解析IDに対する判定が`OK`の場合だけ成功する。
 Linuxからの実行や別のURLへの接続では、Scannerが判定を待つ。
 
@@ -156,7 +157,7 @@ Linuxではサーバーを起動せず、`SONAR_TOKEN`、未設定なら`~/.conf
 DashboardはOrbStackのlocal domainから開く。
 
 ```bash
-open http://sonarqube.local
+open https://sonarqube.local
 ```
 
 通常はcredentialを表示しない。
@@ -211,7 +212,7 @@ docker compose -f ~/dotfiles/sonarqube/compose.yaml logs --tail=100 server
 稼働状態はHTTP APIでも確認できる。
 
 ```bash
-curl -fsS http://sonarqube.local/api/system/status | jq
+curl -fsS https://sonarqube.local/api/system/status | jq
 ```
 statusが`UP`なら正常である。
 
