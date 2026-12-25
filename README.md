@@ -1204,6 +1204,25 @@ the VM is usable by its agents: the forwarded SSH agent, the claude and codex
 logins copied from dev-base, the Mac's GitHub CLI token, the gitignored files
 listed in `.worktreeinclude`, and the SonarQube analysis token.
 
+### Project VM snapshots (OrbStack 2.3+)
+
+Run these from the project's Git checkout on the Mac. Stop the VM first for
+a consistent disk snapshot. A live snapshot recovers like a power loss.
+
+```bash
+devvm down
+devvm snapshot before-upgrade
+devvm snapshots
+devvm up
+```
+
+To roll back, save any work you want to keep **outside the VM** first.
+`devvm restore before-upgrade` asks for confirmation in a terminal, stops
+the VM and replaces its disk, including uncommitted work and local credentials.
+It keeps the snapshot and leaves machine settings unchanged. Run `devvm up`
+to restart the VM and refresh the allowed addresses. Older machines may need
+a clone before they support snapshots.
+
 ## Maintenance
 
 ```bash

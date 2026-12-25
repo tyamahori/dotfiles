@@ -27,6 +27,9 @@ usage() {
 		usage: devvm base   create the golden VM dev-base
 		       devvm up     create/start this repo's VM, clone, register with Herdr, allow
 		       devvm allow  re-resolve allowed domains and reload the VM's firewall
+		       devvm snapshot NAME  save this VM's disk state
+		       devvm snapshots      list this VM's snapshots
+		       devvm restore NAME   confirm, replace this VM's disk and leave it stopped
 		       devvm down   stop this repo's VM
 		       devvm rm     delete this repo's VM and its Herdr machine
 	EOF
@@ -204,6 +207,26 @@ cmd_up() {
 	echo "devvm: $name is up; repo at ~/project/$name"
 }
 
+cmd_snapshot() {
+	local root name
+	root=$(repo_root)
+	name=$(vm_name "$root")
+	[[ -n $name && $name != "$BASE" ]] || fail "not a project VM: $name"
+
+	if [[ $1 == snapshots ]]; then
+		[[ $# == 1 ]] || usage
+		orb snapshot list "$name"
+		return
+	fi
+	[[ $# == 2 && -n $2 && $2 != -* ]] || usage
+	if [[ $1 == snapshot ]]; then
+		orb snapshot create "$name" "$2"
+	else
+		[[ -t 0 ]] || fail "restore requires interactive confirmation"
+		orb snapshot restore "$name" "$2"
+	fi
+}
+
 cmd_down() {
 	orb stop "$(vm_name "$(repo_root)")"
 }
@@ -220,5 +243,6 @@ cmd_rm() {
 
 case ${1:-} in
 base | up | allow | down | rm) "cmd_$1" ;;
+snapshot | snapshots | restore) cmd_snapshot "$@" ;;
 *) usage ;;
 esac

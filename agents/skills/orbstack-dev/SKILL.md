@@ -52,6 +52,12 @@ Host networking is supported by OrbStack, but removes network isolation and
 ignores published-port mappings. Do not use it as a generic DNS fix or apply
 Docker Desktop-specific enablement instructions to OrbStack.
 
+On OrbStack 2.3+, check `orb config show` for three independent LAN settings:
+`docker.expose_ports_to_lan`, `machines.expose_ports_to_lan` and
+`network.expose_domains_to_lan`. Keep all three off for local-only development.
+Do not restart OrbStack to apply changes without approval: this stops all
+running machines and containers.
+
 ## Compose: validate, start, inspect, then change
 
 Run from the intended project with its actual file/override selection:
@@ -173,8 +179,10 @@ curl -v --max-time 10 https://<domain>/
   (`dev.orbstack.add-ca-certificates=false` opts out). Do not disable TLS
   verification as the fix or silently approve certificate installation.
 
-Lost registration after sleep/restart is only one hypothesis. If evidence
-supports it, restart only the affected service, with interruption approval
+OrbStack 2.3 fixed several domain failures, including similar container names
+and connections refused during Compose startup. Check readiness and retry
+the lookup before assuming lost registration after sleep or restart. If the
+evidence supports it, restart only the affected service, with interruption approval
 when needed. Apply changed labels with `compose up -d`, not `restart`.
 Do not edit `/etc/hosts`, reset OrbStack, or restart every project speculatively.
 `dns-sd -Q` is a streaming diagnostic: bound it or stop it explicitly.
@@ -198,6 +206,14 @@ an explicit need: they grant access to credentials or host files.
 Changing machine isolation settings requires restarting the running machine.
 OrbStack machines share a kernel; use a separate-kernel VM for actively
 malicious code. Do not promise a hard sandbox from machine isolation.
+
+On OrbStack 2.3+, use `devvm snapshot NAME` and `devvm snapshots` from the
+project checkout on the Mac. A running machine's snapshot is crash-consistent;
+stop it first with approval if a clean shutdown matters. Snapshots include
+on-disk credentials. Never automate confirmation of `devvm restore NAME`:
+it replaces the VM disk, losing later work, and leaves the machine stopped.
+Use `devvm up` afterwards to refresh the network allowlist. Older machines
+may need cloning first; do not replace them automatically.
 
 Inspect `docker system df -v` and the intended builder's `docker buildx du`
 before proposing disk cleanup. Never default to global `prune`, `down -v`,
