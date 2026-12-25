@@ -1,9 +1,9 @@
 {
   "files": {
-    "agents/global-instructions.md": 11400,
+    "agents/global-instructions.md": 11350,
     "omp/APPEND_SYSTEM.md": 2250,
     "AGENTS.md": 900
   },
   "skillDescriptions": 10300,
-  "codexDeveloperInstructions": 700
+  "codexDeveloperInstructions": 600
 }
