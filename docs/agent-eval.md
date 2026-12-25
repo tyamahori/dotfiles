@@ -66,9 +66,12 @@ agent-eval summary --since-ms 1767225600000
 | `median_pass_ms` | passした実行の所要時間の中央値 |
 | `ms_per_pass` | pass、fail、incompleteの全実行の所要時間の合計をpass数で割った値。失敗や時間切れでやり直す時間を含む。passがなければ`-`、どのmodelのものか分からない非passの試行（下の`incomparable:unattributed-attempts`）があれば`unavailable`と出る |
 | `total_ms` | 全実行の所要時間の合計。passがない組でも、かかった時間はここに出る |
+| `tokens_per_pass` | pass、fail、incompleteを含む全実行のトークン数をpass数で割り、整数に四捨五入した値。passがなければ`-`、使用量が不明な実行やモデルを特定できない非passの試行があれば`unavailable`と出る |
 | `comparison` | 反対のvariantと比べてよいか |
 
 所要時間は`performance.now()`（OSの時刻変更の影響を受けない時計）で測る。起点は記録用のディレクトリとワークスペースを作る直前で、CLIとプロファイルの事前確認のあとになる。終点は最終判定の直後になる。ワークスペースの準備、全ターン、ファイルの比較、動作確認を含み、セッション記録の読み取りと記録の書き込みは含まない。時間切れ、中断、内部エラーで止まった実行も、止まるまでの時間を記録する。
+
+トークン数は`turn.completed`の`usage`にある入力と出力の合計。キャッシュ済みの入力と推論用の出力はそれぞれの内数なので、別に足さない。`continuation`では[再開後の値がスレッドの累計になる](https://github.com/openai/codex/issues/49574)ため、最後の値だけを使う。途中で使用量が欠けたり、入力か出力の累計が減ったりした場合は、その実行の使用量を不明とする。
 
 `model`と`effort`は、エージェントの発言でなくCLIのセッション記録（`~/.codex/sessions`）から読む。読めなければ`unknown`、ターンによって違えば`mixed`と記録する。
 
@@ -109,7 +112,9 @@ agent-eval summary --since-ms 1767225600000
 - 不要になった実行は、`runs/<runId>.json`と`evidence/<runId>/`を消す
 - Codex自身のセッション履歴にも通常の実行として残り、利用量の集計に入る
 
-記録の項目は`schemaVersion`、`runId`、`caseId`、`caseRevision`、`variant`、`startedAt`、`elapsedMs`、`outcome`、`incompleteReason`、`exitCode`、`signal`、`identity`、`assertions`、`evidence`。
+記録の項目は`schemaVersion`、`runId`、`caseId`、`caseRevision`、`variant`、`startedAt`、`elapsedMs`、`totalTokens`、`outcome`、`incompleteReason`、`exitCode`、`signal`、`identity`、`assertions`、`evidence`。
+
+バージョン2から`totalTokens`に実行ごとのトークン数を記録する。不明なら`null`になる。バージョン1の記録も件数と時間の集計に使うが、トークン数は不明として扱う。
 
 `summary`は記録の中身の整合も確かめる。合わない記録は`malformed_records`に数え、passには数えない。
 
@@ -163,7 +168,7 @@ bun test scripts/agent-eval.test.ts
 - `agent-eval`自身が`SIGKILL`で止まると、記録は残らず、Codexが動き続けることがある
 - 止められるのは起動したプロセスグループだけで、別のグループやセッションを作った子孫は動き続けることがある。`agent-eval`はその終了を待たない
 - `codex sandbox`を実際に試したのはmacOSだけ。Linuxで起動できなければ`incomplete`になり、sandboxなしには切り替えない
-- トークン量は記録に入れない。`evidence/<runId>/turn-*.events.jsonl`には残る
+- `tokens_per_pass`はCLIが報告した使用量に基づく。課金額や利用枠の消費率とは異なる。`comparison`が`comparable`で、両方に数値が出た組だけを比べる
 
 ## 困ったとき
 
@@ -177,7 +182,7 @@ bun test scripts/agent-eval.test.ts
 | 動作確認の項目がまとめてfailになる | `evidence/<runId>/check.status.json`の`checks`を見る。`exitCode`が0でなければ、公開CLIが途中で止まっている。0なら、応答の値が違うか、ライブラリが標準出力に余分なものを出している |
 | `incomparable:cli-version`が出る | 同じバージョンのCLIで両方の設定を実行し直す |
 | `incomparable:unattributed-attempts`が出る | `model`が`unknown`の行の実行を`evidence/<runId>/`で確かめる。集計から外すと決めたら、その記録を「記録の場所」の手順で消す。消すとその時間も集計から消える |
-| `malformed_records`が0でない | `runs/`の中で`<runId>.json`の形でないファイル、壊れたファイル、古い`schemaVersion`の記録を確かめ、不要なら消す |
+| `malformed_records`が0でない | `runs/`でファイル名が`<runId>.json`の形か、内容が壊れていないか、`schemaVersion`が1か2かを確かめる。バージョン1の記録はそのまま使える |
 | snapshotに`取得不能（bun がない）`と出る | `bun`のある`PATH`でsnapshotを実行する |
 
 ## 用語

@@ -43,6 +43,7 @@ import {
   renderSummary,
   runIdFor,
   SCHEMA_VERSION,
+  type TurnFacts,
   turnArgv,
   turnProblem,
   UNKNOWN_IDENTITY,
@@ -411,28 +412,40 @@ async function runTurn(ctx: Ctx, plan: Plan, turn: TurnInput) {
   });
   const facts = parseEvents(readBounded(stdoutPath, MAX_STDOUT_BYTES) ?? "");
   const output = readFinalOutput(outputPath, plan.evalCase.output);
-  return { child, output, threadId: facts.threadId, problem: turnProblem(child, facts, output, turn.threadId) };
+  return { child, output, facts, problem: turnProblem(child, facts, output, turn.threadId) };
 }
 
 type TurnsResult = {
   problem?: IncompleteReason;
+  totalTokens: number | null;
   threadId?: string;
   exitCode: number | null;
   signal: string | null;
   output: unknown;
 };
 
+// Each run starts a fresh thread. Resume reports cumulative usage (openai/codex#49574).
+function threadUsage(previous: TurnFacts["usage"], facts: TurnFacts, threadId?: string) {
+  const { usage } = facts;
+  if (!previous || !usage || !threadId || facts.threadId !== threadId) return undefined;
+  if (usage.input < previous.input || usage.output < previous.output) return undefined;
+  return usage;
+}
+
 async function runTurns(ctx: Ctx, plan: Plan): Promise<TurnsResult> {
-  const result: TurnsResult = { exitCode: null, signal: null, output: undefined };
+  const result: TurnsResult = { exitCode: null, signal: null, output: undefined, totalTokens: null };
+  let usage: TurnFacts["usage"] = { input: 0, output: 0 };
   for (const [index, prompt] of plan.evalCase.prompts.entries()) {
     const turn = await runTurn(ctx, plan, { index, prompt, threadId: result.threadId });
-    result.threadId ??= turn.threadId;
+    result.threadId ??= turn.facts.threadId;
+    usage = threadUsage(usage, turn.facts, result.threadId);
     result.exitCode = turn.child.exitCode;
     result.signal = turn.child.signal;
     result.problem = turn.problem;
     result.output = turn.output.state === "ok" ? turn.output.value : undefined;
     if (turn.problem) break;
   }
+  if (usage) result.totalTokens = usage.input + usage.output;
   return result;
 }
 
@@ -578,6 +591,7 @@ function buildRecord(ctx: Ctx, plan: Plan, result: Attempt, elapsedMs: number): 
     variant: plan.command.variant,
     startedAt: plan.startedAt.toISOString(),
     elapsedMs,
+    totalTokens: result.turns?.totalTokens ?? null,
     outcome: result.outcome,
     incompleteReason: result.incompleteReason,
     exitCode: result.turns?.exitCode ?? null,

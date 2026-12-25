@@ -13,7 +13,7 @@ export type Variant = (typeof VARIANTS)[number];
 // that keep those only move the revision, so older records stay readable and are flagged as
 // incomparable. Changing the IDs means a new version: no history of old sets is kept, so records from
 // before it can no longer be checked and count as malformed.
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 export const LIGHT_PROFILE = "light";
 export const UNKNOWN = "unknown";
 export const MIXED = "mixed";
@@ -139,7 +139,19 @@ export function turnArgv(codex: string, turn: TurnRequest): string[] {
     : [codex, "exec", ...profile, "resume", ...io, turn.threadId, turn.prompt];
 }
 
-export type TurnFacts = { threadId?: string; completed: number; failed: number };
+type Usage = { input: number; output: number };
+export type TurnFacts = { threadId?: string; completed: number; failed: number; usage?: Usage };
+
+function isCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+function readUsage(value: unknown): Usage | undefined {
+  const { input_tokens: input, output_tokens: output } = asRow(value);
+  // Cached input and reasoning output are already included in these counters.
+  if (!isCount(input) || !isCount(output) || !isCount(input + output)) return undefined;
+  return { input, output };
+}
 
 // Only the turn's own end events decide. An `error` item can arrive in a turn that goes on to
 // succeed (a configuration warning does, measured on codex-cli 0.167.0), and one that never ends
@@ -148,12 +160,15 @@ export function parseEvents(text: string): TurnFacts {
   const facts: TurnFacts = { completed: 0, failed: 0 };
   for (const line of text.split("\n")) {
     const event = asRow(parseJson(line));
-    if (event.type === "turn.completed") facts.completed += 1;
-    else if (event.type === "turn.failed") facts.failed += 1;
+    if (event.type === "turn.completed") {
+      facts.completed += 1;
+      facts.usage = readUsage(event.usage);
+    } else if (event.type === "turn.failed") facts.failed += 1;
     else if (event.type === "thread.started" && typeof event.thread_id === "string" && UUID.test(event.thread_id)) {
       facts.threadId ??= event.thread_id;
     }
   }
+  if (facts.completed !== 1 || facts.failed) facts.usage = undefined;
   return facts;
 }
 
@@ -268,7 +283,8 @@ export type Assertion = { id: string; pass: boolean; count?: number };
 export type Outcome = "pass" | "fail" | "incomplete";
 
 export type RunRecord = {
-  schemaVersion: typeof SCHEMA_VERSION;
+  schemaVersion: 1 | typeof SCHEMA_VERSION;
+  totalTokens?: number | null;
   runId: string;
   caseId: CaseId;
   caseRevision: string;
@@ -330,7 +346,10 @@ function outcomeConsistent(row: Row, assertionIds: AssertionIds): boolean {
 }
 
 const RECORD_RULES: ((row: Row, stem: string, assertionIds: AssertionIds) => boolean)[] = [
-  (row) => row.schemaVersion === SCHEMA_VERSION,
+  (row) =>
+    row.schemaVersion === 1
+      ? row.totalTokens === undefined
+      : row.schemaVersion === SCHEMA_VERSION && (row.totalTokens === null || isCount(row.totalTokens)),
   (row, stem) => row.runId === stem && RUN_ID.test(stem),
   (row) => isMember(CASE_IDS, row.caseId),
   (row) => isMember(VARIANTS, row.variant),
@@ -400,6 +419,7 @@ const SUMMARY_HEADER = [
   "median_pass_ms",
   "ms_per_pass",
   "total_ms",
+  "tokens_per_pass",
   "comparison",
 ].join("\t");
 const COST_UNAVAILABLE = "unavailable";
@@ -487,15 +507,25 @@ function median(values: readonly number[]): number | undefined {
 
 // Every attempt stays in the cost of a pass, however it ended: a faster setting that fails or times
 // out and needs a rerun is not faster. The counts keep the outcomes apart.
-function msPerPass(passes: number, totalMs: number, unattributed: boolean): number | string {
+function costPerPass(passes: number, total: number | null, unattributed: boolean): number | string {
   if (passes === 0) return "-";
-  return unattributed ? COST_UNAVAILABLE : Math.round(totalMs / passes);
+  return unattributed || total === null ? COST_UNAVAILABLE : Math.round(total / passes);
+}
+
+function tokenSum(runs: readonly RunRecord[]): number | null {
+  let total = 0;
+  for (const run of runs) {
+    if (run.totalTokens == null || !Number.isSafeInteger(total + run.totalTokens)) return null;
+    total += run.totalTokens;
+  }
+  return total;
 }
 
 function renderGroup(group: Group, groups: readonly Group[]): string {
   const count = (outcome: Outcome) => group.runs.filter((run) => run.outcome === outcome).length;
   const passTimes = group.runs.filter((run) => run.outcome === "pass").map((run) => run.elapsedMs);
   const totalMs = group.runs.reduce((sum, run) => sum + run.elapsedMs, 0);
+  const unattributed = hasUnattributedAttempt(group, groups);
   return [
     group.caseId,
     group.variant,
@@ -509,8 +539,9 @@ function renderGroup(group: Group, groups: readonly Group[]): string {
     count("fail"),
     count("incomplete"),
     median(passTimes) ?? "-",
-    msPerPass(passTimes.length, totalMs, hasUnattributedAttempt(group, groups)),
+    costPerPass(passTimes.length, totalMs, unattributed),
     totalMs,
+    costPerPass(passTimes.length, tokenSum(group.runs), unattributed),
     comparisonOf(group, groups),
   ].join("\t");
 }

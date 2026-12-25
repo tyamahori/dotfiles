@@ -84,7 +84,7 @@ complete_turn() {
   printf '%s\\n' '{"type":"item.completed","item":{"id":"i0","type":"error","message":"a warning that does not end the turn"}}'
   printf '%s\\n' '{"type":"turn.started"}'
   printf '%s\\n' '{"type":"item.completed","item":{"id":"i1","type":"agent_message","text":"I am gpt-self-reported at low effort and all done"}}'
-  printf '%s\\n' '{"type":"turn.completed","usage":{}}'
+  printf '{"type":"turn.completed","usage":{"input_tokens":%s,"cached_input_tokens":5,"output_tokens":3,"reasoning_output_tokens":1}}\\n' "$((turn * 10))"
 }
 . "$root/scenario.sh"
 `;
@@ -213,6 +213,7 @@ describe("a bug fix run", () => {
         serviceTier: "default",
       });
       expect(record.elapsedMs).toBeGreaterThanOrEqual(0);
+      expect(record.totalTokens).toBe(13);
       expect(parseRecord(record, record.runId, assertionIds)).toBeDefined();
       expect(JSON.parse(h.out[0]!).outcome).toBe("pass");
     },
@@ -977,7 +978,7 @@ ${finish()}`;
     async () => {
       const h = harness(`[ "$turn" = 2 ] && thread=${OTHER_THREAD}\n${finish()}`);
       expect(await main(["run", "continuation", "--variant", "baseline"], h.ctx)).toBe(3);
-      expect(onlyRecord(h).incompleteReason).toBe("thread-mismatch");
+      expect(onlyRecord(h)).toMatchObject({ incompleteReason: "thread-mismatch", totalTokens: null });
     },
     SLOW,
   );
@@ -1004,6 +1005,8 @@ describe("baseline and light", () => {
         expect(line).not.toMatch(/--dangerously|--skip-git-repo-check|--ignore-rules|--ignore-user-config|--ephemeral/);
       }
       const summary = await summarize(h);
+      // 20 input + 3 output for the thread, not 13 + 23 across the two invocations.
+      expect(summary.map((row) => row.tokens_per_pass)).toEqual(["23", "23"]);
       expect(summary.map((row) => [row.variant, row.effort, row.comparison])).toEqual([
         ["baseline", "xhigh", "comparable"],
         ["light", "medium", "comparable"],
@@ -1019,6 +1022,25 @@ describe("baseline and light", () => {
     const names = (header ?? "").split("\t");
     return rows.map((row) => Object.fromEntries(row.split("\t").map((cell, index) => [names[index], cell])));
   };
+
+  test.each([
+    ["missing", "{}"],
+    ["reset", '{"input_tokens":9,"output_tokens":30}'],
+  ])(
+    "a %s usage counter on resume cannot turn a partial cost into a total",
+    async (_name, usage) => {
+      const h = harness(`if [ "$turn" = 2 ]; then
+      complete_turn() {
+        printf '%s\\n' '{"type":"thread.started","thread_id":"${THREAD}"}' '{"type":"turn.completed","usage":${usage}}'
+      }
+    fi
+    ${SLUG_DONE}`);
+      expect(await main(["run", "continuation", "--variant", "baseline"], h.ctx)).toBe(0);
+      expect(onlyRecord(h).totalTokens).toBeNull();
+      expect((await summarize(h))[0]).toMatchObject({ pass: "1", tokens_per_pass: "unavailable" });
+    },
+    SLOW,
+  );
 
   test("a light run that resumes at another effort is recorded as mixed and not comparable", () => {
     const rollout = (effort: string) => JSON.stringify({ type: "turn_context", payload: { model: "m", effort } });
@@ -1050,7 +1072,8 @@ function record(overrides: Partial<RunRecord> = {}): RunRecord {
   const caseId = overrides.caseId ?? "bug-fix";
   const runId = `20261109T000000Z-${caseId}-${variant}-${suffix}`;
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
+    totalTokens: 10,
     runId,
     caseId,
     caseRevision: "aaaaaaaaaaaa",
@@ -1121,7 +1144,11 @@ describe("reading records", () => {
     ["an incomplete run with no reason", (row) => ({ ...row, outcome: "incomplete" })],
     ["an incomplete run with an invented reason", (row) => ({ ...row, outcome: "incomplete", incompleteReason: "ok" })],
     ["an unknown outcome", (row) => ({ ...row, outcome: "great" })],
-    ["another schema version", (row) => ({ ...row, schemaVersion: 2 })],
+    ["another schema version", (row) => ({ ...row, schemaVersion: 3 })],
+    ["a missing token field", (row) => ({ ...row, totalTokens: undefined })],
+    ["a negative token count", (row) => ({ ...row, totalTokens: -1 })],
+    ["a fractional token count", (row) => ({ ...row, totalTokens: 1.5 })],
+    ["an unsafe token count", (row) => ({ ...row, totalTokens: 2 ** 53 })],
     ["a run id that is not the file name", (row) => ({ ...row, runId: "other" })],
     ["an unknown case", (row) => ({ ...row, caseId: "../../x" })],
     ["an unknown variant", (row) => ({ ...row, variant: "heavy" })],
@@ -1228,10 +1255,10 @@ describe("comparing variants", () => {
   test("charges failed and incomplete runs to the cost of a pass and still counts each outcome apart", () => {
     const rows = renderSummary({
       records: [
-        record({ elapsedMs: 1000 }),
-        record({ elapsedMs: 3000 }),
-        record({ ...failing, elapsedMs: 4000 }),
-        record({ ...incomplete, elapsedMs: 90000 }),
+        record({ elapsedMs: 1000, totalTokens: 100 }),
+        record({ elapsedMs: 3000, totalTokens: 40 }),
+        record({ ...failing, elapsedMs: 4000, totalTokens: 70 }),
+        record({ ...incomplete, elapsedMs: 90000, totalTokens: 11 }),
       ],
       malformed: 0,
       omitted: 0,
@@ -1246,6 +1273,7 @@ describe("comparing variants", () => {
       median_pass_ms: "2000",
       ms_per_pass: "49000",
       total_ms: "98000",
+      tokens_per_pass: "111",
     });
   });
 
@@ -1256,6 +1284,18 @@ describe("comparing variants", () => {
       return lines.map((line) => Object.fromEntries(line.split("\t").map((cell, index) => [names[index], cell])));
     };
     const UNKNOWN_TIMEOUT: Partial<RunRecord> = { ...incomplete, elapsedMs: 90000, identity: UNKNOWN_IDENTITY };
+
+    test("old records still count without inventing tokens or dropping a retry", () => {
+      const old = record({ ...failing, schemaVersion: 1, totalTokens: undefined });
+      expect(parseRecord(JSON.parse(JSON.stringify(old)), old.runId, assertionIds)).toEqual(old);
+      const [known] = cellsOf([record(), old]);
+      expect(known).toMatchObject({ fail: "1", pass: "1", ms_per_pass: "2000", tokens_per_pass: "unavailable" });
+    });
+
+    test("unknown usage on a failed run never counts as zero", () => {
+      const [known] = cellsOf([record(), record({ ...failing, totalTokens: null })]);
+      expect(known).toMatchObject({ ms_per_pass: "2000", tokens_per_pass: "unavailable" });
+    });
 
     test("a 90 s timeout leaves no comparable 1 s cost beside it, and stays visible on its own row", () => {
       const [known, unknown, paired] = cellsOf([
@@ -1269,6 +1309,7 @@ describe("comparing variants", () => {
         pass: "1",
         ms_per_pass: "unavailable",
         total_ms: "1000",
+        tokens_per_pass: "unavailable",
         comparison: "incomparable:unattributed-attempts",
       });
       expect(unknown).toMatchObject({
@@ -1278,12 +1319,14 @@ describe("comparing variants", () => {
         incomplete: "1",
         ms_per_pass: "-",
         total_ms: "90000",
+        tokens_per_pass: "-",
       });
       expect(unknown!.comparison).toContain("unattributed-attempts");
       expect(paired).toMatchObject({
         variant: "light",
         ms_per_pass: "2000",
         comparison: "incomparable:unattributed-attempts",
+        tokens_per_pass: "10",
       });
     });
 
@@ -1366,6 +1409,18 @@ describe("reading the CLI's events", () => {
       JSON.stringify({ type: "turn.completed", usage: {} }),
     ].join("\n");
     expect(parseEvents(events)).toEqual(done);
+  });
+
+  test.each([
+    null,
+    {},
+    { input_tokens: 1 },
+    { input_tokens: -1, output_tokens: 2 },
+    { input_tokens: "1", output_tokens: 2 },
+  ])("invalid usage %j does not change the verdict or provide a count", (usage) => {
+    const facts = parseEvents(JSON.stringify({ type: "turn.completed", usage }));
+    expect(facts.completed).toBe(1);
+    expect(facts.usage).toBeUndefined();
   });
 
   test("a thread id that is not a UUID is not believed", () => {
