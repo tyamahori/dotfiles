@@ -46,9 +46,11 @@ devvm up
 
 Mac でコピーしたテキストを貼り付けるには、同じ操作モードで画面内の入力欄をクリックし、`⌘V` を押します。貼り付けたときだけ、書式を除いたテキストが VM に届きます。画像やファイルは送れません。
 
-VM 内の `playwright-cli` で新しく開く Chromium は、既定の画面サイズ（1280×720）を変えずに、ライブ映像を 2560×1440 で配信します。起動済みのブラウザには反映されません。
+VM 内の `playwright-cli` で新しく開く Chromium は、既定の画面サイズ（1280×720）を変えずに、ライブ映像を 3840×2160（4K）で配信します。起動済みのブラウザには反映されません。
 
-`devvm up` は VM の `~/.playwright/cli.config.json` があれば上書きしません。既存設定を使う場合は `browser.launchOptions.args` に `--force-device-scale-factor=2` を追加してください。この起動引数は CLI の全ブラウザに適用されます。Firefox や WebKit で使わない場合は、`browser.launchOptions.args` を空配列にした設定ファイルを `--config` で指定してください。
+`devvm up` は VM の `~/.playwright/cli.config.json` があれば上書きしません。既存の VM で 4K にするには、`browser.launchOptions.args` の `--force-device-scale-factor=2` を `--force-device-scale-factor=3` に変更してください。倍率の指定がなければ追加します。
+
+この起動引数は CLI の全ブラウザに適用されます。Firefox や WebKit で使わない場合は、`browser.launchOptions.args` を空配列にした設定ファイルを `--config` で指定してください。
 
 Mac では OrbStack の Docker と自動 HTTPS を有効にし、ドメインの LAN 共有は無効にします。初回は中継コンテナ用の nginx イメージをダウンロードする場合があります。`devvm down` と削除を承認した `devvm rm` は、SSH トンネルを閉じて中継コンテナを削除します。
 

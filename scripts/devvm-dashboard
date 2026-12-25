@@ -20,7 +20,7 @@ control() { ssh -S "$ctl" -O "$1" "$name@orb" >/dev/null 2>&1; }
 https() { curl -q --noproxy '*' -fsS -m 3 "$@" "https://$host/index.html"; }
 healthy() {
 	[[ -n $id && -S $ctl ]] && control check &&
-		https 2>/dev/null | grep -Fq '<script data-devvm-dashboard="5" type="module"'
+		https 2>/dev/null | grep -Fq '<script data-devvm-dashboard="6" type="module"'
 }
 
 stop_tunnel() {

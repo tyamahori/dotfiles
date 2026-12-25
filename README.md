@@ -1231,7 +1231,7 @@ For Japanese input, select the tab, enable interactive mode and click the
 remote field. The Mac IME handles conversion; only committed text goes to the VM.
 Press `⌘V` there to paste plain text from the Mac. The Dashboard does not
 sync the two clipboards.
-New `playwright-cli` Chromium sessions stream at twice the pixel density
+New `playwright-cli` Chromium sessions stream at three times the pixel density
 without changing the page layout. `devvm up` seeds the VM's
 `~/.playwright/cli.config.json` only if absent. The launch flag applies to
 all CLI browsers; see [the VM guide](docs/devvm.md) for existing settings.

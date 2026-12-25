@@ -23,12 +23,18 @@ const cli = spawn("playwright-cli", ["show", "--host=127.0.0.1", "--port=0"], {
 });
 try {
   const page = await browser.newPage();
+  if (process.platform === "darwin") {
+    // Size the content, not the outer window: macOS Chrome can crop the screencast below the CSS viewport.
+    const session = await page.context().newCDPSession(page);
+    const { windowId } = await session.send("Browser.getWindowForTarget");
+    await session.send("Browser.setContentsSize", { windowId, ...page.viewportSize() });
+    await session.detach();
+  }
   await page.setContent(`<title>IME check</title>
     <input oninput="location.hash=this.value" style="position:fixed;inset:0;margin:auto;width:40%;height:60px">`);
   await browser.bind("ime-check", { workspaceDir: dir });
   const dashboard = await viewer.newPage();
   dashboard.setDefaultTimeout(5000);
-  // Chrome on macOS can crop the screencast below the CSS viewport height.
   let frameSize;
   dashboard.once("websocket", (socket) => {
     const readFrame = ({ payload }) => {
@@ -49,9 +55,11 @@ try {
   const screen = dashboard.getByAltText("screencast");
   await dashboard.waitForFunction(() => document.getElementById("display")?.naturalWidth > 0);
   const [width, height] = frameSize;
-  assert.deepEqual(await screen.evaluate((img) => [img.naturalWidth, img.naturalHeight]), [width * 2, height * 2]);
+  const [pixelsWide, pixelsHigh] = await screen.evaluate((img) => [img.naturalWidth, img.naturalHeight]);
+  assert.deepEqual([pixelsWide, pixelsHigh], [3840, 2160]);
+  assert.deepEqual([width, height], [1280, 720]);
   assert.deepEqual(await page.evaluate(() => [innerWidth, innerHeight]), [1280, 720]);
-  console.log(`Dashboard: ${width}x${height} logical, ${width * 2}x${height * 2} pixels`);
+  console.log(`Dashboard: ${width}x${height} logical, ${pixelsWide}x${pixelsHigh} pixels`);
   async function clickField() {
     const box = await screen.boundingBox();
     await screen.click({ position: { x: (box.width * 540) / width, y: (box.height * 360) / height } });

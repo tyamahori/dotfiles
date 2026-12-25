@@ -1,7 +1,7 @@
 {
   "browser": {
     "launchOptions": {
-      "args": ["--force-device-scale-factor=2"]
+      "args": ["--force-device-scale-factor=3"]
     }
   }
 }

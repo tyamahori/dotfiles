@@ -98,7 +98,7 @@ function prepareDashboard(bundle) {
   const image = "(0,V.jsx)(`img`,{ref:g,id:`display`";
   const patched = replaceOnce(focused, image, `d&&A&&imeInput(V.jsx,e._client,A),${image}`);
   writeFileSync(asset, `${focusIME}\n${imeInput}\n${patched}`);
-  writeFileSync(index, replaceOnce(html, "<script type=", '<script data-devvm-dashboard="5" type='));
+  writeFileSync(index, replaceOnce(html, "<script type=", '<script data-devvm-dashboard="6" type='));
   return fileURLToPath(dir);
 }
 
@@ -116,7 +116,7 @@ if (process.argv[1]?.endsWith("/entry/dashboardApp.js")) {
       const stream = replaceOnce(
         source,
         "size: { width: 1280, height: 800 },\n          ...this._recordingPath",
-        "size: this._recordingPath ? { width: 1280, height: 800 } : { width: 2560, height: 1600 },\n          ...this._recordingPath",
+        "size: this._recordingPath ? { width: 1280, height: 800 } : { width: 3840, height: 2400 },\n          ...this._recordingPath",
       );
       const keydown = "async keydown(params2) {";
       loaded.source = replaceOnce(
