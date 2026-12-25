@@ -380,8 +380,8 @@ The CLI skill is linked to Claude Code, Codex, Copilot and the shared
 `~/.agents/skills` directory; a new OMP session discovers it there.
 macOS setup supplies the Chrome cask. On Linux without Chrome, setup installs
 Playwright's Chromium and maps the shared MCP Chrome preset to that binary.
-On a minimal Ubuntu image, install its OS libraries once with
-`tools/playwright/node_modules/.bin/playwright install-deps chromium`.
+On a minimal Ubuntu image, run `bun run playwright install-deps chromium`
+once from `tools/playwright` after setup to install Chromium's system libraries.
 This substitution is MCP-only. Without Google Chrome, use MCP in the VM;
 the CLI's default browser still requires Chrome.
 
