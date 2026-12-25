@@ -100,7 +100,11 @@ herdr --machine example agent start worker --kind agy --pane w1:p1
 herdr --machine example agent list
 ```
 
-進捗や承認要求は起動したペインで確認します。別のエージェントを同時に使う場合は、別の空きペインと別の名前を指定します。
+VM の対話用 zsh で `claude`、`codex`、`agy` を起動すると、ツールの実行を自動で承認します。Codex のサンドボックスも無効になります。VM に渡した GitHub 認証や SSH エージェントも確認なしで使えます。
+
+通常の承認設定で起動するには、VM のペインで `command claude`、`command codex`、`command agy` を実行します。権限を明示した場合や、スクリプトや Mac から直接起動した場合の設定は変わりません。
+
+Claude Code で `ask` に指定した操作など、個別に確認が必要な場合があります。進捗や承認要求は起動したペインで確認します。別のエージェントを同時に使う場合は、別の空きペインと別の名前を指定します。
 
 ## 日常の操作（Mac）
 

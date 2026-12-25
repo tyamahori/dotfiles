@@ -1184,14 +1184,20 @@ devvm base   # once: build dev-base from cloud-init
 devvm doctor --base  # while running; no project credentials required
 cd ~/projects/<repo>
 devvm up     # clone dev-base as <repo>, clone origin to ~/project/<repo>, seed its .worktreeinclude files, log gh in, pre-trust it for claude, register with Herdr
-herdr --machine <repo> agent start <name> --kind claude --pane <pane> -- --dangerously-skip-permissions
-herdr --machine <repo> agent start <name> --kind codex --pane <pane> -- --dangerously-bypass-approvals-and-sandbox
+herdr --machine <repo> agent start <name> --kind claude --pane <pane>
+herdr --machine <repo> agent start <name> --kind codex --pane <pane>
 herdr --machine <repo> agent start <name> --kind agy --pane <pane>
 devvm doctor # check the running VM without repairing it or logging in
 devvm update # retry the published tool update across running managed VMs
 devvm allow  # refresh the VM firewall after changing devvm.allow or container addresses
 devvm down   # stop; devvm rm deletes the VM and its Herdr machine
 ```
+
+In a managed VM's interactive zsh, `claude`, `codex` and `agy` skip tool
+approval prompts by default. Codex also runs without its sandbox. Use
+`command claude`, `command codex` or `command agy` for the CLI's usual
+policy. Explicit permission options, scripts and Mac shells keep their
+existing behavior.
 
 Run the agents in those Herdr panes, where you can watch their progress
 and interrupt them, and the caller reads only the part of the pane it needs.

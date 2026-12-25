@@ -227,6 +227,39 @@ elif [[ "$OSTYPE" == linux* || -n "$SSH_CONNECTION" ]] || (( EUID == 0 )); then
   export STARSHIP_HOST="${(%):-%n@%m }"
 fi
 
+# Only interactive launches in a managed guest. Leave explicit policies and automation alone.
+if [[ -n $STARSHIP_VM && -f $HOME/.local/state/devvm/applied && -o interactive ]]; then
+  _devvm_agent() {
+    local cli=$1 arg
+    shift
+    if [[ -t 0 && -t 1 ]]; then
+      for arg in "$@"; do
+        case "$cli:$arg" in
+          *:--model|*:--model=*|*:--effort|*:--effort=*|*:--add-dir|*:--add-dir=*|\
+          claude:-c|claude:--continue|claude:-r|claude:--resume|\
+          codex:-m|codex:--last|codex:--no-alt-screen|codex:--search|codex:-C|codex:--cd|\
+          agy:-c|agy:--continue|agy:-r|agy:--conversation|agy:--resume|agy:-i|agy:--prompt-interactive) ;;
+          claude:-*|codex:-*|agy:-*|*:login|*:logout|*:mcp|*:plugin|*:update|*:doctor|*:help|*:remote-control|\
+          codex:exec|codex:e|codex:review|codex:app-server|codex:exec-server|codex:sandbox|codex:debug|\
+          claude:auth|claude:agents|claude:rc|agy:acp|agy:server|agy:usage|agy:models)
+            command "$cli" "$@"
+            return ;;
+        esac
+      done
+      case $cli in
+        # Accepting the first-run dialog would write to the linked user settings.
+        claude) set -- --dangerously-skip-permissions --settings '{"skipDangerousModePermissionPrompt":true}' "$@" ;;
+        codex) set -- --dangerously-bypass-approvals-and-sandbox "$@" ;;
+        agy) set -- --dangerously-skip-permissions "$@" ;;
+      esac
+    fi
+    command "$cli" "$@"
+  }
+  claude() { _devvm_agent claude "$@" }
+  codex() { _devvm_agent codex "$@" }
+  agy() { _devvm_agent agy "$@" }
+fi
+
 # Treat review prompts as text, never as options that could enable more tools.
 pi-review() {
   command pi --tools read,grep,find,ls --no-extensions --no-skills --no-session -- "$@"

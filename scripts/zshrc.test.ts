@@ -33,6 +33,61 @@ test.skipIf(!zsh)("a completion cache follows a nix store update (new path, mtim
   expect(run("2")).toBe("#compdef tool v2\n");
 });
 
+test.skipIf(!zsh)(
+  "only interactive devvm agents default to full access, preserving explicit policies",
+  async () => {
+    const home = join(dir, "guest");
+    const state = join(home, ".local/state/devvm");
+    mkdirSync(state, { recursive: true });
+    writeFileSync(join(home, ".zshrc"), readFileSync(zshrc, "utf8").replaceAll("/run/orbstack", home));
+    for (const cli of ["claude", "codex", "agy"]) {
+      writeFileSync(join(home, cli), '#!/bin/sh\necho "${0##*/}:$*" >> "$HOME/calls"\n', { mode: 0o755 });
+    }
+    const run = async (cmd: string) => {
+      const child = Bun.spawn([zsh!, "--no-globalrcs", "-ic", cmd], {
+        env: { HOME: home, PATH: `${home}:/usr/bin:/bin`, TERM: "dumb" },
+        terminal: { data() {} },
+      });
+      expect(await child.exited).toBe(0);
+    };
+    await run("claude; codex; agy");
+    writeFileSync(join(state, "applied"), "release");
+    await run(`claude; codex; agy
+    claude --resume; codex resume --last; agy -c
+    claude --effort high; codex --search "check :- text"; agy --model test
+    claude --permission-mode plan; codex -s read-only; agy --mode=plan
+    claude -p test; codex exec test; agy login --status
+    command claude; codex </dev/null; agy >/dev/null`);
+    const claude = 'claude:--dangerously-skip-permissions --settings {"skipDangerousModePermissionPrompt":true}';
+    const codex = "codex:--dangerously-bypass-approvals-and-sandbox";
+    const agy = "agy:--dangerously-skip-permissions";
+    expect(readFileSync(join(home, "calls"), "utf8").trimEnd().split("\n")).toEqual([
+      "claude:",
+      "codex:",
+      "agy:",
+      claude,
+      codex,
+      agy,
+      `${claude} --resume`,
+      `${codex} resume --last`,
+      `${agy} -c`,
+      `${claude} --effort high`,
+      `${codex} --search check :- text`,
+      `${agy} --model test`,
+      "claude:--permission-mode plan",
+      "codex:-s read-only",
+      "agy:--mode=plan",
+      "claude:-p test",
+      "codex:exec test",
+      "agy:login --status",
+      "claude:",
+      "codex:",
+      "agy:",
+    ]);
+  },
+  30_000,
+);
+
 test.skipIf(!zsh)("a stale jj autoload stays quiet and a newly installed jj completes on first use", () => {
   const home = join(dir, "jj-home");
   const bin = join(home, "bin");
