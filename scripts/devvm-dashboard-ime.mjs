@@ -20,8 +20,11 @@ function imeInput(jsx, client, tab) {
   function keepCompositionLocal(event) {
     // Release modifiers that were pressed before conversion started.
     if (event.type === "keyup" && ["Shift", "Control", "Alt", "Meta"].includes(event.key)) return;
+    // The enclosing screencast cancels keydown, which would suppress the host paste event.
+    const hostModifier = navigator.platform.startsWith("Mac") ? event.metaKey : event.ctrlKey;
+    const paste = hostModifier && event.key.toLowerCase() === "v";
     // The first keydown precedes compositionstart; let the OS handle it too.
-    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || event.key === "Process") {
+    if (paste || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || event.key === "Process") {
       event.stopPropagation();
     }
   }
@@ -48,6 +51,15 @@ function imeInput(jsx, client, tab) {
       },
       onKeyDown: keepCompositionLocal,
       onKeyUp: keepCompositionLocal,
+      onPaste(event) {
+        event.preventDefault();
+        const text = event.clipboardData.getData("text/plain");
+        const input = event.currentTarget;
+        if (text.length <= 65536) return commit(input, text);
+        input.setCustomValidity("Text too long to paste. Split it into smaller parts.");
+        input.reportValidity();
+        input.setCustomValidity("");
+      },
       onCompositionStart(event) {
         event.currentTarget.style.opacity = "1";
       },
@@ -86,7 +98,7 @@ function prepareDashboard(bundle) {
   const image = "(0,V.jsx)(`img`,{ref:g,id:`display`";
   const patched = replaceOnce(focused, image, `d&&A&&imeInput(V.jsx,e._client,A),${image}`);
   writeFileSync(asset, `${focusIME}\n${imeInput}\n${patched}`);
-  writeFileSync(index, replaceOnce(html, "<script type=", '<script data-devvm-dashboard="3" type='));
+  writeFileSync(index, replaceOnce(html, "<script type=", '<script data-devvm-dashboard="5" type='));
   return fileURLToPath(dir);
 }
 

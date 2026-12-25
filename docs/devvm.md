@@ -44,6 +44,8 @@ devvm up
 
 日本語を入力するときは、対象のタブを選び、鍵のボタン（`Enable interactive mode`）を押します。画面内の入力欄をクリックし、Mac の日本語入力で変換・確定してください。変換中の文字はクリックした位置の近くに表示され、確定した文字だけが VM に届きます。
 
+Mac でコピーしたテキストを貼り付けるには、同じ操作モードで画面内の入力欄をクリックし、`⌘V` を押します。貼り付けたときだけ、書式を除いたテキストが VM に届きます。画像やファイルは送れません。
+
 VM 内の `playwright-cli` で新しく開く Chromium は、既定の画面サイズ（1280×720）を変えずに、ライブ映像を 2560×1440 で配信します。起動済みのブラウザには反映されません。
 
 `devvm up` は VM の `~/.playwright/cli.config.json` があれば上書きしません。既存設定を使う場合は `browser.launchOptions.args` に `--force-device-scale-factor=2` を追加してください。この起動引数は CLI の全ブラウザに適用されます。Firefox や WebKit で使わない場合は、`browser.launchOptions.args` を空配列にした設定ファイルを `--config` で指定してください。

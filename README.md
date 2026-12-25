@@ -1229,6 +1229,8 @@ socket, check `systemctl --user status herdr.service` in the VM.
 Open the printed `https://dashboard.<repo>.orb.local/` URL on the Mac.
 For Japanese input, select the tab, enable interactive mode and click the
 remote field. The Mac IME handles conversion; only committed text goes to the VM.
+Press `⌘V` there to paste plain text from the Mac. The Dashboard does not
+sync the two clipboards.
 New `playwright-cli` Chromium sessions stream at twice the pixel density
 without changing the page layout. `devvm up` seeds the VM's
 `~/.playwright/cli.config.json` only if absent. The launch flag applies to

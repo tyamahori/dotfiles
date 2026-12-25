@@ -62,6 +62,19 @@ try {
     cdp.send("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length });
   const waitForValue = (value) =>
     page.waitForFunction((v) => document.querySelector("input").value === v, value, { timeout: 3000 });
+  if (process.platform === "darwin") {
+    // Ctrl+V still belongs to the VM; only Command+V pastes from the Mac.
+    await page.evaluate(() => {
+      document.querySelector("input").onkeydown = (event) => {
+        if (event.ctrlKey && event.key === "v") {
+          event.preventDefault();
+          event.target.dataset.paste = "remote";
+        }
+      };
+    });
+    await dashboard.keyboard.press("Control+v");
+    await page.locator('input[data-paste="remote"]').waitFor({ timeout: 3000 });
+  }
   await dashboard.keyboard.press("a");
   await waitForValue("a");
   await dashboard
@@ -90,19 +103,47 @@ try {
   const spaced = await page.locator("input").inputValue();
   assert.equal(spaced.replace("　", ""), "a日本語");
   assert.equal(await dashboard.getByLabel("Remote keyboard input").inputValue(), "");
+  // Exercise the host shortcut without reading or replacing the user's clipboard.
+  const paste = (text) =>
+    dashboard.evaluate((value) => {
+      const target = document.activeElement;
+      const mac = navigator.platform.startsWith("Mac");
+      const key = new KeyboardEvent("keydown", {
+        key: "v",
+        metaKey: mac,
+        ctrlKey: !mac,
+        bubbles: true,
+        cancelable: true,
+      });
+      if (!target.dispatchEvent(key)) return false;
+      const clipboardData = new DataTransfer();
+      clipboardData.setData("text/plain", value);
+      clipboardData.setData("text/html", "<b>not the plain text</b>");
+      return !target.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+    }, text);
   await dashboard.getByTitle("Disable interactive mode", { exact: true }).click();
   await clickField();
   await compose("無効");
   await cdp.send("Input.insertText", { text: "無効" });
+  assert.equal(await paste("閲覧中"), false);
   await dashboard.getByTitle("Enable interactive mode", { exact: true }).click();
   await clickField();
   // Clicking the field again may move the caret. Use the next delivered key as a barrier.
   await dashboard.keyboard.press("x");
   await page.waitForFunction(() => document.querySelector("input").value.includes("x"), null, { timeout: 3000 });
   assert.equal((await page.locator("input").inputValue()).replace("x", ""), spaced);
-  console.log(
-    "Dashboard: composition, cancellation, Shift, Backspace, Actions source, full-width space and read-only OK",
-  );
+  await page.setContent('<textarea style="position:fixed;inset:0;width:100%;height:100%"></textarea>');
+  await clickField();
+  const text = "Mac から貼り付け\n2行目 <plain>";
+  await dashboard.keyboard.down("ControlOrMeta");
+  assert.equal(await paste(text), true);
+  assert.equal(await paste("x".repeat(65537)), true);
+  await dashboard.keyboard.up("ControlOrMeta");
+  await dashboard.keyboard.press("z");
+  await page.waitForFunction((v) => document.querySelector("textarea").value.endsWith(v), "z", { timeout: 3000 });
+  assert.equal(await page.locator("textarea").inputValue(), `${text}z`);
+  assert.equal(await dashboard.getByLabel("Remote keyboard input").inputValue(), "");
+  console.log("Dashboard: IME, cancellation, Shift, Backspace, Actions, full-width space, read-only and paste OK");
 } finally {
   if (cli.exitCode === null) process.kill(-cli.pid, "SIGTERM");
   await Promise.all([viewer.close(), browser.close()]);
