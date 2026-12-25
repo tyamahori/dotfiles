@@ -49,6 +49,7 @@ type Inspection = {
 type Task = {
   cwd: string;
   before?: Snapshot;
+  baselineError?: QualityFailure;
   requests: string[];
   authors: Set<string>;
   edited: Set<string>;
@@ -66,10 +67,11 @@ type Task = {
 
 function begin(cwd: string, prompt: string, previous?: Task): Task {
   let before: Task["before"];
+  let baselineError: QualityFailure | undefined;
   try {
     before = snapshot(cwd);
-  } catch {
-    // Missing baseline must not become a clean diff.
+  } catch (error) {
+    baselineError = error instanceof QualityFailure ? error : new QualityFailure("evidence/baseline_missing");
   }
   const observations: Observation[] = [];
   if (previous && /その\d*点|先ほど|前の回答|上記|提案どおり|それを|those changes/i.test(prompt)) {
@@ -81,6 +83,7 @@ function begin(cwd: string, prompt: string, previous?: Task): Task {
   return {
     cwd,
     before,
+    baselineError,
     requests: [],
     authors: new Set(),
     edited: new Set(),
@@ -235,7 +238,7 @@ function contractEvidence(cwd: string, id?: string) {
 }
 
 function evidence(task: Task): Inputs | undefined {
-  if (!task.before) throw new QualityFailure("evidence/baseline_missing");
+  if (!task.before) throw task.baselineError ?? new QualityFailure("evidence/baseline_missing");
   const after = snapshot(task.cwd, false);
   const files: Evidence[] = changes(task.cwd, task.before, after, [...task.edited]);
   if (!task.contract && !files.length && !task.requests.some((text) => explicit.test(text))) return;
@@ -426,6 +429,10 @@ const failureReasons: Record<QualityFailure["code"], string> = {
   "evidence/baseline_missing": "作業開始時の状態を取得できませんでした。",
   "evidence/attachment_unavailable": "添付資料を検証モデルに渡せません。",
   "evidence/contract_unverified": "完了条件を確認できません。done-contract status で確認してください。",
+  "evidence/file_missing": "検証対象のファイルが見つかりません。検証が終わるまで元の場所に残してください。",
+  "evidence/file_oversized": "ファイルまたはその差分が読み取り上限を超えました。",
+  "evidence/total_oversized": "検証対象のファイルの記録が合計 1 MiB を超えました。",
+  "evidence/git_failed": "検証に必要な Git の状態を確認できませんでした。",
   "evidence/unreadable": "検証に必要な記録を読み取れませんでした。",
   "input/restricted": "機密情報を含む可能性があるため送信を止めました。",
   "input/oversized": "検証データが送信上限を超えています。",

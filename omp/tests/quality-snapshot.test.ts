@@ -106,6 +106,16 @@ test("a small change in a large tracked document sends only the hunk", () => {
   expect(record.text).not.toContain("unrelated material");
 });
 
+test.each([200, 2200])("reports an oversized %i KiB Git baseline after shrinking the file", (kib: number) => {
+  repo();
+  const file = join(dir, "tracked.txt");
+  writeFileSync(file, "x".repeat(kib * 1024));
+  git("commit", "-qam", "large baseline");
+  const before = snapshot(dir);
+  writeFileSync(file, "y".repeat(1024));
+  expect(() => changes(dir, before, snapshot(dir), [])).toThrow("evidence/file_oversized");
+});
+
 test.each(["dirty", "untracked", "ignored", "nonrepo"])("keeps the first %s image across edits", (state: string) => {
   if (state !== "nonrepo") repo();
   if (state === "ignored") writeFileSync(join(dir, ".gitignore"), "journal.txt\n");
@@ -176,6 +186,33 @@ test("explicit edits under the status exclusion use the first local image", () =
   expect(changes(dir, before, snapshot(dir), [name])).toEqual([
     { kind: "patch", text: `${name}:\n@@ -1 +1 @@\n-old\n+new\n` },
   ]);
+});
+
+test.each(["staged", "committed", "deletion staged"])("rejects scratch files left in Git: %s", (state: string) => {
+  repo();
+  const name = ".agent-msgs/probe.txt";
+  writeFileSync(join(dir, ".gitignore"), ".agent-msgs/\n");
+  const before = snapshot(dir);
+  rememberEdits(dir, before, [name]);
+  mkdirSync(join(dir, ".agent-msgs"));
+  writeFileSync(join(dir, name), "retained by Git");
+  git("add", "-f", name);
+  if (state !== "staged") git("commit", "-qm", "track probe");
+  rmSync(join(dir, name));
+  if (state === "deletion staged") git("add", "-u", name);
+  expect(() => changes(dir, before, snapshot(dir), [name])).toThrow("evidence/file_missing");
+});
+
+test.each(["original", "unreadable\0"])("refuses missing pre-existing scratch files: %j", (value: string) => {
+  repo();
+  const name = ".agent-msgs/probe.txt";
+  mkdirSync(join(dir, ".agent-msgs"));
+  writeFileSync(join(dir, name), value);
+  const before = snapshot(dir);
+  rememberEdits(dir, before, [name]);
+  rmSync(join(dir, name));
+  rememberEdits(dir, before, [name]);
+  expect(() => changes(dir, before, snapshot(dir), [name])).toThrow("evidence/file_missing");
 });
 
 test("a file created and then edited in one task still needs the whole file", () => {

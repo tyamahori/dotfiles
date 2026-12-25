@@ -9,11 +9,12 @@ const ROOT = "\0root";
 const HEAD = "\0head";
 const LIMIT = 128 * 1024;
 const OUTPUT_LIMIT = 1024 * 1024;
+const GIT_LIMIT = 2 * 1024 * 1024;
 const decoder = new TextDecoder("utf-8", { fatal: true });
 // Preserve a leading BOM in the bytes bound to the full lock verdict.
 const lockDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
-function git(cwd: string, args: string[], allowed: number[] = [0], maxBuffer = 2 * 1024 * 1024): string {
+function git(cwd: string, args: string[], allowed: number[] = [0], fileLimit?: number): string {
   const result = spawnSync(
     "/usr/bin/git",
     ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args],
@@ -29,11 +30,13 @@ function git(cwd: string, args: string[], allowed: number[] = [0], maxBuffer = 2
         GIT_NO_LAZY_FETCH: "1",
       },
       timeout: 5000,
-      maxBuffer,
+      maxBuffer: fileLimit ?? GIT_LIMIT,
     },
   );
+  if (fileLimit && (result.error as NodeJS.ErrnoException | undefined)?.code === "ENOBUFS")
+    throw new QualityFailure("evidence/file_oversized");
   if (result.error || result.status === null || !allowed.includes(result.status)) {
-    throw new Error("Unable to capture workspace Git state");
+    throw new QualityFailure("evidence/git_failed");
   }
   return decoder.decode(result.stdout);
 }
@@ -52,13 +55,13 @@ function rootOf(cwd: string): string | undefined {
     timeout: 5000,
     maxBuffer: 64 * 1024,
   });
-  if (result.error || result.status === null) throw new Error("Unable to locate workspace Git root");
+  if (result.error || result.status === null) throw new QualityFailure("evidence/git_failed");
   if (result.status !== 0) {
     if (result.status === 128 && result.stderr.toString().includes("not a git repository")) return undefined;
-    throw new Error("Unable to locate workspace Git root");
+    throw new QualityFailure("evidence/git_failed");
   }
   const root = decoder.decode(result.stdout).replace(/\n$/, "");
-  if (!isAbsolute(root) || root.includes("\n")) throw new Error("Invalid workspace Git root");
+  if (!isAbsolute(root) || root.includes("\n")) throw new QualityFailure("evidence/git_failed");
   return root;
 }
 
@@ -106,7 +109,8 @@ function readText(path: string): string {
   const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const stat = fstatSync(fd);
-    if (!stat.isFile() || stat.size > readLimit(path)) throw new Error("Unsupported workspace change");
+    if (!stat.isFile()) throw new Error("Unsupported workspace change");
+    if (stat.size > readLimit(path)) throw new QualityFailure("evidence/file_oversized");
     const buffer = Buffer.allocUnsafe(stat.size + 1);
     let size = 0;
     while (size < buffer.length) {
@@ -143,21 +147,25 @@ function status(cwd: string): string[] {
     .split("\0")
     .filter(Boolean)
     .map((entry) => {
-      if (entry.length < 4 || entry[2] !== " ") throw new Error("Invalid workspace Git status");
+      if (entry.length < 4 || entry[2] !== " ") throw new QualityFailure("evidence/git_failed");
       return entry.slice(3);
     });
 }
 
 export class Snapshot extends Map<string, string> {
-  // Only the first image is a baseline, including a missing file before its creation.
-  readonly originals = new Map<string, string | undefined>();
+  // null proves absence before the first edit; undefined means no retained image.
+  readonly originals = new Map<string, string | null | undefined>();
   private remaining = OUTPUT_LIMIT;
 
   remember(name: string, text: string | undefined) {
-    const bytes = text === undefined ? 0 : Buffer.byteLength(text);
-    if (bytes > this.remaining) text = undefined;
-    else this.remaining -= bytes;
-    this.originals.set(name, text);
+    if (text === undefined) {
+      this.originals.set(name, name.startsWith(`${excludedDir}/`) ? null : undefined);
+      return;
+    }
+    const bytes = Buffer.byteLength(text);
+    const retain = bytes <= this.remaining;
+    if (retain) this.remaining -= bytes;
+    this.originals.set(name, retain ? text : undefined);
   }
 }
 
@@ -172,10 +180,12 @@ export function snapshot(cwd: string, retainOriginals = true) {
       const text = content(root, name);
       state.set(name, fingerprint(text));
       if (retainOriginals) state.remember(name, text);
-    } catch {
+    } catch (error) {
       // Compare metadata without following or transmitting an unrelated binary, symlink or secret.
       const stat = lstatSync(resolve(root, name), { bigint: true, throwIfNoEntry: false });
-      state.set(name, stat ? `opaque:${stat.ino}:${stat.size}:${stat.ctimeNs}:${stat.mtimeNs}` : "opaque:missing");
+      const reason = error instanceof QualityFailure ? error.code : "evidence/unreadable";
+      const stamp = stat ? `${stat.ino}:${stat.size}:${stat.ctimeNs}:${stat.mtimeNs}` : "missing";
+      state.set(name, `opaque:${reason}:${stamp}`);
     }
   }
   return state;
@@ -261,7 +271,7 @@ function committed(cwd: string, before: Map<string, string>, after: Map<string, 
   const oldHead = before.get(HEAD);
   const newHead = after.get(HEAD);
   if (oldHead === newHead) return [];
-  if (oldHead === undefined || !newHead) throw new Error("Cannot compare workspace revisions");
+  if (oldHead === undefined || !newHead) throw new QualityFailure("evidence/git_failed");
   const base = oldHead || git(cwd, ["hash-object", "-t", "tree", "--stdin"]).trim();
   return git(cwd, [
     "diff",
@@ -340,7 +350,7 @@ function rememberLocal(before: Snapshot, base: string, path: string) {
     }
     before.remember(name, content(root, name));
   } catch {
-    before.remember(name, undefined);
+    before.originals.set(name, undefined);
   }
 }
 
@@ -368,18 +378,23 @@ export function rememberEdits(cwd: string, before: Snapshot, edited: string[]) {
 
 function patchFor(root: string, name: string, head: string, text: string) {
   rejectPrivateKey(text);
-  const patch = git(root, [
-    "diff",
-    "--no-color",
-    "--no-ext-diff",
-    "--no-textconv",
-    "--no-renames",
-    "--unified=3",
-    ...(basename(name) === "composer.lock" ? ["--text"] : []),
-    head,
-    "--",
-    `:(literal)${name}`,
-  ]);
+  const patch = git(
+    root,
+    [
+      "diff",
+      "--no-color",
+      "--no-ext-diff",
+      "--no-textconv",
+      "--no-renames",
+      "--unified=3",
+      ...(basename(name) === "composer.lock" ? ["--text"] : []),
+      head,
+      "--",
+      `:(literal)${name}`,
+    ],
+    [0],
+    GIT_LIMIT,
+  );
   if (patch.includes("\0")) throw new Error("Binary workspace patch");
   if (!patch.includes("\n@@ ") || patch.includes("\nnew file mode ")) return;
   rejectPrivateKey(git(root, ["cat-file", "blob", `${head}:${name}`], [0], readLimit(name)));
@@ -424,18 +439,22 @@ function sourceRecord(name: string, text: string, patch?: string): FileRecord {
   let body = patch || text;
   if (basename(name) === "composer.lock" && Buffer.byteLength(body) > LIMIT) {
     // A large patch must not turn into a full file exposing unrelated local content.
-    if (patch) throw new Error("Composer lock patch too large");
+    if (patch) throw new QualityFailure("evidence/file_oversized", "Composer lock patch too large");
     body = compactLock(text);
-    if (Buffer.byteLength(body) > LIMIT) throw new Error("Composer lock evidence too large");
+    if (Buffer.byteLength(body) > LIMIT)
+      throw new QualityFailure("evidence/file_oversized", "Composer lock evidence too large");
   }
   return { kind: patch ? "patch" : "full", text: `${name}:\n${body}` };
 }
 
 function fileRecord({ before, root }: Workspace, name: string, text: string | undefined): FileRecord {
-  if (text === undefined) return { kind: "deleted", text: `${name}: [deleted]` };
   const original = before.originals.get(name);
+  if (text === undefined) {
+    if (original === null) return { kind: "deleted", text: `${name}: [absent before edit and at verification]` };
+    return { kind: "deleted", text: `${name}: [deleted]` };
+  }
   const head = before.has(name) ? undefined : before.get(HEAD);
-  const patch = original !== undefined ? localPatch(original, text) : head && patchFor(root, name, head, text);
+  const patch = typeof original === "string" ? localPatch(original, text) : head && patchFor(root, name, head, text);
   return sourceRecord(name, text, patch);
 }
 
@@ -451,10 +470,15 @@ function externalRecord(path: string, baseline?: string) {
   if (!baseline) throw new QualityFailure("evidence/external_unverified", "Unverified edit outside cwd");
   const [root, head, rest] = baseline.split("\0");
   const parent = dirname(path);
-  if (realpathSync(parent) !== parent) throw new QualityFailure("evidence/external_unverified");
+  try {
+    if (realpathSync(parent) !== parent) throw new QualityFailure("evidence/external_unverified");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new QualityFailure("evidence/file_missing");
+    throw error;
+  }
   const currentRoot = rootOf(parent);
   if (root === "codex" && !currentRoot) return codexRecord(path, head, rest);
-  if (currentRoot !== root) throw new Error("Workspace root changed");
+  if (currentRoot !== root) throw new QualityFailure("evidence/git_failed");
   return externalGitRecord(root, relative(root, path), head);
 }
 
@@ -463,7 +487,7 @@ function externalGitRecord(root: string, name: string, head: string): FileRecord
   const text = content(root, name);
   const label = `${basename(root)}/${name}`;
   if (text === undefined) {
-    if (head === "new") throw new Error("No verifiable external patch");
+    if (head === "new") throw new QualityFailure("evidence/file_missing");
     return { kind: "deleted", text: `${label}: [deleted]` };
   }
   const change = head === "new" ? text : patchFor(root, name, head, text);
@@ -473,13 +497,34 @@ function externalGitRecord(root: string, name: string, head: string): FileRecord
 
 type Workspace = { root: string; base: string; before: Snapshot; after: Map<string, string> };
 
+function requireInspectable(stamp: string | undefined) {
+  if (!stamp?.startsWith("opaque:")) return;
+  if (stamp.startsWith("opaque:evidence/file_oversized:")) throw new QualityFailure("evidence/file_oversized");
+  throw new QualityFailure("evidence/unreadable");
+}
+
+function verifyMissing({ before, after, root }: Workspace, name: string) {
+  const original = before.originals.get(name);
+  if (original === undefined) throw new QualityFailure("evidence/file_missing");
+  if (original !== null) {
+    if (name.startsWith(`${excludedDir}/`)) throw new QualityFailure("evidence/file_missing");
+    return;
+  }
+  // A temporary file can disappear from disk but still be staged or committed.
+  if (!after.has(ROOT)) return;
+  const head = after.get(HEAD);
+  const tree = head ? [`--with-tree=${head}`] : [];
+  if (git(root, ["ls-files", "-z", ...tree, "--", `:(literal)${name}`]))
+    throw new QualityFailure("evidence/file_missing");
+}
+
 function currentText(workspace: Workspace, name: string) {
   const old = workspace.before.get(name);
   const current = workspace.after.get(name);
-  if (old?.startsWith("opaque:") || current?.startsWith("opaque:")) throw new Error("Uninspectable workspace change");
+  requireInspectable(old);
+  requireInspectable(current);
   const text = content(workspace.root, name);
-  if (text === undefined && !old && !current && workspace.before.originals.get(name) === undefined)
-    throw new Error("Missing workspace evidence");
+  if (text === undefined && !old && !current) verifyMissing(workspace, name);
   return text;
 }
 
@@ -498,7 +543,7 @@ export function changes(cwd: string, before: Snapshot, after: Map<string, string
   // Git returns a physical root even when macOS gives the caller /var instead of /private/var.
   const base = realpathSync(cwd);
   const root = after.get(ROOT) ?? base;
-  if (before.get(ROOT) !== after.get(ROOT)) throw new Error("Workspace Git root changed");
+  if (before.get(ROOT) !== after.get(ROOT)) throw new QualityFailure("evidence/git_failed");
   const paths = new Set(
     [...before.keys(), ...after.keys(), ...committed(cwd, before, after)].filter((name) => !name.startsWith("\0")),
   );
@@ -517,7 +562,7 @@ export function changes(cwd: string, before: Snapshot, after: Map<string, string
     const record = changedRecord(workspace, name, explicitlyEdited.has(name));
     if (!record) continue;
     total += Buffer.byteLength(record.text);
-    if (total > OUTPUT_LIMIT) throw new Error("Workspace evidence is too large");
+    if (total > OUTPUT_LIMIT) throw new QualityFailure("evidence/total_oversized");
     records.push(record);
   }
   return records;

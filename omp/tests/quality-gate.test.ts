@@ -73,6 +73,68 @@ function gitFixture() {
   return { work, git };
 }
 
+test("a removed scratch file still goes to review with the surviving evidence", async () => {
+  const { work } = gitFixture();
+  const packets: Packet[] = [];
+  const { emit, answer, edit } = session(async (packet) => {
+    packets.push(packet);
+    return { ...pass, items: [] };
+  }, work);
+  const path = ".agent-msgs/scratch/probe.mjs";
+  const event = { toolName: "write", input: { path } };
+  emit("before_agent_start", { prompt: "Check the result and clean up the probe" });
+  emit("tool_call", event);
+  mkdirSync(join(work, ".agent-msgs/scratch"), { recursive: true });
+  writeFileSync(join(work, path), "temporary content");
+  emit("tool_result", event);
+  rmSync(join(work, path));
+  edit("result");
+  answer("Checked and cleaned up");
+  expect(await emit("session_stop")).toBeUndefined();
+  expect(packets[0].evidence).toContain(`${path}: [absent before edit and at verification]`);
+  expect(packets[0].evidence).toContain("value.txt:\nresult");
+});
+
+test.each(["file_missing", "file_oversized", "total_oversized", "git_failed", "unreadable"])(
+  "reports evidence/%s without sending or logging private details",
+  async (reason: string) => {
+    const { work } = gitFixture();
+    let sent = false;
+    const { emit, answer, audit } = session(async () => {
+      sent = true;
+      return { ...pass, items: [] };
+    }, work);
+    emit("before_agent_start", { prompt: "Edit the file" });
+    const path = "private-name.txt";
+    emit("tool_result", { toolName: "write", input: { path } });
+    if (reason === "git_failed") writeFileSync(join(work, ".git", "HEAD"), "invalid\n");
+    if (reason === "unreadable") writeFileSync(join(work, path), "binary\0");
+    if (reason === "file_oversized") writeFileSync(join(work, path), "x".repeat(128 * 1024 + 1));
+    if (reason === "total_oversized") {
+      for (let i = 0; i < 9; i++) writeFileSync(join(work, i ? `${i}.txt` : path), "x".repeat(120 * 1024));
+    }
+    answer("Edited");
+    expect(await emit("session_stop")).toMatchObject({
+      decision: "block",
+      reason: expect.stringContaining(`evidence/${reason}`),
+    });
+    expect(sent).toBe(false);
+    expect(audit).toEqual([{ attempt: 1, verdict: "INCONCLUSIVE", stage: "evidence", reason }]);
+  },
+);
+
+test("a Git failure at task start remains visible even after the repository is repaired", async () => {
+  const { work } = gitFixture();
+  const { emit, answer, audit } = session(async () => ({ ...pass, items: [] }), work);
+  const index = join(work, ".git", "index");
+  writeFileSync(index, "invalid index");
+  emit("before_agent_start", { prompt: "Edit the file" });
+  rmSync(index);
+  answer("Edited");
+  expect(await emit("session_stop")).toMatchObject({ decision: "block" });
+  expect(audit).toMatchObject([{ stage: "evidence", reason: "git_failed" }]);
+});
+
 const pushEvent = {
   toolName: "bash",
   toolCallId: "push",
@@ -277,6 +339,23 @@ test("a tracking ref that disappears during review invalidates the pending push 
   emit("tool_result", { toolName: "bash", input: { command: "ts-js-check --changed" } });
   expect(await emit("session_stop")).toMatchObject({ decision: "block" });
   expect(audit).toMatchObject([{ stage: "binding", reason: "inputs_changed" }]);
+});
+
+test("removing an external worktree before verification blocks review", async () => {
+  const { work } = gitFixture();
+  const local = join(cwd, "session");
+  mkdirSync(local);
+  const { emit, answer, audit } = session(async () => ({ ...pass, items: [] }), local);
+  const path = join(realpathSync(work), "result.txt");
+  const event = { toolName: "write", input: { path } };
+  emit("before_agent_start", { prompt: "Write the file" });
+  emit("tool_call", event);
+  writeFileSync(path, "result");
+  emit("tool_result", event);
+  rmSync(work, { recursive: true });
+  answer("Written");
+  expect(await emit("session_stop")).toMatchObject({ decision: "block" });
+  expect(audit).toMatchObject([{ stage: "evidence", reason: "file_missing" }]);
 });
 
 test.each(["clean", "delegated", "broken", "ignored", "new-ignore", "replaced", "nonrepo"])(
