@@ -94,6 +94,17 @@ tables, `table-sm` shrank body text to ~12px, `menu` removed link
 underlines, CSS grew from 6KB to 49KB inline, and the build added 22MB of
 dependencies. Text content was byte-identical; readability was not better.
 
+2026-12-26: a 14-slide event deck was called AI-looking. Session history
+showed no visual-design skill was read before the PPTX layout was fixed,
+only the prose skill `natural-japanese` with its `slide.md` and two
+unrelated ones. That file's title/message/evidence triple matches the
+screen repeated on 12 slides (small label, bold headline, then a list,
+table, cards or screenshot), and the community's own site colors and mascot
+were never used. Three of its slides rebuilt with Astryx 0.7.35 components
+in the neutral, butter and matcha themes changed color, radius and type but
+kept that skeleton, so the fix went into material and per-slide layout
+guidance.
+
 Mechanized: no — design judgment call; can't structurally distinguish a "reading document" page from a "mock app" page.
 
 ## Hold the Mac awake during unattended agent work

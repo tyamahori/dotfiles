@@ -101,7 +101,7 @@ the criteria.
 - Any browser action: `browser-verify`.
 - Dockerized projects, container-only failures, a `*.local` domain that
   stops resolving, or work inside a `devvm` project VM: `orbstack-dev`.
-- Standalone diagrams, UI screens, and HTML a person reads (Artifacts,
+- Standalone diagrams, UI screens, PPTX and HTML a person reads (Artifacts,
   reports, slides): before picking a skill or a stack, read
   `$HOME/dotfiles/docs/design-skills.md`. Diagrams inside Markdown are
   Mermaid.

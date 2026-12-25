@@ -345,7 +345,7 @@ mcp-builder global/anthropics/skills:aedc394b83ca8b27
 model-migration-review repo:cb5f2db43c29fa9c
 mole global/tw93/Mole:e094a2e5db5dfaf3
 natural-japanese repo:6edbf5816c522fce
-nondesigner-design repo:8d85ed0a13c7bee5
+nondesigner-design repo:e45baf520dd077f4
 oauth global/vercel-labs/portless:b1fd7e3f4383e7d9
 offers pack/coreyhaines31/marketingskills:45c4a0133a4116e8
 omp-herdr-collab repo:8c29fce46dbf586d

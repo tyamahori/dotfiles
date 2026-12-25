@@ -11,7 +11,8 @@
 | --- | --- | --- |
 | 新しい画面・ページ・手書き HTML を作る | `frontend-design` | 配色・書体・レイアウトの初期案を決める |
 | 既存のアプリ画面・ダッシュボード・ランディングページが AI っぽいので手直しする | `unslop` | 機能・内容・節の順は変えず、余白、色、アイコン、文言、書体、レイアウト、細部、画像、動きの順に直す |
-| 読ませる資料（Artifact、報告書、一枚もの、スライド構成）を仕上げる、配置を直す | `nondesigner-design` | 4 原則で監査する。`unslop` は当てない |
+| スライドを作る、直す（HTML も PPTX も） | `nondesigner-design` の `references/slides.md` | 骨格を決める前に読む。文章は `natural-japanese` の `slide.md` で筋を確かめる |
+| 読ませる資料（Artifact、報告書、一枚もの）を仕上げる、配置を直す、AI っぽさを直す | `nondesigner-design` | 4 原則とテンプレっぽさで監査する。`unslop` は当てない |
 | 日本語の HTML | `ja-html-typography` | 上の三つと併用し、和文の改行・字間ではこちらを優先する |
 | 構成案を並べて選ぶ | `prototype` | 明示的に呼び出したときだけ動く |
 | 構造が主役の図 | `archify` | `docs/diagram-workflow.md` の流れに従う |
@@ -21,11 +22,13 @@
 
 新しく作るのか、既にある画面を直すのかで `frontend-design` と `unslop` を分けます。
 読ませる資料かアプリの画面かで `nondesigner-design` と `unslop` を分けます。
-「AI っぽい」と言われたとき、対象が文章なら `natural-japanese`（英文は `humanizer`）、画面なら `unslop` です。
+「AI っぽい」と言われたとき、対象が文章なら `natural-japanese`（英文は `humanizer`）、アプリの画面なら `unslop`、資料やスライドなら `nondesigner-design` です。
 
 ## 技術の選び方と、手を入れないもの
 
 読ませる資料（Artifact、報告書、スライド）は、コンポーネントライブラリを使わず素の HTML と CSS で書きます。ライブラリで作り直しても読みやすさは上がらず、同じ組版の規則を当て直す手間と依存だけが増えたためです（`agents/measured-notes.md` の「Reading documents」）。操作する画面は React と shadcn/ui で作ります。どちらも、役割で名付けた CSS カスタムプロパティを共有します。
+
+[Astryx](https://github.com/meta/astryx) も、資料とスライドには使いません。同じ中身を 3 つのテーマで組んでも、色と角丸が変わるだけで骨格は同じでした（同じ節に記録）。アプリの画面で shadcn/ui の代わりにするかは、まだ比べていません。
 
 読ませる資料は、仕上げる前と配置に指摘が出たときに `nondesigner-design` で点検し、`unslop` は使いません。単体の図は `archify` で作り、型付きの JSON IR を正本にして HTML は生成物として扱います。Markdown の中の図は Mermaid です。`visual-html-renderer` の出力と archify の図には、見た目の手直しを入れません。
 
