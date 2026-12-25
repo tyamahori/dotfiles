@@ -69,11 +69,10 @@ Dashboard の起動に失敗しても VM は使えます。`devvm doctor` で接
 
 ### VM を作り直しても同じページを開く
 
-Mac の `~/dotfiles/tools/playwright/devvm.local/` に、VM 名と同じ名前で起動先の URL を保存します。たとえば VM 名が `example` の場合、プロジェクトのディレクトリで次のように設定します。
+Mac の `~/dotfiles/tools/playwright` に `devvm.local` ディレクトリを作り、VM 名と同じ名前のファイルに起動先の URL を保存します。たとえば VM 名が `example` の場合、プロジェクトのディレクトリで次のように設定します。
 
 ```bash
-mkdir -p ~/dotfiles/tools/playwright/devvm.local
-echo 'http://localhost:3000/' > ~/dotfiles/tools/playwright/devvm.local/example
+(cd ~/dotfiles/tools/playwright && mkdir -p devvm.local && echo 'http://localhost:3000/' > devvm.local/example)
 devvm up
 ```
 
