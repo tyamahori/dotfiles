@@ -233,21 +233,25 @@ esac`,
   return f;
 }
 
-test("Mac defaults to HTTPS for the API and reaches the scanner's server inside Compose", () => {
-  const f = localGate();
-  try {
-    expect(f.run([], { ...localEnv, SONAR_HOST_URL: "" }).exitCode).toBe(0);
-    const urls = readFileSync(join(f.home, "urls"), "utf8").trim().split("\n");
-    expect(urls).toContain("https://sonarqube.local/api/system/status");
-    expect(urls).toContain("https://sonarqube.local/api/qualitygates/project_status");
-    for (const url of urls) expect(url).toStartWith("https://sonarqube.local/api/");
-    const args = readFileSync(join(f.home, "args"), "utf8");
-    expect(args).toContain("--network\nsonarqube_default\n");
-    expect(args).toContain("-e\nSONAR_HOST_URL=http://server:9000\n");
-  } finally {
-    f.cleanup();
-  }
-});
+test.each(["", "http://sonarqube.local", "http://sonarqube.local/", "https://sonarqube.local/"])(
+  "Mac uses HTTPS for the local API and Compose for the scanner with SONAR_HOST_URL=%s",
+  (url: string) => {
+    const f = localGate();
+    try {
+      expect(f.run([], { ...localEnv, SONAR_HOST_URL: url }).exitCode).toBe(0);
+      const urls = readFileSync(join(f.home, "urls"), "utf8").trim().split("\n");
+      expect(urls).toContain("https://sonarqube.local/api/system/status");
+      expect(urls).toContain("https://sonarqube.local/api/authentication/validate");
+      expect(urls).toContain("https://sonarqube.local/api/qualitygates/project_status");
+      for (const request of urls) expect(request).toStartWith("https://sonarqube.local/api/");
+      const args = readFileSync(join(f.home, "args"), "utf8");
+      expect(args).toContain("--network\nsonarqube_default\n");
+      expect(args).toContain("-e\nSONAR_HOST_URL=http://server:9000\n");
+    } finally {
+      f.cleanup();
+    }
+  },
+);
 
 test("local Mac gate waits less than five seconds to recheck and follows this scan's analysis ID", () => {
   const f = localGate();

@@ -21,10 +21,11 @@ require() {
 }
 
 os=$(uname -s)
+SONAR_HOST_URL=${SONAR_HOST_URL:-http://sonarqube.local}
 if [[ $os == Darwin ]]; then
-	SONAR_HOST_URL=${SONAR_HOST_URL:-https://sonarqube.local}
-else
-	SONAR_HOST_URL=${SONAR_HOST_URL:-http://sonarqube.local}
+	case ${SONAR_HOST_URL%/} in
+	http://sonarqube.local | https://sonarqube.local) SONAR_HOST_URL=https://sonarqube.local ;;
+	esac
 fi
 issue_name=
 if [[ ${1:-} == --issue-token ]]; then
@@ -43,7 +44,7 @@ start_server() {
 
 	docker compose -f "$COMPOSE_FILE" up -d
 
-	if [[ $SONAR_HOST_URL == https://sonarqube.local || $SONAR_HOST_URL == http://sonarqube.local ]]; then
+	if [[ $SONAR_HOST_URL == https://sonarqube.local ]]; then
 		local domain_registration
 		for _ in {1..5}; do
 			domain_registration=$(dscacheutil -q host -a name sonarqube.local || true)
@@ -323,7 +324,7 @@ if [[ $os == Darwin ]]; then
 	scanner=(docker run --rm --platform "$platform" -e SONAR_TOKEN
 		-v "$project_root:$project_root:ro" -v "$git_dir:$git_dir:ro"
 		-v "$cache:/opt/sonar-scanner/.sonar/cache")
-	if [[ $SONAR_HOST_URL == https://sonarqube.local || $SONAR_HOST_URL == http://sonarqube.local ]]; then
+	if [[ $SONAR_HOST_URL == https://sonarqube.local ]]; then
 		report=$scratch/report-task.txt
 		touch "$report"
 		# The scanner JVM doesn't share the Mac's trust store for OrbStack HTTPS.

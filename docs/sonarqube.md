@@ -97,6 +97,7 @@ Git rootを検出して、次の処理を順に行う。
 
 ScannerはComposeのネットワーク内で`http://server:9000`に直接接続する。Macが信頼するOrbStackの証明書をScannerに追加する必要はない。
 Macでは`sonar-quality-gate`が`https://sonarqube.local`で0.5秒ごとに処理状況を確認する。
+Macで旧URLの`SONAR_HOST_URL=http://sonarqube.local`を指定しても、最初の接続からHTTPSを使う。
 同じprojectの解析が重なっても、今回の解析IDに対する判定が`OK`の場合だけ成功する。
 Linuxからの実行や別のURLへの接続では、Scannerが判定を待つ。
 
