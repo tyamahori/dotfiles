@@ -55,7 +55,7 @@ Antigravity には、Herdr でプロジェクト VM のターミナルを開い�
 | Antigravity | `env -u SSH_CONNECTION agy login --status` | Herdr で `agy login --no-browser` を実行し、表示された URL を Mac で開いて認証コードを VM に入力 |
 | GitHub CLI | `gh auth status --active --hostname github.com` | `gh auth login --hostname github.com` |
 
-`orb` で VM に入った場合は `exit` で Mac に戻ります。OMP のプロバイダー認証はこの診断には含まれません。
+`orb` で VM に入った場合は `exit` で Mac に戻ります。`devvm doctor` は OMP のログイン状態を確認しません。
 
 ## 診断（Mac）
 
@@ -67,6 +67,27 @@ devvm doctor
 `FAIL` がなく終了コードが `0` なら診断は成功です。`doctor` は停止中の VM を起動せず、修復やログインもしません。AI にプロンプトは送りません。
 
 Antigravity は `agy --version`、実行前フックの設定、Playwright の設定、ログイン状態を個別に確認します。ブラウザの動作確認では、共通の Playwright MCP サーバーで `about:blank` を開きます。各 AI からの呼び出しは試しません。
+
+## VM のプロンプトに AI の使用率を表示する（任意）
+
+各 CLI へのログインとは別に、プロジェクト VM の OMP で使うサービスにログインします。`dev-base` にはログインしません。
+
+1. **Mac** のターミナルで、`example` を `devvm up` で表示された VM 名に置き換えます。次のコマンドを1行ずつ実行し、その都度 Mac のブラウザで承認します。`--via` でブラウザからの応答を SSH 経由で VM に転送し、認証情報を VM に保存します。
+
+   ```bash
+   omp auth-broker login anthropic --via=example@orb
+   omp auth-broker login openai-codex --via=example@orb
+   ```
+
+2. **プロジェクト VM** のターミナルを Herdr で開き、Antigravity にログインします。
+
+   ```bash
+   omp login antigravity-cli
+   ```
+
+3. 同じ VM で `omp usage` を実行し、Anthropic、OpenAI Codex、Antigravity CLI の使用率を確認します。VM の新しいペインを開くと、プロンプトにも使用率が表示されます。
+
+OMP を起動していない間に表示が古くなったら、VM で `omp usage` を実行して更新します。
 
 ## エージェントの起動（Mac）
 
@@ -99,6 +120,8 @@ herdr --machine example agent list
 | `FAIL agy executable` | VM で `command -v agy` と `agy --version` を確認します。導入済みの版が消えた場合は、対応版の VM 内で `~/dotfiles/scripts/agy-linux` を実行します。 |
 | `FAIL Antigravity login` | `orb` 経由では `agy` 1.6.4 が Herdr でのログインを認識しないことがあります。プロジェクト VM で `env -u SSH_CONNECTION agy login --status` を実行し、未認証なら Herdr で同じ VM にログインします。 |
 | `FAIL Antigravity PreToolUse hook config` または `FAIL Antigravity Playwright config` | VM の `~/.gemini/config/plugins/dotfiles` が `~/dotfiles/antigravity/plugins/dotfiles` を指すか確認します。独自の設定があれば削除せず、差分を確認します。 |
+| Claude・Codex の承認後に Mac のブラウザで `localhost` に接続できない | Mac と VM の `localhost` は別です。VM で開始した OMP のログインを中止し、Mac で `--via=example@orb` を付けてログインします。 |
+| `OAuth callback port ... is in use`（`EADDRINUSE`） | Mac で `lsof -nP -iTCP:54545 -sTCP:LISTEN`、VM で `ss -lntp 'sport = :54545'` を実行します。Codex の場合は両方のコマンドで Claude のポート番号 `54545` を `1455` に置き換えます。前の OMP が認証待ちなら、そのログインを中止してから Mac でやり直します。 |
 | `Herdr: registered but API socket missing` | VM で `systemctl --user status herdr.service` を確認します。 |
 | `FAIL SonarQube (Mac)` | [Mac 側の起動手順](sonarqube.md)を確認します。VM の隔離を解除する必要はありません。 |
 | 更新が途中で止まった | VM の `~/dotfiles` で `git status -sb` を確認します。変更を保全して `main` をクリーンに戻し、エラーの原因を解消してから Mac で同じ操作を再実行します。 |
