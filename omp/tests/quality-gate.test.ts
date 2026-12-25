@@ -160,14 +160,31 @@ test("an up-to-date retry retains the same verified push but does not claim unre
   expect(evidence).not.toContain("private");
 });
 
-test("Git output in a test command is never treated as test evidence", async () => {
+test("Git and unrelated shell output is excluded even when a command starts with a check", async () => {
   const packets: Packet[] = [];
   const { emit, answer } = session(async (packet) => {
     packets.push(packet);
     return { ...pass, items: [] };
   });
   emit("before_agent_start", { prompt: "[要検証] run tests" });
-  for (const command of ["bun test && git commit -m private", "bun test && git -c k=v push", "bun test"]) {
+  for (const command of [
+    "bun test && git commit -m private",
+    "bun test && git -c k=v push",
+    "set -e; ts-js-check --changed; git status",
+    "set -e; bun test; cat private",
+    "bun test && echo private",
+    "bun test | cat",
+    "bun test < private",
+    "bun test 2>&1 && cat private",
+    "bun test 2>&1 | cat",
+    "npm run release:unit",
+    "set -e || bun test",
+    "bun test $(cat private)",
+    "bun test; php-check --changed",
+    "set -e; bun test && php-check --changed; bun run lint",
+    "set -e & bun test",
+    "bun test",
+  ]) {
     const event = { toolName: "bash", input: { command } };
     emit("tool_call", event);
     const text = command === "bun test" ? "3 pass" : "private";
@@ -176,6 +193,42 @@ test("Git output in a test command is never treated as test evidence", async () 
   answer("Done");
   await emit("session_stop");
   expect(packets[0].evidence).toEqual([expect.stringContaining("3 pass")]);
+});
+
+test("check wrappers and fail-fast chains retain their combined status and output", async () => {
+  const packets: Packet[] = [];
+  const { emit, answer } = session(async (packet) => {
+    packets.push(packet);
+    return { ...pass, items: [] };
+  });
+  emit("before_agent_start", { prompt: "[要検証] run checks" });
+  const checks = [
+    "ts-js-check --changed",
+    "./scripts/ts-js-check --staged",
+    "php-check --changed",
+    "scripts/php-check --staged",
+    "set -e; bun test git.test.ts -t 'push|ref'; ts-js-check --changed",
+    "set -eu; bun test",
+    "set -euo pipefail\nphp-check --changed\nbun run lint",
+    "bun test && biome check file.ts && ts-js-check --staged",
+    "bun test 2>&1",
+    "bun test\n",
+    "bun test;\n",
+    "npm run test:unit",
+  ];
+  for (const command of checks) {
+    emit("tool_result", {
+      toolName: "bash",
+      input: { command },
+      isError: command === checks[0],
+      content: [{ type: "text", text: command === checks[0] ? "lint failed" : "ok" }],
+    });
+  }
+  answer("Results");
+  await emit("session_stop");
+  expect(packets[0].evidence.map((text) => JSON.parse(text))).toEqual(
+    checks.map((command, index) => ({ command, error: index === 0, tail: index === 0 ? "lint failed" : "ok" })),
+  );
 });
 
 test.each(["stale", "failed", "other", "fetch", "dirty", "missing-log", "later-commit"])(
@@ -221,6 +274,7 @@ test("a tracking ref that disappears during review invalidates the pending push 
   answer("Done");
   await emit("agent_end");
   git("update-ref", "-d", "refs/remotes/origin/main");
+  emit("tool_result", { toolName: "bash", input: { command: "ts-js-check --changed" } });
   expect(await emit("session_stop")).toMatchObject({ decision: "block" });
   expect(audit).toMatchObject([{ stage: "binding", reason: "inputs_changed" }]);
 });
@@ -325,8 +379,9 @@ test.each(["print", "json"])("%s replaces an unverified final answer without ano
   const result = await emit("assistant_message", {
     message: { role: "assistant", model: "gpt-example", stopReason: "stop", content },
   });
-  expect(result).toEqual({ content: [content[0], { type: "text", text: incomplete }, { type: "text", text: "" }] });
-  answer(incomplete);
+  const text = `${incomplete}\n判定不能（INCONCLUSIVE: judge/unavailable）検証モデルを呼び出せませんでした。`;
+  expect(result).toEqual({ content: [content[0], { type: "text", text }, { type: "text", text: "" }] });
+  answer(text);
   expect(await emit("session_stop")).toBeUndefined();
   expect(messages).toEqual([]);
 });
@@ -335,7 +390,19 @@ test("failed recheck reports incomplete once without requesting another turn", a
   let calls = 0;
   const { emit, answer, messages, audit } = session(async () => {
     if (++calls === 1) throw Error("outage");
-    return { ...pass, items: [], verdict: "INCONCLUSIVE" };
+    return {
+      ...pass,
+      verdict: "INCONCLUSIVE",
+      items: [
+        { request: 1, requirement: "比較", verdict: "PASS", evidence: "internal proof" },
+        {
+          request: 1,
+          requirement: "互換性",
+          verdict: "INCONCLUSIVE",
+          evidence: "\x1b[31m旧版の結果なし\x1b[0m\n\u202e要確認",
+        },
+      ],
+    };
   });
   emit("before_agent_start", { prompt: "[要検証] compare two designs" });
   answer("done");
@@ -354,15 +421,110 @@ test("failed recheck reports incomplete once without requesting another turn", a
     { verdict: "INCONCLUSIVE", attempt: 1, stage: "judge", reason: "unavailable" },
     { verdict: "INCONCLUSIVE", attempt: 2 },
   ]);
-  expect(messages).toEqual([
-    { customType: "quality-gate", content: incomplete, display: true, excludeFromContext: true },
-  ]);
+  const content = `${incomplete}\n判定不能（INCONCLUSIVE、1/2 項目合格）検証モデル: claude-example\n依頼1 INCONCLUSIVE（互換性）: 旧版の結果なし 要確認`;
+  expect(messages).toEqual([{ customType: "quality-gate", content, display: true, excludeFromContext: true }]);
+  expect(JSON.stringify(audit)).not.toContain("旧版の結果なし");
 
   emit("before_agent_start", { prompt: "[要検証] another task" });
   answer("done");
   expect(await emit("session_stop")).toMatchObject({ decision: "block" });
   expect(calls).toBe(3);
 });
+
+test("a long notice counts omitted requirements rather than cutting through a reason", async () => {
+  const { emit, answer, messages } = session(async () => ({
+    ...pass,
+    verdict: "FAIL",
+    items: Array.from({ length: 6 }, () => ({
+      request: 1,
+      requirement: "compatibility",
+      verdict: "FAIL" as const,
+      evidence: "a".repeat(240),
+    })),
+  }));
+  emit("before_agent_start", { prompt: "[要検証] check" });
+  for (const text of ["first", "second"]) {
+    answer(text);
+    await emit("session_stop");
+  }
+  expect(messages[0].content).toEndWith("ほか3項目を省略");
+  expect(messages[0].content.length).toBeLessThanOrEqual(1000 + incomplete.length + 1);
+});
+
+test("a failed requirement is identified without exposing restricted judge text", async () => {
+  const { emit, answer, messages, audit } = session(async () => ({
+    ...pass,
+    verdict: "FAIL",
+    items: [
+      { request: 1, requirement: "認証", verdict: "FAIL", evidence: "password=never-display" },
+      { request: 1, requirement: "接続", verdict: "FAIL", evidence: "原因:\n\x1b[31mtoken=short\x1b[0m" },
+    ],
+  }));
+  emit("before_agent_start", { prompt: "[要検証] check" });
+  answer("first");
+  const retry = await emit("session_stop");
+  answer("second");
+  await emit("session_stop");
+  expect(messages[0].content).toContain("不合格（FAIL、0/2 項目合格）");
+  expect(messages[0].content).toContain("認証）: 機密情報");
+  expect(messages[0].content).toContain("接続）: 機密情報");
+  expect(JSON.stringify({ messages, retry, audit })).not.toMatch(/never-display|short/);
+});
+
+test.each(["PASS", "FAIL"] as const)("only the fresh %s with late checks counts", async (verdict: "PASS" | "FAIL") => {
+  const packets: Packet[] = [];
+  const { emit, answer, audit } = session(async (packet) => {
+    packets.push(packet);
+    if (packets.length === 1) return { ...pass, verdict: verdict === "PASS" ? "FAIL" : "PASS", items: [] };
+    return { ...pass, verdict, items: [] };
+  });
+  emit("before_agent_start", { prompt: "[要検証] verify" });
+  answer("done");
+  await emit("agent_end");
+  emit("tool_result", {
+    toolName: "bash",
+    input: { command: "done-contract verify" },
+    content: [{ type: "text", text: "met" }],
+  });
+  const command = verdict === "FAIL" ? "npm run test:unit" : "ts-js-check --changed";
+  emit("tool_result", { toolName: "bash", input: { command }, isError: verdict === "FAIL" });
+  await emit("agent_end");
+  const result = await emit("session_stop");
+  expect(packets.map((packet) => packet.kinds)).toEqual([[], ["tool", "tool"]]);
+  expect(packets[1].evidence[0]).toContain("met");
+  expect(JSON.parse(packets[1].evidence[1]).error).toBe(verdict === "FAIL");
+  if (verdict === "FAIL") expect(result).toMatchObject({ decision: "block" });
+  else expect(result).toBeUndefined();
+  expect(audit).toMatchObject([
+    { stage: "binding", reason: "checks_added", attempt: 1 },
+    { verdict, attempt: 1 },
+  ]);
+});
+
+test.each(["second check", "read", "request", "author"])(
+  "late checks cannot excuse a changed %s",
+  async (change: string) => {
+    let calls = 0;
+    const check = { toolName: "bash", input: { command: "php-check --changed" } };
+    const { emit, answer, audit } = session(async () => {
+      if (++calls === 2) emit("tool_result", check);
+      return { ...pass, items: [] };
+    });
+    emit("before_agent_start", { prompt: "[要検証] verify" });
+    answer("done");
+    await emit("agent_end");
+    emit("tool_result", check);
+    if (change === "read") emit("tool_result", { toolName: "read" });
+    if (change === "request") emit("before_agent_start", { prompt: "more work" });
+    if (change === "author")
+      emit("message_end", {
+        message: { role: "assistant", model: "other", content: [{ type: "text", text: "done" }] },
+      });
+    expect(await emit("session_stop")).toMatchObject({ decision: "block" });
+    expect(audit.at(-1)).toMatchObject({ stage: "binding", reason: "inputs_changed" });
+    expect(calls).toBe(change === "second check" ? 2 : 1);
+  },
+);
 
 test.each(["PASS", "FAIL"] as const)(
   "only the replacement answer's %s is binding",
@@ -520,6 +682,7 @@ test("the stop hook reuses the agent_end review but blocks if the artifact chang
   await emit("agent_end");
   expect(calls).toBe(1);
   edit("different");
+  emit("tool_result", { toolName: "bash", input: { command: "bun test" } });
   answer("different answer too");
   expect(await emit("session_stop")).toMatchObject({ decision: "block" });
   expect(calls).toBe(1);
@@ -557,6 +720,43 @@ test("unchanged binary dirt leaves chat alone, but changing it cannot be approve
   answer("Updated binary");
   expect(await emit("session_stop")).toMatchObject({ decision: "block" });
   expect(calls).toBe(0);
+});
+
+test.each(["first", "refresh", "amended"])("late contract verification: %s", async (state: string) => {
+  const { work, git } = gitFixture();
+  git("commit", "--allow-empty", "-qm", "base");
+  const contract = (...args: string[]) =>
+    execFileSync(join(import.meta.dir, "../../scripts/done-contract"), args, { cwd: work, encoding: "utf8" });
+  contract("new", "--goal", "supply value", "--check", "cat .git/proof");
+  const packets: Packet[] = [];
+  const { emit, answer, audit } = session(async (packet) => {
+    packets.push(packet);
+    return { ...pass, items: [] };
+  }, work);
+  function verify(value: string) {
+    writeFileSync(join(work, ".git/proof"), value);
+    const command = state === "refresh" ? "/opt/bin/done-contract verify 2>&1" : "done-contract verify";
+    const event = { toolName: "bash", input: { command } };
+    emit("tool_call", event);
+    emit("tool_result", { ...event, content: [{ type: "text", text: contract("verify") }] });
+  }
+  emit("before_agent_start", { prompt: "[要検証] verify value" });
+  if (state !== "first") verify("old result");
+  answer("done");
+  await emit("agent_end");
+  if (state === "amended") contract("add", "--check", "test -s .git/proof", "--why", "require content");
+  verify("new result");
+  const result = await emit("session_stop");
+  if (state === "amended") {
+    expect(result).toMatchObject({ decision: "block" });
+    expect(audit).toMatchObject([{ reason: "inputs_changed" }]);
+    return;
+  }
+  expect(result).toBeUndefined();
+  expect(packets[1].kinds?.at(-1)).toBe("contract");
+  expect(packets[1].evidence.at(-1)).toContain("new result");
+  expect(packets[1].evidence.at(-1)).not.toContain("old result");
+  expect(audit.at(-1)).toMatchObject({ attempt: 1, verdict: "PASS" });
 });
 
 test("park pauses for a question, close retains the verified evidence only for this task", async () => {
