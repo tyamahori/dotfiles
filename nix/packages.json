@@ -4,9 +4,15 @@
     "fd", "fzf", "git-absorb", "git-lfs", "glow", "gnumake", "go-task", "google-cloud-sdk", "hadolint",
     "hyperfine", "jaq", "jq", "oxlint", "ripgrep", "ruff", "shellcheck", "shfmt", "sonar-scanner-cli",
     "sqruff", "starship", "terraform-ls", "typos", "xh", "yaml-language-server", "yq-go", "zoxide",
-    "zsh-autosuggestions", "zsh-completions", "zsh-syntax-highlighting"
+    "zsh-autosuggestions", "zsh-completions", "zsh-syntax-highlighting",
+    "aws2-wrap", "gnupg_25_experimental", "jdk27", "libwebp", "lz4", "nss_latest", "openssl_4_1",
+    "pinentry-curses", "rclone", "xz", "zstd"
   ],
-  "darwin": ["aws2-wrap", "gnupg_25_experimental", "jdk27", "libwebp", "lz4", "mas", "nss_latest", "openssl_4_1", "pinentry-curses", "rclone", "xz", "zstd"],
-  "linux": ["_1password-cli", "node-gyp", "sqlite", "unzip"],
+  "darwin": ["mas"],
+  "linux": [
+    "_1password-cli", "ctx7", "devbox", "docker-compose", "git-wt",
+    "intelephense", "kubectl", "node-gyp", "opensrc",
+    "runn", "sonarqube-cli", "sqlite", "trafilatura", "typescript-language-server", "unzip"
+  ],
   "x86_64-linux": ["ast-grep", "ffmpeg"]
 }

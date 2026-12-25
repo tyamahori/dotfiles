@@ -1490,15 +1490,24 @@ duplicate silently shadows the brew copy and forks behavior.
   On Linux, Nix installs the 1Password CLI (`op`). `update-tools` tracks
   the version in nixpkgs-unstable; `devvm update` installs the published
   revision. Sign in only in a project VM, never in the template.
-  On macOS, Nix also supplies `aws2-wrap`, `rclone`, GnuPG 2.5, NSS tools
-  (`certutil`), OpenSSL 4.1, WebP, LZ4, XZ and Zstandard.
+  Both platforms get `aws2-wrap`, `rclone`, GnuPG 2.5, NSS tools (`certutil`),
+  OpenSSL 4.1, WebP, LZ4, XZ, Zstandard and JDK 27.
+  On Linux the profile also supplies `git-wt`, `runn`, `devbox`, `kubectl`, `docker-compose`,
+  `ctx7`, `opensrc`, `intelephense`, `typescript-language-server`, `trafilatura`
+  and `sonar`. Only 1Password CLI, Intelephense and SonarQube CLI are opted
+  into nixpkgs' unfree packages. No account or license is configured.
+  `code-tunnel`, `intent-cli`, `jbcontext`, `terminal-browser` and `tode` use fixed versions
+  in `nix/linux-tools.nix`. The last two need a compatible terminal and a
+  working Chromium sandbox. Installing the commands does not install Herdr
+  plugins or change the VM's sandbox policy.
   GnuPG uses a macOS dialog by default. For
   terminal-only sessions, the profile also provides `bin/pinentry` (curses).
   For Java on macOS, set the IDE's JDK home to
   `~/.local/state/nix/profiles/dotfiles/libexec/jdk` (JDK 27).
   `update-tools` sets global `python` and `python3` to the latest stable
-  Python 3 available through uv. Project `.python-version` files still apply
-  to `uv run`. Before removing an old runtime, check IDE SDK paths and
+  Python 3 available through uv. On Linux the Nix profile also exposes
+  `python3.14` without changing either default. Project `.python-version`
+  files still apply to `uv run`. Before removing an old runtime, check IDE SDK paths and
   virtual environments: `brew autoremove --dry-run` cannot see those references.
   Nix supplies `sonar-scanner` on macOS and Linux. The macOS quality gate
   still runs its scanner in a container; `sonar` is a separate CLI.
@@ -1615,12 +1624,13 @@ duplicate silently shadows the brew copy and forks behavior.
 - **Developer tools** (`nix/developer`) — on the same hosts as the runtimes, `update-tools`
   tracks stable upstream versions of `ccusage`, GitHub Copilot CLI, `gh`,
   Hunk (including its skills), Jujutsu (`jj`), `uv`, `pnpm`, Delve
-  (`dlv`), Pyright, `tsc`, `zizmor` and `gitleaks`. Linux also tracks `herdr`;
-  macOS keeps its existing Homebrew installation. Pyright starts with the
+  (`dlv`), Pyright, `tsc`, `zizmor` and `gitleaks`. Linux also tracks `herdr`,
+  `portless` and `sentry` (also available as `sentry-cli`).
+  macOS keeps its existing installations. Pyright starts with the
   pinned nixpkgs build until npm publishes a newer version.
   Only the global `tsc` follows npm's `typescript@latest`, using the matching
   native package. Project dependencies and the language server's private
-  TypeScript 6 installation stay separate.
+  TypeScript installation stay separate.
   Updates apply only to the current host. CI downloads `zizmor` and
   `gitleaks` with the same archive hashes as the Linux x86-64 profile.
   Run the update on that platform to advance the CI pins.
@@ -1630,7 +1640,7 @@ duplicate silently shadows the brew copy and forks behavior.
   binaries on macOS and Linux. It builds gawk, Poppler and FFmpeg from source.
   HarfBuzz follows stable releases on Linux but stays on nixpkgs on macOS
   because 15.2.0 fails CoreText tests. The macOS FFmpeg build lacks the
-  `yadif_videotoolbox` filter and `libcurl` protocol. On macOS, Nix provides
+  `yadif_videotoolbox` filter and `libcurl` protocol. On both platforms, Nix provides
   `hb-info`, `hb-shape`, `hb-subset`, `hb-view`, `hb-raster` and `hb-vector`.
   Run `./scripts/nix-setup` and open a new shell. Check `type -a dotnet ffmpeg`
   and `dotnet --list-runtimes`. Zsh sets `DOTNET_ROOT` for apphosts unless

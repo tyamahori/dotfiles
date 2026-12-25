@@ -8,7 +8,9 @@
   "hunk": { "version": "0.26.0", "hash": "sha256-YxmwEgu59iHujuPZGdIPD0rzguIe1nXBDaWTZsXzuOM=", "url": "https://github.com/modem-dev/hunk/releases/download/v0.26.0/hunkdiff-linux-arm64.tar.gz" },
   "jj": { "version": "0.48.0", "hash": "sha256-cOdncrN/Xva6uPiWlYub/5yazogLchn3yiKjGIdgPdk=", "url": "https://github.com/jj-vcs/jj/releases/download/v0.48.0/jj-v0.48.0-aarch64-unknown-linux-musl.tar.gz" },
   "pnpm": { "version": "12.30.1", "hash": "sha256-Z4oeF7PH4sRyIrawxk5GG6yapaOSwJP+hoQlkanEgyI=", "url": "https://github.com/pnpm/pnpm/releases/download/v12.30.1/pnpm-linux-arm64.tar.gz" },
+  "portless": { "version": "0.19.0", "hash": "sha512-jZA0QywbnspCb6oer17k1HGKUfzT35eWnSSWvBD7bpO9d4UQkJZ6rnjzHrmocFGC/pdi5rn4rdzPjXeDoT9Jig==", "url": "https://registry.npmjs.org/portless/-/portless-0.19.0.tgz" },
   "pyright": { "version": "1.1.415", "hash": "sha256-C8JTkD2Co4sd7pzabBe45sWLgL/rowBpfGrHgxVXvLs=" },
+  "sentry": { "version": "4.9.0", "hash": "sha256-9JjgWolYkLpn5AD6w11Bx+iVFUFh0Ak8xLmgwwUSdrc=", "url": "https://github.com/getsentry/toolkit/releases/download/cli@4.9.0/sentry-linux-arm64" },
   "tsc": { "version": "7.1.2", "hash": "sha512-zq0kYEeJC23DfgGqh8muxOJEAhNxbWpsHpjz1iSex7sO7mX5tGZsLPmIGQO7IkJPQYNLxSQRX4FHpvH094uT1w==", "url": "https://registry.npmjs.org/@typescript/typescript-linux-arm64/-/typescript-linux-arm64-7.1.2.tgz" },
   "uv": { "version": "0.14.0", "hash": "sha256-jAL67Y7KH7qZGUqe5WxHlf942JS7KFWcwomCV9eoj+8=", "url": "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-aarch64-unknown-linux-gnu.tar.gz" },
   "zizmor": { "version": "1.33.1", "hash": "sha256-qkh8eSp8u+huT43M07Zt4zs7UYE8CQqqCELX6gij/DU=", "url": "https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-aarch64-unknown-linux-gnu.tar.gz" }

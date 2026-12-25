@@ -3,6 +3,15 @@ let
   p = inputs.nixpkgs.legacyPackages.${system};
   names = builtins.fromJSON (builtins.readFile ./packages.json);
   ci = builtins.fromJSON (builtins.readFile ./ci-pins.json);
+  unfree = {
+    _1password-cli = "1password-cli";
+    intelephense = "intelephense";
+    sonarqube-cli = "sonarqube-cli";
+  };
+  licensed = import inputs.nixpkgs {
+    inherit system;
+    config.allowUnfreePackages = builtins.attrValues unfree;
+  };
   # Release downloads and the Biome schema must advance with their CI pins.
   package = name:
     if name == "aws2-wrap" then p.python3Packages.buildPythonApplication rec {
@@ -24,10 +33,12 @@ let
           --replace-fail "#!${p.python3.interpreter}" "#!${p.python3.interpreter} -I"
       '';
     }
-    else if name == "_1password-cli" then (import inputs.nixpkgs {
-      inherit system;
-      config.allowUnfreePackages = [ "1password-cli" ];
-    })._1password-cli
+    else if unfree ? ${name} then licensed.${name}
+    else if name == "gnupg_25_experimental" && p.stdenv.hostPlatform.isLinux then
+      p.gnupg_25_experimental.overrideAttrs (old: {
+        configureFlags = old.configureFlags ++ [ "--with-pinentry-pgm=${p.pinentry-curses}/bin/pinentry" ];
+      })
+    else if name == "trafilatura" then p.python3Packages.toPythonApplication p.python3Packages.trafilatura
     else if name == "mas" then inputs.masPkgs.legacyPackages.${system}.mas
     else if name == "jdk27" then p.linkFarm "jdk27-profile" {
       bin = "${p.jdk27.home}/bin";
@@ -43,3 +54,4 @@ let
     else p.${name};
   os = if p.stdenv.hostPlatform.isDarwin then names.darwin else names.linux;
 in map package (names.common ++ os ++ (names.${system} or []))
+  ++ p.lib.optionals p.stdenv.hostPlatform.isLinux (import ./linux-tools.nix p)

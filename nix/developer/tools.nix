@@ -9,7 +9,7 @@ p: pins: let
       ++ p.lib.optional (name == "gh" && !linux) p.unzip
       ++ p.lib.optional (builtins.elem name [ "pnpm" "gh" "copilot" "herdr" ]) p.makeWrapper;
     buildInputs = p.lib.optionals linux [ p.stdenv.cc.cc.lib p.zlib p.openssl ];
-    dontUnpack = name == "herdr";
+    dontUnpack = name == "herdr" || name == "sentry";
     sourceRoot = ".";
     dontStrip = true;
     dontFixup = !linux;
@@ -73,6 +73,21 @@ in {
   zizmor = binary "zizmor" "zizmor";
   gitleaks = binary "gitleaks" "gitleaks";
 } // p.lib.optionalAttrs linux {
+  portless = p.stdenvNoCC.mkDerivation {
+    pname = "portless";
+    inherit (pins.portless) version;
+    src = archive "portless";
+    nativeBuildInputs = [ p.makeWrapper ];
+    installPhase = ''
+      mkdir -p "$out/lib/portless"
+      cp -R package.json dist "$out/lib/portless/"
+      makeWrapper ${p.nodejs}/bin/node "$out/bin/portless" --add-flags "$out/lib/portless/dist/cli.js"
+    '';
+  };
+  sentry = native "sentry" ''
+    install -Dm755 "$src" "$out/bin/sentry"
+    ln -s sentry "$out/bin/sentry-cli"
+  '';
   herdr = native "herdr" ''
     install -Dm755 "$src" "$out/bin/herdr"
     wrapProgram "$out/bin/herdr" --suffix PATH : ${p.lib.makeBinPath [ p.python3Minimal p.libnotify ]}

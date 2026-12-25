@@ -39,7 +39,15 @@ async function sentry(base: string): Promise<Release> {
   throw new Error("No stable Sentry CLI release");
 }
 
-async function github(name: string, platform: Platform): Promise<Pin> {
+function assetHash(release: Release, asset: string): string {
+  const matches = release.assets.filter((a) => a.name === asset);
+  const digest = matches[0]?.digest;
+  if (matches.length !== 1 || typeof digest !== "string" || !/^sha256:[a-f\d]{64}$/i.test(digest))
+    throw new Error(`Missing digest: ${asset}`);
+  return sri(digest.slice(7));
+}
+
+async function github(name: string, platform: Platform, arch = "arm64"): Promise<Pin> {
   const specs: Record<string, string[]> = {
     duckdb: ["duckdb/duckdb", "v", `duckdb-cli-${platform === "darwin" ? "osx" : "linux"}-arm64.tar.gz`],
     "ast-grep": [
@@ -48,17 +56,20 @@ async function github(name: string, platform: Platform): Promise<Pin> {
       `app-aarch64-${platform === "darwin" ? "apple-darwin" : "unknown-linux-gnu"}.zip`,
     ],
     ax: ["yusukebe/ax", "v", "ax-darwin-arm64"],
-    sentry: ["getsentry/toolkit", "cli@", "sentry-darwin-arm64.gz"],
+    sentry: ["getsentry/toolkit", "cli@", platform === "darwin" ? "sentry-darwin-arm64.gz" : `sentry-linux-${arch}`],
   };
   const [repo, prefix, asset] = specs[name];
   const base = `https://api.github.com/repos/${repo}/releases`;
   const release = name === "sentry" ? await sentry(base) : await json<Release>(`${base}/latest`);
   const tag = release.tag_name;
   if (release.draft || release.prerelease || !tag.startsWith(prefix)) throw new Error(`Unexpected release: ${tag}`);
-  const matches = release.assets.filter((a) => a.name === asset);
-  const digest = matches[0]?.digest;
-  if (matches.length !== 1 || !/^sha256:[a-f\d]{64}$/i.test(digest)) throw new Error(`Missing digest: ${asset}`);
-  return { version: tag.slice(prefix.length), hash: sri(digest.slice(7)) };
+  return { version: tag.slice(prefix.length), hash: assetHash(release, asset) };
+}
+
+export async function linuxSentryRelease(arch: string) {
+  const pin = await github("sentry", "linux", arch);
+  const url = `https://github.com/getsentry/toolkit/releases/download/cli@${pin.version}/sentry-linux-${arch}`;
+  return { ...pin, url };
 }
 
 async function dotnet(platform: Platform): Promise<Pin> {

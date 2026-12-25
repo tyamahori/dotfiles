@@ -1,3 +1,4 @@
+import { linuxSentryRelease } from "./release-feeds";
 import { json, type Pin, type Platform, sri, stable, versions } from "./release-http";
 
 type Archive = Pin & { url: string };
@@ -73,10 +74,14 @@ async function pyright(current: Pin) {
   return pin;
 }
 
+const supportedHosts = ["darwin-arm64", "linux-arm64", "linux-x64"];
+
 export async function developerRelease(name: string, target: Target, current: Pin): Promise<Pin> {
   const { platform, arch } = target;
-  if (arch !== "arm64" && !(arch === "x64" && platform === "linux")) throw new Error("Unsupported developer host");
+  if (!supportedHosts.includes(`${platform}-${arch}`)) throw new Error("Unsupported developer host");
   if (name === "ccusage") return npm(`@ccusage/ccusage-${platform}-${arch}`);
+  if (platform === "linux" && name === "portless") return npm(name);
+  if (platform === "linux" && name === "sentry") return linuxSentryRelease(arch);
   if (name === "pyright") return pyright(current);
   if (name === "tsc") return typescript(target);
   const specs = githubAssets(target);

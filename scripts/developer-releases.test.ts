@@ -64,6 +64,41 @@ test("Herdr only selects native Linux executables", async () => {
 });
 
 const integrity = `sha512-${"A".repeat(86)}==`;
+
+test("Linux Sentry selects the native CLI, excluding wizard releases and other architectures", async () => {
+  const assets = [{ name: "sentry-linux-x64", digest }];
+  await withRelease(
+    [
+      { ...gh, tag_name: "wizard@3.0.0" },
+      { ...gh, tag_name: "cli@2.1.0", assets },
+    ],
+    async () => {
+      expect(await developerRelease("sentry", linux, current)).toEqual({
+        version: "2.1.0",
+        hash,
+        url: "https://github.com/getsentry/toolkit/releases/download/cli@2.1.0/sentry-linux-x64",
+      });
+      await expect(developerRelease("sentry", { platform: "linux", arch: "arm64" }, current)).rejects.toThrow("digest");
+      await expect(developerRelease("sentry", mac, current)).rejects.toThrow("Unsupported");
+    },
+  );
+});
+
+test("Linux portless accepts only the matching npm tarball", async () => {
+  const tarball = "https://registry.npmjs.org/portless/-/portless-2.1.0.tgz";
+  const data = { name: "portless", version: "2.1.0", dist: { tarball, integrity } };
+  await withRelease(data, async () => {
+    expect(await developerRelease("portless", linux, current)).toEqual({
+      version: "2.1.0",
+      hash: integrity,
+      url: tarball,
+    });
+    await expect(developerRelease("portless", mac, current)).rejects.toThrow("Unsupported");
+    data.dist.tarball = "https://example.invalid/portless.tgz";
+    await expect(developerRelease("portless", linux, current)).rejects.toThrow("npm");
+  });
+});
+
 test("ccusage requires the matching npm platform tarball and SHA-512", async () => {
   const name = "@ccusage/ccusage-linux-x64";
   const tarball = `https://registry.npmjs.org/${name}/-/ccusage-linux-x64-2.1.0.tgz`;
