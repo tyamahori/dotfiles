@@ -14,7 +14,7 @@
 
 ## まず使う
 
-作業対象の Git リポジトリへ移動し、OMP を起動します。
+[`devvm` で管理するプロジェクト](devvm.md)では、Herdr でその VM のペインを開き、VM 内の Git リポジトリで OMP を起動します。複数のプロジェクトにまたがる調査や調整、dotfiles や共通スキルの管理、Mac だけで開発するプロジェクトには Mac の OMP を使います。
 
 ```bash
 cd ~/project/example
@@ -436,7 +436,7 @@ subagent の思考量は `task.enableEffort: true` で spawn ごとに指定で�
 `omp/agents/` は `scripts/link` で `~/.omp/agent/agents` にリンクされ、OMP は起動時にここのエージェントを読み込みます。
 
 Grok は固定の役を持ちません。読み取り専用の第二意見に `grok_build` を使うほか、入力欄で `^grok-4.7` のようにモデルをタグ付けすると、そのモデルで subagent を起動できます。
-agy（`antigravity-cli`）の Gemini を直接使うには、`omp --model antigravity-cli/gemini-4-neon` で起動します。agy CLI や Herdr のピアとしても使えます。
+当面、Gemini を指定して使うときは、Mac でも VM でも OMP の `--model` を経由せず、`agy` を直接起動します（例：`agy --model gemini-4-neon-high`）。OMP の自動フォールバック設定は変更しません。
 
 ### モデルや退避先を見直す
 

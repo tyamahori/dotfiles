@@ -1175,18 +1175,18 @@ host's.
 [VM setup, sign-in and daily operations (日本語)](docs/devvm.md)
 
 `scripts/devvm` (linked as `devvm`) gives each project its own clone of a
-golden VM. Claude Code, Codex and Antigravity CLI run there while OMP on
-the Mac drives them through Herdr. A project that should keep running on
-the Mac simply never runs `devvm`.
+golden VM. For daily development, open the project's VM pane in Herdr,
+change to `~/project/<repo>` and run `omp` there. Use OMP on the Mac for
+cross-project coordination, shared tools and settings, VM management and
+Mac-only work. Projects that stay on the Mac can skip `devvm` entirely.
+
+Run these management commands on the Mac:
 
 ```bash
 devvm base   # once: build dev-base from cloud-init
 devvm doctor --base  # while running; no project credentials required
 cd ~/projects/<repo>
 devvm up     # clone dev-base as <repo>, clone origin to ~/project/<repo>, seed its .worktreeinclude files, log gh in, pre-trust it for claude, register with Herdr
-herdr --machine <repo> agent start <name> --kind claude --pane <pane>
-herdr --machine <repo> agent start <name> --kind codex --pane <pane>
-herdr --machine <repo> agent start <name> --kind agy --pane <pane>
 devvm doctor # check the running VM without repairing it or logging in
 devvm update # retry the published tool update across running managed VMs
 devvm allow  # refresh the VM firewall after changing devvm.allow or container addresses
@@ -1199,8 +1199,15 @@ approval prompts by default. Codex also runs without its sandbox. Use
 policy. Explicit permission options, scripts and Mac shells keep their
 existing behavior.
 
-Run the agents in those Herdr panes, where you can watch their progress
-and interrupt them, and the caller reads only the part of the pane it needs.
+Optionally, start a separate agent from the Mac with one of these commands.
+You can watch and interrupt it in the VM pane.
+
+```bash
+herdr --machine <repo> agent start <name> --kind claude --pane <pane>
+herdr --machine <repo> agent start <name> --kind codex --pane <pane>
+herdr --machine <repo> agent start <name> --kind agy --pane <pane>
+```
+
 Use `orb -m <repo> zsh -lc '<command>'` only for short commands whose exit
 code and output are the result, such as tests, git, and package installs.
 

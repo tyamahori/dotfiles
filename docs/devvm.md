@@ -1,14 +1,15 @@
 # OrbStack でプロジェクト専用の VM を使う
 
-Mac の OMP から Herdr を通じて、Ubuntu の VM 内で Claude Code・Codex・Antigravity CLI を動かす手順です。例では Mac のリポジトリを `~/project/example`、VM 名を `example` とします。
+`devvm` で管理するプロジェクトでは、専用の Ubuntu VM で OMP を起動します。例では Mac のリポジトリを `~/project/example`、VM 名を `example` とします。
 
 ## まず覚えること
 
 1. `devvm` は Mac で実行します。プロジェクトを指定するときは、その Git リポジトリに移動します。
 2. ログインするのはプロジェクト VM だけです。複製元の `dev-base` に認証情報を残すと、以後の複製にも引き継がれます。
-3. コードの編集とテストは VM 内の `~/project/example` で行います。Mac と VM の作業ツリーは別で、未コミットの変更は同期されません。
+3. 開発には VM 内の `~/project/example` を使います。Mac と VM の作業ツリーは別で、未コミットの変更は同期されません。同じ作業を両方で並行して進めないでください。
+4. 複数のプロジェクトにまたがる調査や方針決めは Mac の OMP で行い、実装は各プロジェクトの VM で進めます。
 
-初回は「診断」まで順に進めます。すでに VM がある場合は「既存 VM の更新」から、普段の作業は「エージェントの起動」から読んでください。
+初回は「プロジェクト VM の OMP にログイン」まで順に進めます。設定済みなら「普段の開発」から、ツールを更新するときは「既存 VM の更新」から読んでください。
 
 ## 複製元の作成（Mac で一度だけ）
 
@@ -68,7 +69,7 @@ devvm doctor
 
 Antigravity は `agy --version`、実行前フックの設定、Playwright の設定、ログイン状態を個別に確認します。ブラウザの動作確認では、共通の Playwright MCP サーバーで `about:blank` を開きます。各 AI からの呼び出しは試しません。
 
-## VM のプロンプトに AI の使用率を表示する（任意）
+## プロジェクト VM の OMP にログイン
 
 各 CLI へのログインとは別に、プロジェクト VM の OMP で使うサービスにログインします。`dev-base` にはログインしません。
 
@@ -79,17 +80,30 @@ Antigravity は `agy --version`、実行前フックの設定、Playwright の�
    omp auth-broker login openai-codex --via=example@orb
    ```
 
-2. **プロジェクト VM** のターミナルを Herdr で開き、Antigravity にログインします。
+2. OMP でも Antigravity を使う場合だけ、Herdr でプロジェクト VM のペインを開き、次のコマンドを実行します。Gemini を指定して使うときは、当面「本人ログイン」で設定した `agy` を直接起動します。
 
    ```bash
    omp login antigravity-cli
    ```
 
-3. 同じ VM で `omp usage` を実行し、Anthropic、OpenAI Codex、Antigravity CLI の使用率を確認します。VM の新しいペインを開くと、プロンプトにも使用率が表示されます。
+3. **プロジェクト VM** で `omp usage` を実行し、ログインしたサービスの使用率を確認します。VM の新しいペインを開くと、プロンプトにも使用率が表示されます。
 
 OMP を起動していない間に表示が古くなったら、VM で `omp usage` を実行して更新します。
 
-## エージェントの起動（Mac）
+## 普段の開発（プロジェクト VM）
+
+Mac の Herdr で `example` のペインを開き、VM 内で次のコマンドを実行します。Mac 側で OMP を起動する必要はありません。
+
+```bash
+cd ~/project/example
+omp
+```
+
+- **VM の OMP** で設計、実装、プロジェクト固有のスキルの編集、ビルド、テスト、レビュー、コミット、PR 作成を行います。Docker やデータベースも VM 内で使います。
+- **Mac の OMP** で dotfiles、共通スキル、CLI、VM を管理します。Mac の GUI や IDE、ブラウザでの認証、キーチェーン、Apple 向けのネイティブ開発など、macOS が必要な作業も Mac で行います。
+- **Mac で SonarQube を実行するとき**は、VM でコミットした変更を Git で受け渡し、Mac 側の作業ツリーに変更がなく、コミットの SHA が VM と一致することを確認します。`devvm update` が更新するのは dotfiles とツールで、プロジェクトのコードは同期しません。
+
+## Mac から別のエージェントを起動する（任意）
 
 1. Herdr で `example` の空いているペインを開き、VM 側で `cd ~/project/example` を実行します。
 2. Mac で `herdr --machine example pane list` を実行し、そのペインの ID を確認します。
