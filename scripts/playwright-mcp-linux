@@ -1,0 +1,11 @@
+#!/bin/bash
+set -euo pipefail
+
+bin=${DOTFILES_ROOT:-$HOME/dotfiles}/tools/playwright/node_modules
+# Only substitute the shared Chrome preset. Keep explicit browser choices intact.
+if [[ ${1:-} == --browser && ${2:-} == chrome ]]; then
+	shift 2
+	chromium=$(node -p 'require(process.argv[1]).chromium.executablePath()' "$bin/playwright")
+	set -- --executable-path "$chromium" "$@"
+fi
+exec "$bin/.bin/playwright-mcp" "$@"

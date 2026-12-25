@@ -11,18 +11,20 @@ MCP_JSON="$(jq -c '.mcpServers.playwright + {type: "stdio"}' "$REPO_ROOT/omp/mcp
 bun install --frozen-lockfile --cwd "$TOOLS_DIR"
 
 mkdir -p "$HOME/.local/bin"
-for executable in playwright-cli playwright-mcp; do
-	ln -snfv "$TOOLS_DIR/node_modules/.bin/$executable" "$HOME/.local/bin/$executable"
-done
+bin="$TOOLS_DIR/node_modules/.bin"
+mcp="$bin/playwright-mcp"
+if [[ $(uname) == Linux && ! -x /opt/google/chrome/chrome ]]; then
+	"$bin/playwright" install chromium
+	mcp="$REPO_ROOT/scripts/playwright-mcp-linux"
+	echo "playwright-setup: using bundled Chromium for MCP only; playwright-cli's default still requires Chrome." >&2
+fi
+ln -snfv "$bin/playwright-cli" "$HOME/.local/bin/playwright-cli"
+ln -snfv "$mcp" "$HOME/.local/bin/playwright-mcp"
 
 for skills_dir in "$HOME/.agents/skills" "$HOME/.claude/skills" "$HOME/.codex/skills" "$HOME/.copilot/skills"; do
 	mkdir -p "$skills_dir"
 	ln -snfv "$SKILL_SOURCE" "$skills_dir/playwright-cli"
 done
-
-if [[ $(uname) == Linux ]] && ! command -v google-chrome >/dev/null 2>&1 && ! command -v google-chrome-stable >/dev/null 2>&1 && [[ ! -x /opt/google/chrome/chrome ]]; then
-	echo "playwright-setup: Google Chrome is required on Linux for --browser chrome; install it before using Playwright." >&2
-fi
 
 if command -v claude >/dev/null 2>&1; then
 	configured_mcp=

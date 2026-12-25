@@ -16,9 +16,6 @@ if [ ! -x "$HOME/.bun/bin/bun" ]; then
 	BUN_INSTALL="$HOME/.bun" SHELL=/bin/sh bash "$installer"
 fi
 
-bun install --frozen-lockfile --ignore-scripts --cwd "$repo_root"
-bun install --frozen-lockfile --cwd "$repo_root/tools/japanese-prose-lint"
-bun install --frozen-lockfile --cwd "$repo_root/tools/dclint"
-for dir in "$repo_root/tools/php" "$repo_root/tools/php/laravel"; do
-	composer --working-dir="$dir" install --no-interaction --no-plugins --no-scripts
-done
+# shellcheck source=scripts/locked-deps
+source "$script_dir/locked-deps"
+install_locked_deps "$repo_root"

@@ -1,0 +1,95 @@
+#!/bin/bash
+# Sent over stdin by devvm. Only print fixed labels, never client responses.
+set -uo pipefail
+rc=0
+# Compare all clients to the same safe preset we launch in a temporary directory.
+export MCP_ARGS='["--browser","chrome","--headless","--isolated","--output-dir",".agent-msgs/screenshots/playwright-mcp"]'
+check() {
+	local label=$1
+	shift
+	if "$@" >/dev/null 2>&1; then
+		echo "OK $label"
+	else
+		echo "FAIL $label"
+		rc=1
+	fi
+}
+
+browser() {
+	timeout 30 node --input-type=module <<'JS'
+import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
+const server = spawn('playwright-mcp', JSON.parse(process.env.MCP_ARGS));
+const lines = createInterface({ input: server.stdout })[Symbol.asyncIterator]();
+function send(method, params, id) {
+  server.stdin.write(JSON.stringify({ jsonrpc: '2.0', method, params, id }) + '\n');
+}
+async function call(id, method, params) {
+  send(method, params, id);
+  for (;;) {
+    const message = JSON.parse((await lines.next()).value);
+    if (message.id === id) {
+      if (message.error) throw Error(method);
+      return message.result;
+    }
+  }
+}
+try {
+  await call(1, 'initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'devvm', version: '1' } });
+  send('notifications/initialized', {});
+  const { tools } = await call(2, 'tools/list', {});
+  if (!tools.some(tool => tool.name === 'browser_navigate')) throw Error('tools/list');
+  const page = await call(3, 'tools/call', { name: 'browser_navigate', arguments: { url: 'about:blank' } });
+  if (page.isError || !page.content.some(item => item.text?.includes('Page URL: about:blank'))) throw Error('navigation');
+} finally {
+  server.stdin.end();
+}
+JS
+}
+
+main() {
+	local tool client
+	for tool in bun omp claude codex tsc php-check ts-js-check; do
+		check "$tool executable" command -v "$tool"
+	done
+	for client in agents claude codex; do
+		check "$client skill: test-design" test -s "$HOME/.$client/skills/test-design/SKILL.md"
+	done
+	check 'OMP command hook file' test -s ~/.omp/agent/extensions/deny-commands.ts
+	check 'OMP TypeScript LSP config' jq -e '.servers["tsc-lsp"] | .command == "tsc" and .args == ["--lsp","--stdio"]' ~/.omp/agent/lsp.json
+	for client in claude codex; do
+		local config=~/.claude/settings.json
+		[[ $client == codex ]] && config=~/.codex/hooks.json
+		check "$client PreToolUse hook config" env CLIENT="$client" jq -e \
+			'any(.hooks.PreToolUse[].hooks[]; (.command // "") | contains("deny-command-hook.ts") and endswith(env.CLIENT))' "$config"
+	done
+	local preset='.command == "playwright-mcp" and .args == (env.MCP_ARGS | fromjson)'
+	check 'OMP Playwright config' jq -e ".mcpServers.playwright | $preset" ~/.omp/agent/mcp.json
+	check 'Claude Playwright config' jq -e ".mcpServers.playwright | $preset" ~/.claude.json
+	if timeout 10 codex mcp get playwright --json | jq -e ".enabled == true and (.transport | $preset)" >/dev/null; then
+		echo 'OK Codex Playwright config'
+	else
+		echo 'FAIL Codex Playwright config'
+		rc=1
+	fi
+	if browser >/dev/null 2>&1; then
+		echo 'OK Playwright MCP: tools/list and browser_navigate about:blank'
+	else
+		echo 'FAIL Playwright MCP: tools/list or browser_navigate about:blank'
+		rc=1
+	fi
+	if [[ $1 == dev-base ]]; then
+		echo 'SKIP project authentication, Herdr and SonarQube on dev-base'
+	else
+		check 'Claude login' timeout 10 claude auth status
+		check 'Codex login' timeout 10 codex login status
+		check 'GitHub CLI login' timeout 10 gh auth status --active --hostname github.com
+		echo 'SKIP SonarQube in VM: run sonar-quality-gate on the Mac'
+	fi
+	exit "$rc"
+}
+
+work=$(mktemp -d) || exit 1
+trap 'rm -rf -- "$work"' EXIT
+cd "$work" || exit 1
+main "$DEVVM_NAME" </dev/null

@@ -1,0 +1,11 @@
+[Unit]
+Description=Herdr server for the project VM
+
+[Service]
+# If the Mac's bridge won the startup race, take over when its server exits.
+ExecStart=%h/.local/state/nix/profiles/dotfiles/bin/zsh -lc 'pidwait -u %u -f "/(herdr|[.]herdr-wrapped) server$"; exec herdr server'
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

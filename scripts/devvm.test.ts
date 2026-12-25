@@ -1,9 +1,223 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const devvm = join(import.meta.dir, "devvm");
+
+function projectFixture(home: string) {
+  const cwd = join(home, "example");
+  mkdirSync(cwd);
+  const env = { HOME: home, PATH: `${home}:${Bun.env.PATH}`, DOTFILES_ROOT: join(import.meta.dir, "..") };
+  const run = (...args: string[]) => Bun.spawnSync(args, { cwd, env });
+  const stub = (name: string, body: string) =>
+    writeFileSync(join(home, name), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
+  expect(run("git", "init", "-q").exitCode).toBe(0);
+  stub("herdr", `echo '[{"label":"example"}]'`);
+  return { cwd, env, run, stub };
+}
+
+test("doctor never starts a stopped VM or reconnects a registered machine missing its socket", () => {
+  const home = mkdtempSync(join(tmpdir(), "devvm-"));
+  try {
+    const { cwd, env, stub } = projectFixture(home);
+    stub(
+      "orb",
+      `case "$1" in
+  list) printf '[{"name":"example","state":"%s","config":{"isolated":true,"isolate_network":true}}]' "$STATE" ;;
+  run) touch "$HOME/ran"; exit 1 ;;
+  *) touch "$HOME/mutated"; exit 1 ;;
+esac`,
+    );
+    stub(
+      "herdr",
+      `if [[ "$1 $2" == 'machine list' ]]; then echo '[{"label":"example"}]'; else touch "$HOME/reconnected"; fi`,
+    );
+    stub("curl", `echo '{"status":"UP"}'`);
+    const doctor = (state: string, ...args: string[]) =>
+      Bun.spawnSync([devvm, "doctor", ...args], { cwd, env: { ...env, STATE: state } });
+    expect(doctor("running", "--fix").exitCode).toBe(2);
+    expect(doctor("stopped").exitCode).toBe(1);
+    expect(existsSync(join(home, "ran"))).toBe(false);
+    const result = doctor("running");
+    expect(result.exitCode).toBe(1);
+    expect(result.stdout.toString()).toContain("registered but API socket missing");
+    expect(existsSync(join(home, "reconnected"))).toBe(false);
+    expect(existsSync(join(home, "mutated"))).toBe(false);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("doctor requires a single UP response on the Mac for projects only", () => {
+  const home = mkdtempSync(join(tmpdir(), "devvm-"));
+  try {
+    const { cwd, env, stub } = projectFixture(home);
+    stub(
+      "orb",
+      `if [[ $1 == list ]]; then
+  printf '[{"name":"%s","state":"running","config":{"isolated":true,"isolate_network":true}}]' "$VM"
+fi`,
+    );
+    stub("curl", `touch "$HOME/probed"; echo "$RESPONSE"; exit "$CODE"`);
+    function doctor(response: string, code = 0, base = false) {
+      return Bun.spawnSync([devvm, "doctor", ...(base ? ["--base"] : [])], {
+        cwd,
+        env: { ...env, RESPONSE: response, CODE: String(code), VM: base ? "dev-base" : "example" },
+      });
+    }
+    expect(doctor("", 7, true).exitCode).toBe(0);
+    expect(existsSync(join(home, "probed"))).toBe(false);
+    const up = '{"status":"UP"}';
+    const healthy = doctor(up);
+    expect(healthy.exitCode).toBe(0);
+    expect(healthy.stdout.toString()).toContain("OK SonarQube (Mac): UP");
+    for (const response of ["", "private response", '{"status":"DOWN"}', `${up}\n${up}`]) {
+      const result = doctor(response);
+      expect(result.exitCode).toBe(1);
+      expect(result.stdout.toString()).toContain("FAIL SonarQube (Mac)");
+      expect(result.stdout.toString() + result.stderr.toString()).not.toContain("private response");
+    }
+    expect(doctor(up, 7).exitCode).toBe(1);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+function releaseFixture(home: string) {
+  const project = projectFixture(home);
+  const { cwd, run, env } = project;
+  env.DOTFILES_ROOT = cwd;
+  mkdirSync(join(cwd, "scripts"));
+  mkdirSync(join(cwd, "herdr"));
+  writeFileSync(join(cwd, "scripts/locked-deps"), "");
+  writeFileSync(join(cwd, "scripts/devvm-apply"), "");
+  writeFileSync(join(cwd, "herdr/devvm.service"), "");
+  const commit = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "--allow-empty"];
+  expect(run(...commit, "-qm", "published").exitCode).toBe(0);
+  expect(run("git", "update-ref", "refs/remotes/origin/main", "HEAD").exitCode).toBe(0);
+  const revision = run("git", "rev-parse", "HEAD").stdout.toString().trim();
+  expect(run(...commit, "-qm", "unpublished").exitCode).toBe(0);
+  return { ...project, revision };
+}
+
+test("update continues after a failure, never waking stopped or touching unrelated and non-isolated machines", () => {
+  const home = mkdtempSync(join(tmpdir(), "devvm-"));
+  try {
+    const { run, stub, revision } = releaseFixture(home);
+    const machines = ["dev-base", "asleep", "external", "unmanaged", "unsafe", "project"].map((name) => ({
+      name,
+      state: name === "asleep" ? "stopped" : "running",
+      config: { isolated: true, isolate_network: name !== "unsafe" },
+    }));
+    const registrations = machines
+      .slice(1)
+      .filter(({ name }) => name !== "unmanaged")
+      .map(({ name }) => ({
+        label: name,
+        target: name === "external" ? "remote" : `${name}@orb`,
+      }));
+    stub("herdr", `echo '${JSON.stringify(registrations)}'`);
+    stub(
+      "orb",
+      `if [[ $1 == list ]]; then echo '${JSON.stringify(machines)}'; exit; fi
+echo "$1 $3 \${!#}" >>"$HOME/actions"
+[[ $3 != dev-base ]]`,
+    );
+    const actions = join(home, "actions");
+    const skipped = run(devvm, "update", "--report-only");
+    expect(skipped.exitCode).toBe(0);
+    expect(skipped.stdout.toString()).toContain("project: skipped");
+    expect(existsSync(actions)).toBe(false);
+    const result = run(devvm, "update");
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr.toString()).toContain("dev-base: FAILED");
+    expect(result.stderr.toString()).toContain("retry devvm update");
+    expect(result.stderr.toString()).toContain("unsafe: not running or not isolated");
+    expect(result.stdout.toString()).toContain("asleep: stopped; deferred to devvm up");
+    expect(result.stdout.toString()).toContain("project: OK");
+    expect(readFileSync(actions, "utf8")).toBe(`run dev-base ${revision}\nrun project ${revision}\n`);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("up applies the published revision after start and stops before provisioning on failure", () => {
+  const home = mkdtempSync(join(tmpdir(), "devvm-"));
+  try {
+    const { run, stub, revision } = releaseFixture(home);
+    expect(run("git", "remote", "add", "origin", "https://example.invalid/repo").exitCode).toBe(0);
+    stub(
+      "orb",
+      `case "$1" in
+  info) exit 0 ;;
+  start) touch "$HOME/running" ;;
+  config) echo 192.0.2.0/24 ;;
+  list) [[ -f $HOME/running ]] && echo '[{"name":"example","state":"running","config":{"isolated":true,"isolate_network":true}}]' ;;
+  run) case "$4" in
+    sudo) exit 0 ;;
+    curl) exit 28 ;;
+    -p=false) echo "\${!#}" > "$HOME/attempt"; exit 1 ;;
+    *) touch "$HOME/provisioned" ;;
+  esac ;;
+esac`,
+    );
+    const result = run(devvm, "up");
+    expect(result.exitCode).not.toBe(0);
+    expect(result.stderr.toString()).toContain("example: FAILED");
+    expect(readFileSync(join(home, "attempt"), "utf8").trim()).toBe(revision);
+    expect(existsSync(join(home, "provisioned"))).toBe(false);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("up needs no SonarQube token; allow grants only explicit exceptions in both firewall chains", () => {
+  const home = mkdtempSync(join(tmpdir(), "devvm-"));
+  try {
+    const { cwd, run, stub } = releaseFixture(home);
+    expect(run("git", "remote", "add", "origin", "https://example.invalid/repo").exitCode).toBe(0);
+    stub("sonar-quality-gate", `touch "$HOME/issued"; exit 1`);
+    stub("gh", "exit 1");
+    stub("getent", `[[ $2 == app.test ]] || exit 1; echo '192.0.2.5 STREAM app.test'`);
+    stub("nft", "exit 0");
+    stub("systemctl", "exit 0");
+    // Run only the guest firewall script, unprivileged, with its config redirected into the fixture.
+    stub(
+      "orb",
+      `case "$1" in
+  info|start) exit 0 ;;
+  list) echo '[{"name":"example","state":"running","config":{"isolated":true,"isolate_network":true}}]' ;;
+  config) echo 192.0.2.0/24 ;;
+  run)
+    shift 3
+    case "$1" in
+      sudo) shift; sed 's|/etc/nftables.conf|./nftables.conf|g' | "$@" ;;
+      curl) exit 28 ;;
+      gh|-p=false) exit 0 ;;
+      bash) if [[ "$*" == *sonar-quality-gate* ]]; then touch "$HOME/token-access"; exit 1; fi ;;
+      *) exit 1 ;;
+    esac ;;
+  *) exit 1 ;;
+esac`,
+    );
+    expect(run(devvm, "up").exitCode).toBe(0);
+    expect(existsSync(join(home, "issued"))).toBe(false);
+    expect(existsSync(join(home, "token-access"))).toBe(false);
+    const firewall = join(cwd, "nftables.conf");
+    expect(readFileSync(firewall, "utf8")).not.toMatch(/daddr .* accept/);
+    expect(run("git", "config", "--local", "--add", "devvm.allow", "app.test").exitCode).toBe(0);
+    expect(run(devvm, "allow").exitCode).toBe(0);
+    const configured = readFileSync(firewall, "utf8");
+    for (const chain of ["output", "forward"]) {
+      const body = configured.split(`chain ${chain} {`)[1]?.split("\n  }")[0];
+      expect(body).toContain("ip daddr { 192.0.2.5 } accept");
+      expect(body).toContain("ip daddr { 192.0.2.0/24, 0.250.250.254 } drop");
+    }
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
 
 test("snapshots stay in their project; piped confirmation cannot replace a VM disk", () => {
   const home = mkdtempSync(join(tmpdir(), "devvm-"));

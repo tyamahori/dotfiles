@@ -82,6 +82,23 @@ test("on Linux without SONAR_TOKEN or a token file, the gate fails and points at
 
     expect(r.exitCode).toBe(1);
     expect(r.stderr.toString()).toContain(join(f.home, ".config/sonar-quality-gate/token"));
+    expect(r.stderr.toString()).not.toContain("devvm up");
+    expect(existsSync(join(f.home, "args"))).toBe(false);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("an invalid Linux token requires replacement, not provisioning through devvm", () => {
+  const f = fixture("Linux");
+  try {
+    mkdirSync(join(f.home, ".config/sonar-quality-gate"), { recursive: true });
+    writeFileSync(join(f.home, ".config/sonar-quality-gate/token"), "expired");
+    f.stub("curl", `echo '{"status":"UP","valid":false}'`);
+    const r = f.run();
+    expect(r.exitCode).toBe(1);
+    expect(r.stderr.toString()).toContain("SONAR_TOKEN");
+    expect(r.stderr.toString()).not.toContain("devvm up");
     expect(existsSync(join(f.home, "args"))).toBe(false);
   } finally {
     f.cleanup();

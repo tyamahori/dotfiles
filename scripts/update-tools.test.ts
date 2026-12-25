@@ -15,8 +15,8 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const dir = mkdtempSync(join(tmpdir(), "update-tools-"));
-afterAll(() => rmSync(dir, { recursive: true, force: true }));
+const sandboxRoot = mkdtempSync(join(tmpdir(), "update-tools-"));
+afterAll(() => rmSync(sandboxRoot, { recursive: true, force: true }));
 
 const stub = (path: string, body: string) => writeFileSync(path, `#!/bin/bash\n${body}\n`, { mode: 0o755 });
 
@@ -24,7 +24,7 @@ const stub = (path: string, body: string) => writeFileSync(path, `#!/bin/bash\n$
 // brew/uname/omp/bun. FAIL names the one step that exits 3. Commands not
 // stubbed here (nix, claude, npx, ...) are absent, so their steps skip.
 function sandbox() {
-  const home = mkdtempSync(join(dir, "home-"));
+  const home = mkdtempSync(join(sandboxRoot, "home-"));
   const scripts = join(home, "scripts");
   const bin = join(home, ".local/bin");
   mkdirSync(scripts);
@@ -32,6 +32,9 @@ function sandbox() {
   mkdirSync(join(home, ".bun/bin"), { recursive: true });
   copyFileSync(resolve(import.meta.dir, "update-tools"), join(scripts, "update-tools"));
   copyFileSync(resolve(import.meta.dir, "nix-setup"), join(scripts, "nix-setup"));
+  copyFileSync(resolve(import.meta.dir, "locked-deps"), join(scripts, "locked-deps"));
+  mkdirSync(join(home, "tools/php/laravel"), { recursive: true });
+  for (const tool of ["php", "php/laravel"]) writeFileSync(join(home, "tools", tool, "composer.lock"), "{}");
   copyFileSync(resolve(import.meta.dir, "node-setup.sh"), join(scripts, "node-setup.sh"));
   copyFileSync(resolve(import.meta.dir, "nix-publish.sh"), join(scripts, "nix-publish.sh"));
   copyFileSync(resolve(import.meta.dir, "update-jobs.sh"), join(scripts, "update-jobs.sh"));
@@ -420,8 +423,24 @@ if [[ -n $2 ]]; then echo 'new lock' >"$2/flake.lock"; fi
 [[ $FAIL != nix ]] || exit 6
 exit 0`,
   );
-  return { home, bin, git, remote, base, update: (fail = "") => run("Linux", fail, [], env) };
+  return { home, bin, git, remote, base, update: (fail = "", os = "Linux") => run(os, fail, [], env) };
 }
+
+test("Mac VM updates see published pins only; failed Mac runs only report, Linux never dispatches", () => {
+  const { home, bin, remote, update } = publication();
+  stub(join(bin, "orb"), "exit 1");
+  stub(
+    join(home, "scripts/devvm"),
+    `echo "$* $(git --git-dir="$DOTFILES_ROOT/remote.git" rev-parse main)" >>"$HOME/rollout"
+[[ $FAIL != guest ]] || exit 8`,
+  );
+  expect(update("guest", "Darwin").exitCode).toBe(8);
+  const tip = remote("rev-parse", "main");
+  expect(remote("show", "main:nix/flake.lock")).toBe("new lock");
+  expect(update("python", "Darwin").exitCode).toBe(3);
+  expect(update().exitCode).toBe(0);
+  expect(readFileSync(join(home, "rollout"), "utf8")).toBe(`update ${tip}\nupdate --report-only ${tip}\n`);
+});
 
 test("update-tools publishes verified pins only, preserves unrelated staging and converges", () => {
   const { home, git, remote, base, update } = publication();
@@ -624,7 +643,6 @@ test("refreshes Nix Sentry and gwscli skills but refuses to overwrite a linked g
   stub(join(bin, "npx"), "exit 0");
   // A ~/.local/bin/plannotator or openhack install triggers an upstream update check.
   const tools = join(home, "tools");
-  mkdirSync(tools);
   stub(join(tools, "plannotator"), "exit 0");
   stub(join(tools, "openhack"), "exit 0");
   stub(join(tools, "claude"), `if [[ $2 == list ]]; then echo '[]'; fi`);

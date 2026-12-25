@@ -335,5 +335,12 @@ record_time "PATH check" "$((SECONDS - path_start))"
 if [[ -n $nix_snapshot && $status == 0 ]]; then
 	"$here/nix-publish.sh" "$repo" "$job_dir" publish || fail $? "Nix commit/push; review nix/ and git status"
 fi
+if $macos && has orb; then
+	if [[ -n $nix_snapshot && $status == 0 ]]; then
+		run env DOTFILES_ROOT="$repo" "$here/devvm" update
+	else
+		run env DOTFILES_ROOT="$repo" "$here/devvm" update --report-only
+	fi
+fi
 show_times
 exit "$status"

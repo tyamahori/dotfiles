@@ -378,8 +378,12 @@ codex mcp get playwright
 
 The CLI skill is linked to Claude Code, Codex, Copilot and the shared
 `~/.agents/skills` directory; a new OMP session discovers it there.
-Google Chrome is required: macOS setup supplies the Brewfile cask; on Linux,
-install Chrome explicitly before using the configured `--browser chrome`.
+macOS setup supplies the Chrome cask. On Linux without Chrome, setup installs
+Playwright's Chromium and maps the shared MCP Chrome preset to that binary.
+On a minimal Ubuntu image, install its OS libraries once with
+`tools/playwright/node_modules/.bin/playwright install-deps chromium`.
+This substitution is MCP-only. Without Google Chrome, use MCP in the VM;
+the CLI's default browser still requires Chrome.
 
 Run browser work from the target repository root. For example, ask an agent:
 “Use playwright-cli to check the form at http://localhost:3000, save a screenshot,
@@ -1152,11 +1156,10 @@ repositories; on a host without passwordless sudo it prompts once.
 
 Some parts stay macOS-only by design, and Linux skips them: the Brewfile
 (apps, Keychain/GUI tools) and the launchd jobs (`scripts/link` has no systemd
-equivalent, so the weekly/quarterly reviews do not run). On Linux
-`scripts/sonar-quality-gate` is only a client of the Mac's SonarQube: it never
-starts a server and reads its token from `SONAR_TOKEN` or
-`~/.config/sonar-quality-gate/token`, which `devvm up` issues (see
-[`docs/sonarqube.md`](docs/sonarqube.md)). On Linux, Ghostty comes from the Ubuntu archive rather than Nix: the
+equivalent, so the weekly/quarterly reviews do not run). The Linux
+`scripts/sonar-quality-gate` client needs a reachable server and a token.
+For isolated project VMs, [run the analysis on the Mac](docs/sonarqube.md).
+On Linux, Ghostty comes from the Ubuntu archive rather than Nix: the
 nixpkgs build needs the host's mesa through `LD_LIBRARY_PATH`, which leaked
 into every shell and broke nix binaries once nixpkgs' glibc was newer than the
 host's.
@@ -1172,12 +1175,15 @@ OMP on the Mac drives them through Herdr. A project that should keep running
 on the Mac simply never runs `devvm`.
 
 ```bash
-devvm base   # once: build dev-base from cloud-init, then log in to claude and codex in it
+devvm base   # once: build dev-base from cloud-init
+devvm doctor --base  # while running; no project credentials required
 cd ~/projects/<repo>
 devvm up     # clone dev-base as <repo>, clone origin to ~/project/<repo>, seed its .worktreeinclude files, log gh in, pre-trust it for claude, register with Herdr
 herdr --machine <repo> agent start <name> --kind claude --pane <pane> -- --dangerously-skip-permissions
 herdr --machine <repo> agent start <name> --kind codex --pane <pane> -- --dangerously-bypass-approvals-and-sandbox
-devvm allow  # after an OrbStack restart, which can move container addresses
+devvm doctor # check the running VM without repairing it or logging in
+devvm update # retry the published tool update across running managed VMs
+devvm allow  # refresh the VM firewall after changing devvm.allow or container addresses
 devvm down   # stop; devvm rm deletes the VM and its Herdr machine
 ```
 
@@ -1186,12 +1192,34 @@ and interrupt them, and the caller reads only the part of the pane it needs.
 Use `orb -m <repo> zsh -lc '<command>'` only for short commands whose exit
 code and output are the result, such as tests, git, and package installs.
 
+Keep the Herdr client, desktop apps, Keychain and interactive account setup
+on the Mac. In the VM, use the Herdr server, local agent skills and hooks,
+`tsc --lsp --stdio`, `php-check`, `ts-js-check` and isolated headless
+Chromium. A Mac login or an IDE language server does not establish VM access.
+Prefer signing in to Claude and Codex in each project VM rather than storing
+credentials in the template. OMP provider access requires separate setup;
+the diagnostic does not send model requests.
+
+`devvm doctor` returns nonzero for missing prerequisites or failed probes.
+It reports files and executables separately from running browser navigation,
+Herdr's pane API and project login status. It does not start stopped machines.
+`devvm up` installs the project Herdr user service if absent. For a missing
+socket, check `systemctl --user status herdr.service` in the VM.
+
+For project VMs, `devvm doctor` checks SonarQube health on the Mac only.
+Run `sonar-quality-gate` in a clean Mac checkout of the same commit. Changes
+that exist only in the VM are not analyzed. Keep network isolation enabled
+and LAN sharing disabled. `devvm up` no longer issues or copies SonarQube
+tokens. It does not remove or revoke tokens already in a VM.
+
 The VM inherits `--isolated --isolate-network --forward-ssh-agent` from
 dev-base: the Mac's files are not mounted, `host.orb.internal` is refused, and
 GitHub writes go through the forwarded SSH agent. Run the project's containers
-inside its VM. `devvm allow` resolves `sonarqube.local` plus each
-`git config --local --add devvm.allow <domain>` entry inside the VM, accepts
-those addresses, and drops the rest of OrbStack's container range,
+inside its VM. `devvm allow` has no default exceptions. To add one, run
+`git config --local --add devvm.allow <domain>` in the Mac checkout, then
+`devvm allow`. The VM resolves each domain and allows its addresses in the
+guest firewall. These exceptions cannot override OrbStack isolation.
+The firewall drops the rest of OrbStack's container range,
 `host.docker.internal`, and the IPv6 path to `docker.orb.internal`, whose
 published ports belong to every project. The rule lives in
 `/etc/nftables.conf`, so it holds when OrbStack starts the VM on its own.
@@ -1200,9 +1228,35 @@ That rule is a fence against accidents, not an isolation boundary. Agents in
 the VM have passwordless sudo and can rewrite or delete it, and when an
 allowed address is freed and handed to another project's container, that
 container stays reachable until the next `devvm allow`. Everything given to
-the VM is usable by its agents: the forwarded SSH agent, the claude and codex
-logins copied from dev-base, the Mac's GitHub CLI token, the gitignored files
-listed in `.worktreeinclude`, and the SonarQube analysis token.
+the VM is usable by its agents: the forwarded SSH agent, logins made there or
+left in dev-base, the Mac's GitHub CLI token, the gitignored files
+listed in `.worktreeinclude`, and any previously issued tokens still there.
+
+### Updating VM tools
+
+After a successful Mac update and Nix publication check, `update-tools`
+reports each running `dev-base` and project VM separately. A project VM
+must be registered in Herdr with label `<name>` and target `<name>@orb`.
+Stopped machines stay stopped. The next `devvm up` applies the release to
+that project, including a new clone of an older template. To refresh a
+stopped template itself, start it deliberately and run `devvm update`.
+
+`devvm update` uses the commit recorded in the Mac's `origin/main`, not
+unpublished Mac edits or a newer remote tip. The VM fast-forwards
+`~/dotfiles` on clean `main` only. It builds the locked Linux Nix profile,
+checks its zsh, installs locked Bun, Composer and Playwright dependencies,
+refreshes changed managed links with `scripts/link`, then activates the
+profile. Older releases that lack the Linux MCP wrapper keep the guest's
+existing browser links.
+It does not run `update-tools`, publish Git changes or upgrade unpinned
+global CLIs in the guest. A completed revision with the same active profile
+needs no rebuild.
+
+If a VM fails, the others still run. Save local edits in that VM, reconcile
+its `~/dotfiles` branch without discarding work, fix the reported error and
+retry `devvm update` on the Mac. A dependency failure can leave the checkout
+fast-forwarded with the old profile active. The next run retries unfinished
+work. If `devvm up` stopped before provisioning, rerun it in the project.
 
 ### Project VM snapshots (OrbStack 2.3+)
 
@@ -1377,6 +1431,9 @@ This command does not schedule updates or upgrade installed tools.
    kiro-cli, copilot, plannotator, openhack, and others) that has a second, different
    copy on PATH: the first one runs and the updated one never does. Remove
    the copy the owning layer does not manage.
+10. On a Mac with OrbStack, [apply published pins to running VMs](#updating-vm-tools).
+    A failed Mac update or skipped Nix publication check reports the targets
+    without updating them.
 
 Background output is grouped by step and printed once the group finishes.
 `cli-setup` and `update-tools` each print elapsed seconds per step and a

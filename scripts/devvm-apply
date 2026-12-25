@@ -1,0 +1,90 @@
+#!/bin/bash
+# Sent over stdin by devvm. Only the Mac selects the published commit.
+set -euo pipefail
+revision=$1
+[[ $revision =~ ^[0-9a-f]{40}$ ]] || exit 1
+cd -P "$HOME/dotfiles"
+[[ -e .git ]] || exit 1
+state=$HOME/.local/state/devvm
+profile=$HOME/.local/state/nix/profiles/dotfiles
+mkdir -p "$state"
+exec 9>"$state/update.lock"
+flock -n 9 || { echo 'another update is running' >&2; exit 1; }
+
+check_checkout() {
+	local changes
+	changes=$(git status --porcelain --untracked-files=all)
+	if [[ -n $changes || $(git symbolic-ref -q HEAD) != refs/heads/main || $(git rev-parse HEAD) != "$1" ]]; then
+		echo 'save local changes and check out clean main in ~/dotfiles' >&2
+		exit 1
+	fi
+}
+
+before=$(git rev-parse HEAD)
+check_checkout "$before"
+active=$(realpath "$profile")
+last='' previous=''
+if [[ -f $state/applied ]]; then
+	read -r last previous <"$state/applied"
+fi
+if [[ $before == "$revision" && $last == "$revision" && $previous == "$active" && -x $profile/bin/zsh ]]; then
+	echo 'already applied'
+	exit 0
+fi
+if [[ $before != "$revision" ]]; then
+	GIT_TERMINAL_PROMPT=0 git fetch --quiet --no-tags origin refs/heads/main
+	if ! git merge-base --is-ancestor "$revision" FETCH_HEAD || ! git merge-base --is-ancestor "$before" "$revision"; then
+		echo 'cannot fast-forward ~/dotfiles; reconcile main with the Mac release' >&2
+		exit 1
+	fi
+fi
+
+# Compare to the last completed application, not HEAD: a previous run may
+# have fast-forwarded but failed before the tools were ready.
+changed() {
+	[[ -z $last ]] || ! git diff --quiet "$last" "$revision" -- "$@"
+}
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+candidate=$active
+if [[ $previous != "$active" || ! -x $profile/bin/zsh ]] || changed nix; then
+	git archive "$revision" nix | tar -x -C "$work"
+	nix build --out-link "$work/profile" --no-update-lock-file "path:$work/nix#default"
+	candidate=$(realpath "$work/profile")
+	"$candidate/bin/zsh" -fc true
+fi
+check_checkout "$before"
+[[ $(realpath "$profile") == "$active" ]] || { echo 'profile changed during build' >&2; exit 1; }
+if [[ $before != "$revision" ]]; then
+	# post-merge runs the unpinned agent installer. Apply only locked tools here.
+	git -c core.hooksPath=/dev/null merge --quiet --ff-only --no-autostash --no-overwrite-ignore "$revision"
+fi
+check_checkout "$revision"
+export PATH="$HOME/.bun/bin:$candidate/bin:$PATH"
+unset BUN_OPTIONS
+if changed bun.lock package.json tools/japanese-prose-lint tools/dclint \
+	'tools/php/composer.*' 'tools/php/laravel/composer.*' scripts/locked-deps; then
+	install_locked_deps "$PWD"
+fi
+if changed tools/playwright scripts/playwright-setup scripts/playwright-mcp-linux; then
+	if [[ -x scripts/playwright-mcp-linux ]]; then
+		./scripts/playwright-setup
+	else
+		# Older releases relink MCP to a Chrome-only binary. Keep the installed Linux wrapper.
+		bun install --frozen-lockfile --cwd "$PWD/tools/playwright"
+		echo 'keeping existing MCP links: the release lacks the Linux wrapper'
+	fi
+fi
+if changed agents antigravity claude codex copilot dotfiles ghostty git herdr homebrew launchd omp ruff starship \
+	scripts/link scripts/sync-antigravity-settings; then
+	./scripts/link >/dev/null
+fi
+check_checkout "$revision"
+[[ $(realpath "$profile") == "$active" ]] || { echo 'profile changed during install' >&2; exit 1; }
+if [[ $candidate != "$active" ]]; then
+	nix build --profile "$profile" --no-link "$candidate"
+	[[ $(realpath "$profile") == "$candidate" ]]
+fi
+printf '%s %s\n' "$revision" "$candidate" >"$state/applied.tmp"
+mv "$state/applied.tmp" "$state/applied"
+echo 'applied'

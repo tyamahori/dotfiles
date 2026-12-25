@@ -1,0 +1,162 @@
+import { afterAll, expect, test } from "bun:test";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const root = mkdtempSync(join(tmpdir(), "devvm-apply-"));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+const apply = ["locked-deps", "devvm-apply"].map((file) => readFileSync(join(import.meta.dir, file), "utf8")).join("");
+
+// Real Git repositories, with no network or package manager access.
+function guest() {
+  const home = realpathSync(mkdtempSync(join(root, "guest-")));
+  const upstream = join(home, "upstream");
+  const repo = join(home, "dotfiles");
+  const profile = join(home, ".local/state/nix/profiles/dotfiles");
+  const env = { HOME: home, PATH: `${home}:/usr/bin:/bin`, GIT_CONFIG_NOSYSTEM: "1", GIT_ALLOW_PROTOCOL: "file" };
+  const git = (cwd: string, ...args: string[]) => {
+    const r = Bun.spawnSync(["git", ...args], { cwd, env });
+    expect(r.exitCode, r.stderr.toString()).toBe(0);
+    return r.stdout.toString().trim();
+  };
+  const stub = (file: string, body: string) =>
+    writeFileSync(join(home, file), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
+  for (const path of ["upstream/nix", "upstream/scripts", ".local/state/nix/profiles", "old/bin", "new/bin"]) {
+    mkdirSync(join(home, path), { recursive: true });
+  }
+  stub("flock", "[[ $FAIL != busy ]]");
+  stub("old/bin/zsh", "exit 0");
+  stub("new/bin/zsh", "[[ $FAIL != zsh ]]");
+  stub(
+    "nix",
+    `case "$2" in
+  --out-link)
+    [[ $FAIL != build ]] || exit 42
+    [[ $FAIL != edit ]] || echo mine > "$HOME/dotfiles/nix/flake.lock"
+    echo build >> "$HOME/jobs"
+    ln -s "$HOME/new" "$3" ;;
+  --profile)
+    [[ $5 == "$HOME/new" ]] || exit 1
+    echo activate >> "$HOME/jobs"
+    ln -sfn "$5" "$3" ;;
+  *) exit 1 ;;
+esac`,
+  );
+  stub("bun", "[[ $2 == --frozen-lockfile ]] || exit 1; [[ $FAIL != deps ]]");
+  stub("composer", '[[ $2 == install ]] || exit 1; echo deps >> "$HOME/jobs"');
+  mkdirSync(join(upstream, "tools/php/laravel"), { recursive: true });
+  for (const tool of ["php", "php/laravel"]) writeFileSync(join(upstream, "tools", tool, "composer.lock"), "{}");
+  stub("upstream/scripts/playwright-mcp-linux", "exit 0");
+  stub("upstream/scripts/playwright-setup", 'echo browser >> "$HOME/jobs"');
+  stub(
+    "upstream/scripts/link",
+    `[[ $FAIL != link ]] || exit 1
+if [[ -f agents/skill ]]; then ln -sfn "$PWD/agents/skill" "$HOME/skill"; fi`,
+  );
+  symlinkSync(join(home, "old"), profile);
+  git(home, "config", "--global", "user.name", "Test");
+  git(home, "config", "--global", "user.email", "test@example.invalid");
+  git(upstream, "init", "-q", "-b", "main");
+  const publish = (path: string, value: string) => {
+    writeFileSync(join(upstream, path), value);
+    git(upstream, "add", ".");
+    git(upstream, "commit", "-qm", value);
+    return git(upstream, "rev-parse", "HEAD");
+  };
+  publish("nix/flake.lock", "old");
+  git(home, "clone", "-q", upstream, repo);
+  const target = publish("nix/flake.lock", "new");
+  const run = (fail = "", revision = target) =>
+    Bun.spawnSync(["/bin/bash", "-c", 'exec bash /dev/fd/3 "$1" 3<&0 </dev/null', "_", revision], {
+      cwd: home,
+      env: { ...env, FAIL: fail },
+      stdin: Buffer.from(apply),
+    });
+  return { home, repo, profile, git, publish, target, run };
+}
+
+test("a moving remote cannot select a newer commit; a retry and a docs-only release do not rebuild", () => {
+  const { home, repo, profile, git, publish, target, run } = guest();
+  const newer = publish("README.md", "documentation");
+  const result = run();
+  expect(result.exitCode, result.stderr.toString()).toBe(0);
+  expect(git(repo, "rev-parse", "HEAD")).toBe(target);
+  expect(realpathSync(profile)).toBe(join(home, "new"));
+  expect(run().exitCode).toBe(0);
+  expect(run("", newer).exitCode).toBe(0);
+  expect(git(repo, "rev-parse", "HEAD")).toBe(newer);
+  expect(git(repo, "status", "--porcelain")).toBe("");
+  expect(readFileSync(join(home, "jobs"), "utf8")).toBe("build\ndeps\ndeps\nbrowser\nactivate\n");
+  expect(run().exitCode).not.toBe(0);
+  expect(git(repo, "rev-parse", "HEAD")).toBe(newer);
+});
+
+test("a Composer-only release installs locked dependencies without touching the Nix generation", () => {
+  const { home, run, publish } = guest();
+  expect(run().exitCode).toBe(0);
+  const next = publish("tools/php/composer.lock", '{"packages":[]}');
+  expect(run("", next).exitCode).toBe(0);
+  expect(readFileSync(join(home, "jobs"), "utf8")).toBe("build\ndeps\ndeps\nbrowser\nactivate\ndeps\ndeps\n");
+});
+
+test("a failed link refresh after a successful release retries from the last completed commit", () => {
+  const { home, repo, git, publish, run } = guest();
+  expect(run().exitCode).toBe(0);
+  mkdirSync(join(home, "upstream/agents"));
+  const next = publish("agents/skill", "new skill");
+  expect(run("link", next).exitCode).not.toBe(0);
+  expect(git(repo, "rev-parse", "HEAD")).toBe(next);
+  expect(existsSync(join(home, "skill"))).toBe(false);
+  expect(run("", next).exitCode).toBe(0);
+  expect(readFileSync(join(home, "skill"), "utf8")).toBe("new skill");
+  expect(run("link", next).exitCode).toBe(0);
+});
+
+test("an older release without Linux MCP support preserves the installed browser launcher", () => {
+  const { home, publish, run } = guest();
+  const upstream = join(home, "upstream/scripts");
+  rmSync(join(upstream, "playwright-mcp-linux"));
+  const next = publish("scripts/playwright-setup", '#!/bin/bash\\necho chrome > "$HOME/launcher"\\n');
+  writeFileSync(join(home, "launcher"), "chromium");
+  expect(run("", next).exitCode).toBe(0);
+  expect(readFileSync(join(home, "launcher"), "utf8")).toBe("chromium");
+});
+
+test.each(["dirty", "staged", "untracked", "branch", "diverged", "busy", "build", "zsh", "edit"])(
+  "a %s guest keeps its checkout, edits and previous profile",
+  (reason) => {
+    const { home, repo, profile, git, run } = guest();
+    const file = join(repo, reason === "untracked" ? "notes" : "nix/flake.lock");
+    if (["dirty", "staged", "untracked"].includes(reason)) writeFileSync(file, "mine");
+    if (reason === "staged") git(repo, "add", ".");
+    if (reason === "branch") git(repo, "switch", "-qc", "topic");
+    if (reason === "diverged") git(repo, "commit", "--allow-empty", "-qm", "local");
+    const before = git(repo, "rev-parse", "HEAD");
+    const status = git(repo, "status", "--porcelain");
+    expect(run(reason).exitCode).not.toBe(0);
+    expect(git(repo, "rev-parse", "HEAD")).toBe(before);
+    if (reason !== "edit") expect(git(repo, "status", "--porcelain")).toBe(status);
+    if (status || reason === "edit") expect(readFileSync(file, "utf8").trim()).toBe("mine");
+    expect(realpathSync(profile)).toBe(join(home, "old"));
+    expect(existsSync(join(home, ".local/state/devvm/applied"))).toBe(false);
+  },
+);
+
+test("a failed install after fast-forward is retried before the new profile is activated", () => {
+  const { home, repo, profile, git, target, run } = guest();
+  expect(run("deps").exitCode).not.toBe(0);
+  expect(git(repo, "rev-parse", "HEAD")).toBe(target);
+  expect(realpathSync(profile)).toBe(join(home, "old"));
+  expect(run().exitCode).toBe(0);
+  expect(realpathSync(profile)).toBe(join(home, "new"));
+  expect(readFileSync(join(home, "jobs"), "utf8")).toContain("deps\nbrowser\nactivate\n");
+});

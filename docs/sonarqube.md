@@ -13,7 +13,6 @@ rootの`sonar-project.properties`でopt-inと解析範囲を定義する。
 | --- | --- |
 | dotfiles | Homebrew と Nix のパッケージ、OrbStack Compose、`sonar-quality-gate`、global agent instructions |
 | macOS Keychain | local admin password、analysis token |
-| VMの`~/.config/sonar-quality-gate/token` | `devvm up`がVMごとに発行したanalysis token |
 | Docker volumes | SonarQubeの解析履歴とServer data |
 | 解析対象リポジトリ | rootの`sonar-project.properties` |
 
@@ -98,7 +97,7 @@ Git rootを検出して、次の処理を順に行う。
 
 Macから`http://sonarqube.local`に接続するときは、`sonar-quality-gate`が0.5秒ごとに処理状況を確認する。
 同じprojectの解析が重なっても、今回の解析IDに対する判定が`OK`の場合だけ成功する。
-VMからの実行や別のURLへの接続では、Scannerが判定を待つ。
+Linuxからの実行や別のURLへの接続では、Scannerが判定を待つ。
 
 成功時は次の1行だけを出力する。Scanner logは失敗したときにだけ表示する。
 
@@ -132,23 +131,25 @@ Gateの前に毎回計測し直す。SonarQubeは`.agent-msgs/scratch/coverage/`
 [coverage.py 7.14以降](https://coverage.readthedocs.io/en/latest/commands/cmd_combine.html)では、`xml`の実行時に親子の計測結果をまとめる。
 テストコードは`sonar.tests`へ登録し、production codeの解析・カバレッジ対象とは分ける。
 
-### OrbStack VMから実行する
+### OrbStackの隔離VMで開発するときはMacで解析する
 
-`devvm`で作ったVMの中では、`sonar-quality-gate`はMacのServerへ接続するだけのclientとして動く。
-VMのDockerでServerを起動すると、解析結果が空の別Serverへ送られてしまうためである。
-VMでは上の手順のうち1、3、4を行わない。
+`devvm`で作ったVMはネットワークの隔離を保ち、LAN共有も無効のままにする。
+`devvm allow`でゲストのファイアウォールに許可を追加しても、OrbStackの隔離は解除できない。
 
-tokenは`SONAR_TOKEN`、なければ`~/.config/sonar-quality-gate/token`から読む。
-Macで`devvm up`を実行すると、`dotfiles-quality-gate-<VM名>`という名前のanalysis tokenを発行してこのfileへ書き込む。
-発行だけなら、Macで次を実行してもよい。
-Macの解析に使うKeychainのtokenは置き換わらない。
+1. VMで`git status --short`と`git rev-parse HEAD`を実行し、未コミットの変更とコミットIDを確認する。
+2. Macに同じコミットの作業ツリーを用意し、同じコマンドで変更がなく、IDが一致することを確認する。
+3. Macの作業ツリーに`sonar-project.properties`を用意し、そこで`sonar-quality-gate`を実行する。
 
-```bash
-sonar-quality-gate --issue-token <VM名>
-```
+VMにしかない変更は解析に含まれない。`devvm doctor`が確認するのはMac側のサーバーの稼働状態だけである。
+初回解析で判定が`OK`でも、評価条件が0件なら品質基準を満たしたかどうかは判断できない。
 
-MacのServerが止まっている場合、VMのcommandは`SonarQube is not up`で失敗する。
-Macで一度`sonar-quality-gate`を実行してServerを起動する。
+`devvm up`はSonarQubeのトークンを発行・配布しない。以前のトークンも削除・失効させない。
+
+### サーバーに接続できる別のLinux環境で実行する
+
+Linuxではサーバーを起動せず、`SONAR_TOKEN`、未設定なら`~/.config/sonar-quality-gate/token`を使う。
+別のクライアント用にトークンを発行する場合は、Macで`sonar-quality-gate --issue-token <名前>`を実行する。
+このコマンドはトークンを標準出力に書き出す。Macの解析に使うKeychainのトークンは置き換えない。
 
 ## 解析結果をブラウザで確認する
 
@@ -264,7 +265,7 @@ commandのexit statusと、失敗時に表示されるScanner logの`QUALITY GAT
 
 三つのcommandは別物である。
 `sonar-quality-gate`は、このmachineのlocal Server起動、認証、project登録、Scanner実行をまとめる入口である。
-内部ではMacならContainer内の、VMならhost上の`sonar-scanner`がrepository全体を解析する。
+内部ではMacならContainer内の、Linuxならhost上の`sonar-scanner`がrepository全体を解析する。
 
 macOS で Nix が提供する `sonar`（SonarQube CLI）は別のコマンドで、この Quality Gate では使わない。
 `sonar`のserverless analysisはSecrets detectionに限定されるため、通常の完了前検査を置き換えない。

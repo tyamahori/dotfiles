@@ -13,9 +13,6 @@ set -euo pipefail
 
 DOTFILES_ROOT=${DOTFILES_ROOT:-"$HOME/dotfiles"}
 BASE=dev-base
-# Shared services every project VM may reach; projects add more with
-# `git config --local --add devvm.allow <domain>`.
-SHARED_ALLOW=(sonarqube.local)
 
 fail() {
 	echo "devvm: $*" >&2
@@ -27,6 +24,8 @@ usage() {
 		usage: devvm base   create the golden VM dev-base
 		       devvm up     create/start this repo's VM, clone, register with Herdr, allow
 		       devvm allow  re-resolve allowed domains and reload the VM's firewall
+		       devvm update apply the published dotfiles revision to running managed VMs
+		       devvm doctor [--base]  diagnose a running project VM or dev-base without repairs
 		       devvm snapshot NAME  save this VM's disk state
 		       devvm snapshots      list this VM's snapshots
 		       devvm restore NAME   confirm, replace this VM's disk and leave it stopped
@@ -63,8 +62,11 @@ cmd_base() {
 	done
 	echo "devvm: $BASE ready in $((SECONDS - start))s"
 	cat <<-EOF
-		Log in once so every clone inherits it:
-		  orb -m $BASE    then run: claude (log in), codex login
+		For a minimal Ubuntu image, finish setup in the template (orb -m $BASE):
+		  ~/dotfiles/tools/playwright/node_modules/.bin/playwright install-deps chromium
+		  sudo mkdir -p /etc/codex && sudo ln -s "\$(realpath ~/dotfiles/codex/config.toml)" /etc/codex/config.toml
+		Then check it on the Mac. Sign in only in the project VM:
+		  devvm doctor --base
 		  orb stop $BASE
 	EOF
 }
@@ -73,13 +75,12 @@ cmd_allow() {
 	local root name
 	root=$(repo_root)
 	name=$(vm_name "$root")
-	local domains=("${SHARED_ALLOW[@]}")
-	local extra
-	while IFS= read -r extra; do domains+=("$extra"); done < <(git -C "$root" config --get-all devvm.allow || true)
-	local subnet4
+	local subnet4 extra
 	subnet4=$(orb config get network.subnet4)
+	local args=("$subnet4")
+	while IFS= read -r extra; do args+=("$extra"); done < <(git -C "$root" config --get-all devvm.allow || true)
 
-	orb run -m "$name" sudo bash -s -- "$subnet4" "${domains[@]}" <<-'EOF'
+	orb run -m "$name" sudo bash -s -- "${args[@]}" <<-'EOF'
 		set -euo pipefail
 		subnet4=$1
 		shift
@@ -137,6 +138,62 @@ cmd_allow() {
 	((rc == 28)) || fail "$name still reaches docker.orb.internal (curl exit $rc)"
 }
 
+published_revision() {
+	git -C "$DOTFILES_ROOT" rev-parse --verify 'refs/remotes/origin/main^{commit}' ||
+		fail "no published revision; check origin/main in $DOTFILES_ROOT"
+}
+
+running_isolated() {
+	orb list -f json | jq -e --arg name "$1" 'any(.[];
+		.name == $name and .state == "running" and .config.isolated == true and .config.isolate_network == true
+	)' >/dev/null
+}
+
+apply_release() {
+	local name=$1 revision=$2
+	# Recheck after any earlier builds: orb run would start a stopped VM.
+	if ! running_isolated "$name"; then
+		echo "devvm: $name: not running or not isolated; check orb info, then retry devvm update" >&2
+		return 1
+	fi
+	# Keep the script on a separate descriptor so installers cannot consume it.
+	# shellcheck disable=SC2016 # $1 is the revision in the guest shell.
+	if cat "$DOTFILES_ROOT/scripts/locked-deps" "$DOTFILES_ROOT/scripts/devvm-apply" |
+		orb run -m "$name" -p=false env -u SSH_AUTH_SOCK zsh -lc 'exec bash /dev/fd/3 "$1" 3<&0 </dev/null' _ "$revision"; then
+		echo "devvm: $name: OK ${revision:0:12}"
+	else
+		echo "devvm: $name: FAILED; check ~/dotfiles in $name, then retry devvm update (or devvm up from the project)" >&2
+		return 1
+	fi
+}
+
+cmd_update() {
+	[[ $# == 0 || ( $# == 1 && $1 == --report-only ) ]] || usage
+	local inventory targets name state revision='' rc=0
+	inventory=$(orb list -f json)
+	targets=$(herdr machine list --json | jq -c '[.. | objects | select(.label? and .target == (.label + "@orb")) | .label]') ||
+		fail "cannot list Herdr machines; restore Herdr and retry devvm update"
+	inventory=$(jq -r --argjson targets "$targets" --arg base "$BASE" '
+		.[] | select(.name == $base or (.name as $n | $targets | index($n))) |
+		[.name,.state] | @tsv' <<<"$inventory")
+	[[ -n $inventory ]] || return 0
+	if [[ $# == 0 ]]; then
+		revision=$(published_revision)
+	fi
+	while IFS=$'\t' read -r name state; do
+		if [[ $state == stopped && $name == "$BASE" ]]; then
+			echo "devvm: $name: stopped; run devvm update when running"
+		elif [[ $state == stopped ]]; then
+			echo "devvm: $name: stopped; deferred to devvm up"
+		elif [[ -z $revision ]]; then
+			echo "devvm: $name: skipped; resolve Mac update or publication and retry update-tools"
+		else
+			apply_release "$name" "$revision" || rc=1
+		fi
+	done <<<"$inventory"
+	return "$rc"
+}
+
 cmd_up() {
 	local root name url
 	root=$(repo_root)
@@ -147,6 +204,9 @@ cmd_up() {
 	exists "$name" || orb clone "$BASE" "$name"
 	orb start "$name"
 	cmd_allow
+	local revision
+	revision=$(published_revision)
+	apply_release "$name" "$revision"
 
 	# Claude Code's folder-trust prompt ignores --dangerously-skip-permissions
 	# and would block the first herdr agent start, so accept it up front.
@@ -192,19 +252,63 @@ cmd_up() {
 		fi
 	fi
 
+	# Keep a project server available even when no Mac client reconnects.
+	# shellcheck disable=SC2016 # expanded in the VM
+	orb run -m "$name" -p=false bash -ec '
+		unit=~/.config/systemd/user/herdr.service
+		if [[ ! -e $unit && ! -L $unit ]]; then
+			mkdir -p "${unit%/*}"
+			(set -C; cat >"$unit")
+			systemctl --user daemon-reload
+			systemctl --user enable --now herdr.service
+		fi
+	' <"$DOTFILES_ROOT/herdr/devvm.service"
+
 	if ! herdr machine list --json | jq -e --arg l "$name" '.. | objects | select(.label? == $l)' >/dev/null; then
 		herdr machine add "$name@orb" --label "$name"
 	fi
 
-	# The VM's analysis token is issued only when it is missing or revoked,
-	# and travels over stdin so it never appears in a process list.
-	# shellcheck disable=SC2016 # the script expands inside the VM
-	if ! orb run -m "$name" bash -c 'f=~/.config/sonar-quality-gate/token
-		[[ -s $f ]] && [[ $(curl -fsS -u "$(<"$f"):" http://sonarqube.local/api/authentication/validate) == *"\"valid\":true"* ]]' 2>/dev/null; then
-		sonar-quality-gate --issue-token "$name" |
-			orb run -m "$name" bash -c 'umask 077; mkdir -p ~/.config/sonar-quality-gate && cat >~/.config/sonar-quality-gate/token'
-	fi
 	echo "devvm: $name is up; repo at ~/project/$name"
+}
+
+cmd_doctor() {
+	local name rc=0
+	if [[ $# == 2 && $2 == --base ]]; then
+		name=$BASE
+	elif [[ $# == 1 ]]; then
+		name=$(vm_name "$(repo_root)")
+		[[ -n $name && $name != "$BASE" ]] || fail "not a project VM: $name"
+	else
+		usage
+	fi
+
+	# orb run and Herdr can start a machine. Never use either as a status probe.
+	running_isolated "$name" || fail "$name is absent, stopped or not isolated"
+	echo "devvm: $name"
+	if [[ $name != "$BASE" ]]; then
+		if ! herdr machine list --json 2>/dev/null | jq -e --arg l "$name" '.. | objects | select(.label? == $l)' >/dev/null; then
+			echo 'FAIL Herdr: machine not registered'
+			rc=1
+		elif ! orb run -m "$name" -p=false bash -c 'test -S ~/.config/herdr/herdr.sock' >/dev/null 2>&1; then
+			echo 'FAIL Herdr: registered but API socket missing; check herdr.service'
+			rc=1
+		elif herdr --machine "$name" pane list >/dev/null 2>&1; then
+			echo 'OK Herdr: registered, API socket and pane list'
+		else
+			echo 'FAIL Herdr: registered but pane list failed'
+			rc=1
+		fi
+		if curl -q --noproxy '*' -fsS -m 5 http://sonarqube.local/api/system/status 2>/dev/null |
+			jq -se 'length == 1 and .[0].status == "UP"' >/dev/null 2>&1; then
+			echo 'OK SonarQube (Mac): UP'
+		else
+			echo 'FAIL SonarQube (Mac): HTTP unavailable or status not UP'
+			rc=1
+		fi
+	fi
+	orb run -m "$name" -p=false env -u SSH_AUTH_SOCK DEVVM_NAME="$name" zsh -lc 'exec bash -s' \
+		<"$DOTFILES_ROOT/scripts/devvm-doctor" 2>/dev/null || rc=1
+	return "$rc"
 }
 
 cmd_snapshot() {
@@ -243,6 +347,8 @@ cmd_rm() {
 
 case ${1:-} in
 base | up | allow | down | rm) "cmd_$1" ;;
+update) shift; cmd_update "$@" ;;
+doctor) cmd_doctor "$@" ;;
 snapshot | snapshots | restore) cmd_snapshot "$@" ;;
 *) usage ;;
 esac

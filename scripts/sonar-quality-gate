@@ -223,8 +223,7 @@ wait_for_local_gate() {
 		fail "QUALITY GATE STATUS: FAILED - View details on $SONAR_HOST_URL/dashboard?id=$project_key"
 }
 
-# devvm calls this on the Mac to give a VM its own analysis token; the Mac's
-# Keychain token stays as it is.
+# Manual issuance for a separate client leaves the Mac's Keychain token intact.
 if [[ -n $issue_name ]]; then
 	[[ $os == Darwin ]] || fail "--issue-token runs on the Mac that hosts SonarQube"
 	[[ -f $COMPOSE_FILE ]] || fail "missing $COMPOSE_FILE; run ~/dotfiles/scripts/link"
@@ -339,9 +338,9 @@ if [[ -n ${SONAR_TOKEN:-} ]]; then
 elif [[ $os != Darwin ]]; then
 	token_file=${XDG_CONFIG_HOME:-$HOME/.config}/sonar-quality-gate/token
 	[[ -r $token_file ]] ||
-		fail "set SONAR_TOKEN or write $token_file; on the Mac, devvm up issues one"
+		fail "set SONAR_TOKEN or write $token_file"
 	token=$(<"$token_file")
-	valid_token "$token" || fail "$token_file is not valid for $SONAR_HOST_URL; rerun devvm up on the Mac"
+	valid_token "$token" || fail "$token_file is not valid for $SONAR_HOST_URL; replace it or set SONAR_TOKEN"
 elif token=$(keychain_secret "$TOKEN_ACCOUNT" "$TOKEN_SERVICE") && managed_token_valid "$token"; then
 	ensure_project
 else
