@@ -271,6 +271,65 @@ esac`,
   }
 });
 
+test("up restores an opted-in Dashboard command without replacing a running session or a custom command", () => {
+  const home = mkdtempSync(join(tmpdir(), "devvm-"));
+  try {
+    const { cwd, run, stub } = releaseFixture(home);
+    expect(run("git", "remote", "add", "origin", "https://example.invalid/repo").exitCode).toBe(0);
+    const presets = join(cwd, "tools/playwright/devvm.local");
+    mkdirSync(presets, { recursive: true });
+    symlinkSync(`${devvm}-browser`, join(cwd, "scripts/devvm-browser"));
+    mkdirSync(join(home, "project/example"), { recursive: true });
+    stub(
+      "orb",
+      `case "$1" in
+  info|start) exit 0 ;;
+  config) echo 192.0.2.0/24 ;;
+  list) echo '[{"name":"example","state":"running","config":{"isolated":true,"isolate_network":true}}]' ;;
+  run)
+    shift 3
+    case "$1" in
+      curl) exit 28 ;;
+      -p=false) if [[ $2 == bash && \${!#} == http:* ]]; then shift; exec "$@"; fi ;;
+    esac ;;
+  *) exit 1 ;;
+esac`,
+    );
+    const command = join(home, ".local/bin/example-auto");
+    const preset = join(presets, "example");
+    expect(run(devvm, "up").exitCode).toBe(0);
+    expect(existsSync(command)).toBe(false);
+    for (const target of ["3000@other.invalid", "0", "65536"]) {
+      writeFileSync(preset, `http://localhost:${target}/`);
+      expect(run(devvm, "up").stderr.toString()).toContain("expected http://localhost:PORT/path");
+      expect(existsSync(command)).toBe(false);
+    }
+    const url = "http://localhost:3000/start?x=1&y=2";
+    writeFileSync(preset, `${url}\n`);
+    expect(run(devvm, "up").exitCode).toBe(0);
+    stub("playwright-cli", `[[ $1 == list ]] || exit 1; echo '{"servers":[{"title":"example-auto"}],"browsers":[]}'`);
+    expect(run(command).exitCode).toBe(0);
+    stub("node", "echo /bin/chromium");
+    stub(
+      "playwright-cli",
+      `if [[ $1 == list ]]; then echo '{"servers":[],"browsers":[]}'; exit; fi
+printf '%s\\n' "$@" "$PLAYWRIGHT_MCP_VIEWPORT_SIZE"`,
+    );
+    expect(run(command).stdout.toString().trim().split("\n")).toEqual([
+      "-s=example-auto",
+      "open",
+      url,
+      `--config=${home}/dotfiles/tools/playwright/devvm-cli.json`,
+      "1080x720",
+    ]);
+    writeFileSync(command, "#!/bin/bash\necho custom\n");
+    expect(run(devvm, "up").exitCode).toBe(0);
+    expect(run(command).stdout.toString().trim()).toBe("custom");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test("Dashboard cleanup leaves manual relays alone, respects cancellation and targets the owned ID", () => {
   const home = mkdtempSync(join(tmpdir(), "devvm-"));
   try {

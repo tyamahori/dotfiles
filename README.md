@@ -1234,7 +1234,8 @@ sync the two clipboards.
 New `playwright-cli` Chromium sessions stream at three times the pixel density
 without changing the page layout. `devvm up` seeds the VM's
 `~/.playwright/cli.config.json` only if absent. The launch flag applies to
-all CLI browsers; see [the VM guide](docs/devvm.md) for existing settings.
+all CLI browsers; see [the VM guide](docs/devvm.md) for existing settings
+and how to restore a project's `<vm>-auto` browser command on a new VM.
 This requires OrbStack Docker, automatic HTTPS and LAN domain sharing off.
 The first run may pull the pinned nginx image. A relay failure leaves the VM
 usable; `devvm doctor` checks the connection and `devvm up` retries it.

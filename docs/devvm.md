@@ -56,6 +56,20 @@ Mac では OrbStack の Docker と自動 HTTPS を有効にし、ドメインの
 
 Dashboard の起動に失敗しても VM は使えます。`devvm doctor` で接続を確認し、設定を直してから `devvm up` を再実行してください。同名のコンテナを手動で作成していた場合、`devvm` はそのコンテナを変更しません。
 
+### VM を作り直しても同じページを開く
+
+Mac の `~/dotfiles/tools/playwright/devvm.local/` に、VM 名と同じ名前で起動先の URL を保存します。たとえば VM 名が `example` の場合、プロジェクトのディレクトリで次のように設定します。
+
+```bash
+mkdir -p ~/dotfiles/tools/playwright/devvm.local
+echo 'http://localhost:3000/' > ~/dotfiles/tools/playwright/devvm.local/example
+devvm up
+```
+
+VM 内でアプリを起動したあと、Mac で `orb -m example example-auto` を実行します。画面の広さは 1080×720 のまま、映像は 3240×2160 で届きます。同名のセッションが開いていれば、そのまま使えます。
+
+`devvm up` は既存のコマンドや URL を上書きしません。作成後に起動先を変えるときは、VM 内の `~/.config/devvm/browser-url` と、次回の VM 作成に使う Mac 側のファイルの両方を変更してください。Mac 側のファイルは Git 管理外なので、別の Mac では設定し直してください。
+
 ## 既存 VM の更新（Mac）
 
 - 起動中の VM に公開済みの変更を適用するには `devvm update` を実行します。対象は稼働中の `dev-base` と Herdr に登録した管理対象の VM です。プロジェクトを一つだけ指定する操作ではありません。

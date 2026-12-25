@@ -195,10 +195,18 @@ cmd_update() {
 }
 
 cmd_up() {
-	local root name url
+	local root name url browser_url=''
 	root=$(repo_root)
 	name=$(vm_name "$root")
 	url=$(git -C "$root" remote get-url origin) || fail "the repository has no origin remote"
+	local preset=$DOTFILES_ROOT/tools/playwright/devvm.local/$name
+	if [[ -f $preset ]]; then
+		browser_url=$(<"$preset")
+		if [[ ! $browser_url =~ ^http://localhost:([0-9]{1,5})/[^[:space:]]*$ ]] ||
+			((10#${BASH_REMATCH[1]} == 0 || 10#${BASH_REMATCH[1]} > 65535)); then
+			fail "expected http://localhost:PORT/path in $preset"
+		fi
+	fi
 	exists "$BASE" || fail "no $BASE VM; run devvm base first"
 
 	exists "$name" || orb clone "$BASE" "$name"
@@ -223,6 +231,25 @@ cmd_up() {
 		jq --arg d "$dir" ".projects[\$d].hasTrustDialogAccepted = true" "$cfg" >"$cfg.tmp"
 		chmod 600 "$cfg.tmp" && mv "$cfg.tmp" "$cfg"
 	' _ "$name" "$url"
+
+	if [[ -n $browser_url ]]; then
+		# shellcheck disable=SC2016 # expanded in the guest
+		orb run -m "$name" -p=false bash -ec '
+			umask 077
+			cmd=$HOME/.local/bin/$1-auto
+			[[ ! -e $cmd && ! -L $cmd ]] || exit 0
+			mkdir -p "${cmd%/*}" "$HOME/.config/devvm"
+			tmp=$(mktemp "${cmd}.XXXXXX")
+			trap "rm -f -- \"\$tmp\"" EXIT
+			cat >"$tmp"
+			chmod 700 "$tmp"
+			cfg=$HOME/.config/devvm/browser-url
+			if [[ ! -e $cfg && ! -L $cfg ]]; then
+				(set -C; printf "%s\n" "$2" >"$cfg")
+			fi
+			ln "$tmp" "$cmd"
+		' _ "$name" "$browser_url" <"$DOTFILES_ROOT/scripts/devvm-browser"
+	fi
 
 	# Gitignored local files the repo lists in .worktreeinclude (.env, role
 	# overrides) are seeded once and never overwritten. Selection matches

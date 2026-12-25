@@ -1,0 +1,22 @@
+#!/bin/bash
+# Installed by devvm up as <vm>-auto.
+set -euo pipefail
+umask 077
+session=${0##*/}
+cd "$HOME/project/${session%-auto}"
+
+# A private CLI registry exposes its active session only under servers.
+running=$(playwright-cli list --all --json | jq -r --arg name "$session" '
+	any(.servers[]; .title == $name) or any(.browsers[]; .name == $name and .status == "open")')
+if [[ $running == true ]]; then
+	echo "$session is already open"
+	exit 0
+fi
+
+tools=$HOME/dotfiles/tools/playwright
+chromium=$(node -p 'require(process.argv[1]).chromium.executablePath()' "$tools/node_modules/playwright")
+export PLAYWRIGHT_MCP_EXECUTABLE_PATH="$chromium" PLAYWRIGHT_MCP_SANDBOX=true
+export PLAYWRIGHT_MCP_VIEWPORT_SIZE=1080x720 PLAYWRIGHT_MCP_OUTPUT_DIR="$PWD/.agent-msgs/scratch/$session"
+# The template VM may still have an older scale in its global CLI config.
+url=$(<"$HOME/.config/devvm/browser-url")
+exec playwright-cli -s="$session" open "$url" --config="$tools/devvm-cli.json"
