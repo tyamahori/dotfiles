@@ -56,6 +56,117 @@ test("the answer can prove a text-only task, but a previous reply cannot prove e
   expect(assess(claim, { ...packet, requests: ["Set the value"], kinds: ["previous"] }).verdict).toBe("INCONCLUSIVE");
 });
 
+test("a status quote needs the latest matching check, not a statement, file or lookalike tool output", () => {
+  const command = "ts-js-check --changed";
+  const check = { command, error: false };
+  const ok = JSON.stringify({ ...check, tail: "oxlint" });
+  const failed = JSON.stringify({ command, error: true, tail: ok });
+  const input: Parameters<typeof assess>[1] = {
+    requests: [`Run ${command} and report the outcome`],
+    answer: "検査に成功しました",
+    evidence: [ok],
+    kinds: ["check"],
+  };
+  const report = { ...first, requirement: "report the outcome", evidence: "成功しました", check };
+  const claim = JSON.stringify({ items: [report] });
+  expect(assess(claim, input).verdict).toBe("PASS");
+  for (const kinds of [["full"], ["previous"], ["tool"]] as const) {
+    expect(assess(claim, { ...input, kinds: [...kinds] }).verdict).toBe("INCONCLUSIVE");
+  }
+  expect(assess(claim, { ...input, evidence: [] }).verdict).toBe("INCONCLUSIVE");
+  expect(assess(claim, { ...input, evidence: [ok.replace(command, "php-check")] }).verdict).toBe("INCONCLUSIVE");
+  const latest = { ...input, evidence: [ok, failed], kinds: input.kinds?.concat("check") };
+  expect(assess(claim, latest).verdict).toBe("INCONCLUSIVE");
+  const failure = { ...report, evidence: "失敗", check: { command, error: true } };
+  expect(assess(JSON.stringify({ items: [failure] }), { ...latest, answer: "検査に失敗" }).verdict).toBe("PASS");
+  expect(() => assess(claim, { ...input, answer: "実行しました" })).toThrow("invalid_quote");
+});
+
+test.each([
+  ["invalid_assessment", "private malformed output"],
+  ["incomplete_coverage", JSON.stringify({ items: [first] })],
+  ["invalid_quote", JSON.stringify({ items: [first, { ...second, evidence: "invented" }] })],
+])("repair %s once with unchanged input and no raw output", async (reason: string, invalid: string) => {
+  const calls: string[] = [];
+  const result = await review(packet, [gpt], async (_, instructions, prompt) => {
+    calls.push(prompt);
+    expect(instructions).not.toContain(invalid);
+    return { model: claude, text: calls.length === 1 ? invalid : text };
+  });
+  expect(result).toMatchObject({ verdict: "PASS", adjusted: true });
+  expect(calls).toEqual([JSON.stringify(packet), JSON.stringify(packet)]);
+  let count = 0;
+  await expect(
+    review(packet, [gpt], async () => {
+      count++;
+      return { model: claude, text: invalid };
+    }),
+  ).rejects.toMatchObject({ code: `judge/${reason}` });
+  expect(count).toBe(2);
+});
+
+test("only a complete JSON fence is harmless; a repair cannot substitute another model or overturn a verdict", async () => {
+  expect(assess(`\`\`\`json\n${text}\n\`\`\``, packet).verdict).toBe("PASS");
+  expect(() => assess(`not approved\n\`\`\`json\n${text}\n\`\`\``, packet)).toThrow();
+  let changed = false;
+  await expect(
+    review(packet, [gpt], async () => {
+      const model = changed ? "claude-other" : claude;
+      changed = true;
+      return { model, text: "invalid" };
+    }),
+  ).rejects.toMatchObject({ code: "judge/no_independent_route" });
+  for (const verdict of ["FAIL", "INCONCLUSIVE"]) {
+    let count = 0;
+    const rejected = JSON.stringify({ items: [first, { ...second, verdict }] });
+    const result = await review(packet, [gpt], async () => ({ model: claude, text: ++count === 1 ? rejected : text }));
+    expect(result.verdict).toBe(verdict);
+    expect(count).toBe(1);
+  }
+});
+
+test("a bad sibling cannot erase a rejection and a failed repair retains the original reason", async () => {
+  const fail = { ...first, verdict: "FAIL", evidence: "wrong value" };
+  for (const [items, expected] of [
+    [[fail, { ...second, evidence: "not a quote" }], "FAIL"],
+    [[fail], "judge/incomplete_coverage"],
+    [[fail, null], "judge/invalid_assessment"],
+  ] as const) {
+    let count = 0;
+    const result = review(packet, [gpt], async () => ({
+      model: claude,
+      text: ++count === 1 ? JSON.stringify({ items }) : text,
+    }));
+    const verdict = await result.then(
+      (row) => row.verdict,
+      (error) => error.code,
+    );
+    expect(verdict).toBe(expected);
+    expect(count).toBe(1);
+  }
+  let calls = 0;
+  await expect(
+    review(packet, [gpt], async () => {
+      if (++calls === 2) throw Error("private transport error");
+      return { model: claude, text: JSON.stringify({ items: [first] }) };
+    }),
+  ).rejects.toMatchObject({ code: "judge/incomplete_coverage" });
+  expect(calls).toBe(2);
+});
+
+test("a quoted multiline command matches the decoded check, not a string in another record", () => {
+  const command = 'set -e\nbun test "sample.test.ts"';
+  const input: Parameters<typeof assess>[1] = {
+    requests: ["Run the check"],
+    answer: "Done.",
+    evidence: [JSON.stringify({ command, error: false, tail: "" })],
+    kinds: ["check"],
+  };
+  const claim = JSON.stringify({ items: [{ ...first, evidence: command }] });
+  expect(assess(claim, input).verdict).toBe("PASS");
+  expect(() => assess(claim, { ...input, kinds: ["full"] })).toThrow("invalid_quote");
+});
+
 test("a masked line cannot supply a PASS quote, even when its original text appears in the answer", async () => {
   const input = { ...packet, answer: "value = 8", evidence: ["a.ts:\npassword=example; value = 8\nother = 1"] };
   for (const quote of ["value = 8", "[credential line withheld]"]) {

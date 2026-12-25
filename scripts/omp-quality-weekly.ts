@@ -12,7 +12,7 @@ type Result = { id: string; role: "default" | "advisor" | "slow"; model: string;
 export type Sample = { version: typeof VERSION; at: string; results: Result[] };
 
 // Bump the version whenever any prompt, expected answer or scoring rule changes.
-const VERSION = 2;
+const VERSION = 3;
 const tasks = [
   {
     id: "correction",

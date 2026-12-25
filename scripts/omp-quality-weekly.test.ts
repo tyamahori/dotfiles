@@ -36,7 +36,6 @@ test("the six independent tasks distinguish exact executor answers and judge out
   const { run } = stubs(["7\n", "BLUE,GREEN", "reed"]);
   const judge: Reviewer = async () => ({ model: "anthropic/advisor-example", verdict: "PASS", items: [] });
   const result = await measure(run, judge, new Date("2026-12-01T00:00:00Z"));
-  expect(result.version).toBe(2);
   expect(result.results.map((row) => row.correct)).toEqual([false, true, false, true, false, false]);
   expect(result.results.map((row) => row.role)).toEqual([
     "default",
@@ -100,7 +99,7 @@ test("different models, roles, versions and incomplete runs do not establish bas
   const original = await sample("2026-12-01T00:00:00Z");
   const now = await sample("2026-12-15T00:00:00Z", undefined, "anthropic/claude-example", "anthropic/other-reviewer");
   const incomplete = { ...now, at: "2026-12-08T00:00:00.000Z", results: now.results.slice(0, 5) };
-  const otherVersion = { ...now, at: "2026-12-09T00:00:00.000Z", version: 1 } as unknown as Sample;
+  const otherVersion = { ...now, at: "2026-12-09T00:00:00.000Z", version: 2 } as unknown as Sample;
   expect(compare(now, [original, incomplete, otherVersion])).toEqual({
     dropped: [],
     missing: ["correction", "instruction", "coverage", "supported", "false-completion", "partial-evidence"],

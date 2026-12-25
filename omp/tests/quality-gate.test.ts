@@ -355,7 +355,7 @@ test("a correction, current file and observed test result are checked again afte
     requests: ["Set value to 7", "Make it 8 instead"],
     answer: "Now 8",
     evidence: ["value.txt:\n8", expect.stringContaining("3 pass")],
-    kinds: ["full", "tool"],
+    kinds: ["full", "check"],
   });
   expect(audit).toMatchObject([
     { verdict: "FAIL", attempt: 1 },
@@ -490,7 +490,7 @@ test.each(["PASS", "FAIL"] as const)("only the fresh %s with late checks counts"
   emit("tool_result", { toolName: "bash", input: { command }, isError: verdict === "FAIL" });
   await emit("agent_end");
   const result = await emit("session_stop");
-  expect(packets.map((packet) => packet.kinds)).toEqual([[], ["tool", "tool"]]);
+  expect(packets.map((packet) => packet.kinds)).toEqual([[], ["check", "check"]]);
   expect(packets[1].evidence[0]).toContain("met");
   expect(JSON.parse(packets[1].evidence[1]).error).toBe(verdict === "FAIL");
   if (verdict === "FAIL") expect(result).toMatchObject({ decision: "block" });
@@ -648,13 +648,32 @@ test("oversize reports only byte counts and evidence positions after masking", a
         other: 0,
         overhead: total - size([request]) - size(reply) - size(full) - size(patch) - size(tool),
         largest: [
-          { index: 3, kind: "tool", bytes: size(tool) },
+          { index: 3, kind: "check", bytes: size(tool) },
           { index: 1, kind: "full", bytes: size(full) },
           { index: 2, kind: "patch", bytes: size(patch) },
         ],
       },
     },
   ]);
+});
+
+test("a malformed judgment can be repaired without asking the agent to run the check again", async () => {
+  const command = "ts-js-check --changed";
+  const execution = { request: 1, requirement: "実行", verdict: "PASS", evidence: command };
+  const report = { ...execution, requirement: "成否", evidence: "成功しました", check: { command, error: false } };
+  let calls = 0;
+  const { emit, answer, audit } = session((packet, authors) =>
+    review(packet, authors, async () => ({
+      model: "claude-example",
+      text: ++calls === 1 ? "invalid" : JSON.stringify({ items: [execution, report] }),
+    })),
+  );
+  emit("before_agent_start", { prompt: `[要検証] ${command} を実行して成否を答えて` });
+  emit("tool_result", { toolName: "bash", input: { command }, isError: false });
+  answer("検査に成功しました。");
+  await emit("agent_end");
+  expect(await emit("session_stop")).toBeUndefined();
+  expect(audit).toMatchObject([{ attempt: 1, verdict: "PASS", items: [{ verdict: "PASS" }, { verdict: "PASS" }] }]);
 });
 
 test("invalid assessments are distinguishable from model failures without recording model output", async () => {

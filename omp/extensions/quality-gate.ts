@@ -193,7 +193,7 @@ function toolEvidence(event: Event, command: string | undefined, research: boole
     const check = checkCommand(command);
     if (check)
       return {
-        kind: "tool",
+        kind: "check",
         check,
         text: JSON.stringify({ command, error, tail: visible(event.content).slice(-2000) }),
       };
@@ -330,7 +330,7 @@ function matchesContract(before: Inputs["contract"], after: Inputs["contract"], 
 
 function currentEvidence(task: Task, prior: Inspection, allowChecks = false) {
   const inputs = evidence(task);
-  // Only a suffix of actual check results can be new. Git proof and research also have kind "tool".
+  // Only a suffix of actual check results can be new.
   const added = task.observations.slice(prior.observed);
   if (
     !inputs ||
@@ -433,7 +433,9 @@ const failureReasons: Record<QualityFailure["code"], string> = {
   "judge/unavailable": "検証モデルを呼び出せませんでした。",
   "judge/timeout": "制限時間内に判定が終わりませんでした。",
   "judge/invalid_response": "検証モデルの応答を読み取れませんでした。",
-  "judge/invalid_assessment": "検証結果の形式、要件の網羅性、または引用を確認できませんでした。",
+  "judge/invalid_assessment": "検証結果の JSON 形式または項目が不正です。",
+  "judge/incomplete_coverage": "検証結果の依頼番号に抜けや範囲外の番号があります。",
+  "judge/invalid_quote": "検証結果の引用が記録や回答の原文と一致しません。",
   "judge/no_independent_route": "実行モデルとは別の系統の検証モデルを選べませんでした。",
 };
 
