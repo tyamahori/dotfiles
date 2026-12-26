@@ -38,8 +38,8 @@ with `gsettings set`, one non-default key per line; find a key with
 
 Versions: Nix packages are pinned by `nix/flake.lock` and the modules'
 JSON files. npm OMP plugins are pinned
-by the versions in `scripts/omp-plugins`' `plugins` array (it reinstalls the declared
-version on drift, so it can downgrade). Everything else setup installs
+in `omp/plugins.txt`. `scripts/omp-plugins` reinstalls the declared version
+on drift, so it can downgrade. Everything else setup installs
 (Homebrew formulae and casks, Claude Code (apt) and Codex (npm) on Linux, OMP marketplace plugins, OMP and other
 upstream installers, `skills@latest`) tracks latest by design, so a rerun
 months apart can produce newer tools than the last machine. Pin one only after
@@ -1302,8 +1302,15 @@ block the sync, it leaves the edits intact and still updates OMP. The command
 returns a failure for the incomplete sync. OMP follows its own release
 channel, not the Nix pins. This does not run the guest's full
 `update-tools`, upgrade other global CLIs or publish Git changes.
-`devvm up` only applies the release. For a stopped VM, run `devvm update`
+`devvm up` does not update OMP itself. For a stopped VM, run `devvm update`
 after starting it to update OMP.
+
+After a clean sync, both commands check the npm plugins pinned in the
+published `omp/plugins.txt`, even when the revision is unchanged. They
+install missing or mismatched versions without changing Marketplace or
+unlisted plugins. If plugin sync fails, `devvm up` warns and continues
+provisioning, while `devvm update` reports the VM as failed. Both retry
+on the next run. Restart any running OMP sessions to load changed plugins.
 
 If a VM fails, the others still run. Save local edits in that VM, reconcile
 its `~/dotfiles` branch without discarding work, fix the reported error and
@@ -1459,7 +1466,7 @@ This command does not schedule updates or upgrade installed tools.
 4. AI plugins and skills: Claude Code marketplaces and every user-scope plugin
    (`claude plugin update`, which shows a changed install command for
    confirmation), Codex marketplaces, OMP marketplace plugins
-   (`omp plugin upgrade`; exact pins from `scripts/omp-plugins` stay), and
+   (`omp plugin upgrade`; exact pins from `omp/plugins.txt` stay), and
    global skills (`npx -y skills@latest update -g -y`).
    While Claude Code has the terminal, Codex, OMP and the read-only
    `skill-sync --check` for vendored skills run in the background.

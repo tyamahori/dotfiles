@@ -23,9 +23,7 @@ set -euo pipefail
 #   rpiv-ask-user-question -> ask tool
 #   pi-review             -> reviewer agent; cross-review goes to Codex anyway
 
-plugins=(
-	"@plannotator/pi-extension 0.29.5" # /plannotator-* — annotate plans, messages, code reviews
-)
+pins="$(dirname "$0")/../omp/plugins.txt"
 
 # Retired plugins — uninstall if a machine still carries them.
 #   @ff-labs/pi-fff: its dynamic import("@ff-labs/fff-bun") fails inside the
@@ -53,8 +51,12 @@ omp_plugin_list_json="$(mktemp)"
 trap 'rm -f "$omp_plugin_list_json"' EXIT
 omp plugin list --json >"$omp_plugin_list_json"
 
-for plugin in "${plugins[@]}"; do
-	read -r name version <<<"$plugin"
+while read -r name version <&4 || [[ -n $name ]]; do
+	[[ -n $name ]] || continue
+	if [[ ! $name =~ ^(@[a-z0-9._-]+/)?[a-z0-9][a-z0-9._-]*$ || ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+		echo "omp-plugins: expected a package name and exact version in $pins" >&2
+		exit 1
+	fi
 	installed_version="$(jq -r --arg name "$name" '.npm[] | select(.name == $name) | .version' "$omp_plugin_list_json")"
 	if [ "$installed_version" = "$version" ]; then
 		echo "omp-plugins: $name@$version already installed" >&2
@@ -64,7 +66,12 @@ for plugin in "${plugins[@]}"; do
 	else
 		omp plugin install "$name@$version"
 	fi
-done
+done 4<"$pins"
+
+# VM refreshes must not install unpinned plugins, uninstall extras or write the catalog.
+if [[ ${1:-} == --pinned-only ]]; then
+	exit 0
+fi
 
 # Marketplace plugins (Claude-compatible registry; `omp plugin marketplace`).
 # Format: "<plugin-id> <github-repo>".

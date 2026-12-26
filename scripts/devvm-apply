@@ -27,13 +27,25 @@ check_checkout() {
 }
 
 # The release marker covers pinned dependencies, not the independently released OMP binary.
-update_omp() {
+update_omp() (
 	[[ $action == update ]] || return 0
 	cd "$HOME"
 	unset BUN_OPTIONS
 	echo 'Updating OMP'
 	# The updater resolves the installation to replace through PATH.
 	PATH="$HOME/.local/bin:$PATH" "$HOME/.local/bin/omp" update
+)
+
+sync_omp() {
+	update_omp
+	# Older releases lack both the pins file and the installer's pinned-only mode.
+	if [[ -f omp/plugins.txt ]]; then
+		unset BUN_OPTIONS
+		if ! PATH="$HOME/.local/bin:$PATH" ./scripts/omp-plugins --pinned-only 9>&-; then
+			[[ $action == up ]] || return 1
+			echo 'devvm: warning: OMP plugin sync failed; continuing startup, retry devvm up' >&2
+		fi
+	fi
 }
 
 before=$(git rev-parse HEAD)
@@ -45,7 +57,7 @@ if [[ -f $state/applied ]]; then
 fi
 if [[ $before == "$revision" && $last == "$revision" && $previous == "$active" && -x $profile/bin/zsh ]]; then
 	echo 'already applied'
-	update_omp
+	sync_omp
 	exit 0
 fi
 if [[ $before != "$revision" ]]; then
@@ -108,4 +120,4 @@ fi
 printf '%s %s\n' "$revision" "$candidate" >"$state/applied.tmp"
 mv "$state/applied.tmp" "$state/applied"
 echo 'applied'
-update_omp
+sync_omp

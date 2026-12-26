@@ -32,7 +32,7 @@ cd ~/project/dotfiles
 - SSH鍵はまだ使えないのでHTTPSでクローンする（公開リポジトリなので認証も不要）。
 - 実行中にsudoパスワードを何度か求められる（Homebrew、Nixインストーラ）。
 - setupが呼ぶスクリプトは冪等なので、途中で失敗しても原因を直して `./scripts/setup` を再実行すればよい（4節以降の手作業は対象外）。
-- Nix のパッケージは `nix/flake.lock` と各モジュールの JSON で、npm 版 OMP plugin は `scripts/omp-plugins` の `plugins` 配列で版を固定する。marketplace plugin（ponytail）・Brewfile・npm・各インストーラは最新を入れる（README の「Versions」）。
+- Nix のパッケージは `nix/flake.lock` と各モジュールの JSON で、OMP の npm プラグインは `omp/plugins.txt` で版を固定する。marketplace plugin（ponytail）・Brewfile・npm・各インストーラは最新を入れる（README の「Versions」）。
 - 実行内容と順序はREADMEの「Setup」節のとおり。
 - 対象はApple Silicon Macのみ。Spotlightの索引を止めたい場合は、setup後に `./scripts/disable-spotlight` を別途実行する（戻すときは `sudo mdutil -a -i on`）。
 - sudo（update-tools 中の cask インストールなど）を指紋認証にしたい場合は `./scripts/touchid-sudo` を実行する（戻すときは `sudo rm /etc/pam.d/sudo_local`）。

@@ -830,7 +830,7 @@ omp-apply
 
 ## plugin の管理
 
-本体にない plugin は `scripts/omp-plugins` で宣言しています。
+npm プラグインのバージョンは `omp/plugins.txt`、Marketplace のプラグインは `scripts/omp-plugins` で指定しています。
 現在導入しているのは Plannotator と ponytail（`docs/ponytail.md`）です。
 `/context` や外部 directory の追加など、本体に同等機能があるものは重複して導入しません。
 
@@ -1027,7 +1027,7 @@ omp-review --help
 | 行動で必要になる Skill の案内 | `omp/extensions/skill-trigger-hint.ts` |
 | 完了条件のゲート（`docs/done-contract.md`） | `omp/extensions/done-gate.ts` |
 | 五 CLI の代替ツール誘導ルール | `agents/command-rules.json` |
-| plugin と version | `scripts/omp-plugins` |
+| plugin と version | `omp/plugins.txt`、`scripts/omp-plugins` |
 | authored skill | `agents/skills/<name>/SKILL.md` |
 | 学習レビューの起動方法 | `scripts/omp-learning-review` |
 | 学習レビューの週次通知 | `scripts/omp-learning-weekly` と `launchd/com.tyamahori.omp-learning-weekly.plist` |

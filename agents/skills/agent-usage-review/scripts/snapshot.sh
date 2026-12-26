@@ -1115,19 +1115,20 @@ else
 	echo "- codex config: 取得不能（user または canonical file がない）"
 fi
 
-if command -v omp >/dev/null 2>&1 && [ -f "$REPO_ROOT/scripts/omp-plugins" ]; then
+if command -v omp >/dev/null 2>&1 && [ -r "$REPO_ROOT/omp/plugins.txt" ]; then
 	# omp's `--json` stdout truncates when captured via `$(...)`/`<<<`
 	# (see scripts/omp-plugins); route it through a temp file instead.
 	OMP_PLUGINS_JSON="$(mktemp)"
 	omp plugin list --json >"$OMP_PLUGINS_JSON" 2>/dev/null
 	if [ -s "$OMP_PLUGINS_JSON" ] && jq -e '.npm | type == "array"' "$OMP_PLUGINS_JSON" >/dev/null 2>&1; then
 		PLUGIN_DRIFT=""
-		while IFS=$'\t' read -r plugin expected; do
+		while read -r plugin expected || [[ -n $plugin ]]; do
+			[[ -n $plugin ]] || continue
 			installed="$(jq -r --arg plugin "$plugin" '.npm[] | select(.name == $plugin) | .version' "$OMP_PLUGINS_JSON")"
 			if [ "$installed" != "$expected" ]; then
 				PLUGIN_DRIFT="${PLUGIN_DRIFT}${PLUGIN_DRIFT:+, }${plugin} (expected ${expected}, installed ${installed:-(absent)})"
 			fi
-		done < <(sed -n '/^plugins=(/,/^)/s/^[[:space:]]*"\([^ ]*\) \([^"]*\)".*/\1\t\2/p' "$REPO_ROOT/scripts/omp-plugins")
+		done <"$REPO_ROOT/omp/plugins.txt"
 		if [ -n "$PLUGIN_DRIFT" ]; then
 			echo "- plugins: **drift** — $PLUGIN_DRIFT"
 		else
@@ -1138,7 +1139,7 @@ if command -v omp >/dev/null 2>&1 && [ -f "$REPO_ROOT/scripts/omp-plugins" ]; th
 	fi
 	rm -f "$OMP_PLUGINS_JSON"
 else
-	echo "- plugins: 取得不能（omp または canonical installer がない）"
+	echo "- plugins: 取得不能（omp または omp/plugins.txt がない）"
 fi
 
 echo

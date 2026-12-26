@@ -175,6 +175,85 @@ test("devvm update retries OMP independently of the published revision; up never
   expect(update("omp").exitCode).not.toBe(0);
 });
 
+function pluginGuest() {
+  const fixture = updateGuest();
+  const { home, stub, publish, git } = fixture;
+  const host = join(home, "upstream");
+  mkdirSync(join(host, "omp"));
+  const installer = readFileSync(new URL("./omp-plugins", import.meta.url));
+  writeFileSync(join(host, "scripts/omp-plugins"), installer, { mode: 0o755 });
+  const revision = publish("omp/plugins.txt", "@example/plugin 2.0.0\n");
+  git(host, "update-ref", "refs/remotes/origin/main", revision);
+  stub(
+    ".local/bin/omp",
+    `case "$*" in
+  update) echo updated > "$HOME/version" ;;
+  "plugin list --json")
+    if [[ -f $HOME/plugin ]]; then
+      jq -n --arg v "$(<"$HOME/plugin")" '{npm:[{name:"@example/plugin",version:$v}],marketplace:[]}'
+    else
+      echo '{"npm":[],"marketplace":[]}'
+    fi ;;
+  "plugin install @example/plugin@2.0.0"|"plugin install @example/plugin@2.0.0 --force")
+    [[ $FAIL != install ]] || exit 42
+    [[ ! -f $HOME/plugin || $4 == --force ]] || exit 1
+    echo "\${3##*@}" > "$HOME/plugin" ;;
+  *) exit 1 ;;
+esac`,
+  );
+  return { ...fixture, revision, plugin: join(home, "plugin") };
+}
+
+test("up installs missing pins and repairs drift on an already applied release without updating OMP", () => {
+  const { home, plugin, revision, run } = pluginGuest();
+  expect(run("", revision).exitCode).toBe(0);
+  expect(readFileSync(plugin, "utf8")).toBe("2.0.0\n");
+  writeFileSync(plugin, "1.0.0");
+  expect(run("", revision).exitCode).toBe(0);
+  expect(readFileSync(plugin, "utf8")).toBe("2.0.0\n");
+  const unchanged = run("install", revision);
+  expect(unchanged.exitCode).toBe(0);
+  expect(unchanged.stderr.toString()).not.toContain("plugin sync failed");
+  expect(existsSync(join(home, "version"))).toBe(false);
+});
+
+test("up continues provisioning after a plugin failure and retries even on an unchanged release", () => {
+  const { run, revision, plugin } = pluginGuest();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const failed = run("install", revision);
+    expect(failed.exitCode).toBe(0);
+    expect(failed.stderr.toString()).toContain("retry devvm up");
+    expect(existsSync(plugin)).toBe(false);
+  }
+  expect(run("", revision).exitCode).toBe(0);
+  expect(readFileSync(plugin, "utf8")).toBe("2.0.0\n");
+});
+
+test("update refuses a floating plugin version instead of installing an unpinned package", () => {
+  const { home, git, update, publish, plugin } = pluginGuest();
+  const revision = publish("omp/plugins.txt", "@example/plugin latest\n");
+  git(join(home, "upstream"), "update-ref", "refs/remotes/origin/main", revision);
+  const result = update();
+  expect(result.exitCode).not.toBe(0);
+  expect(result.stderr.toString()).toContain("exact version");
+  expect(existsSync(plugin)).toBe(false);
+});
+
+test("update reports a failed pin change and retries it without touching local edits", () => {
+  const { home, repo, plugin, update } = pluginGuest();
+  writeFileSync(plugin, "3.0.0");
+  expect(update("install").exitCode).not.toBe(0);
+  expect(readFileSync(plugin, "utf8")).toBe("3.0.0");
+  expect(update().exitCode).toBe(0);
+  expect(readFileSync(plugin, "utf8")).toBe("2.0.0\n");
+  writeFileSync(join(repo, "omp/plugins.txt"), "@example/plugin 1.0.0\n");
+  writeFileSync(plugin, "1.0.0");
+  rmSync(join(home, "version"));
+  expect(update().exitCode).not.toBe(0);
+  expect(readFileSync(join(home, "version"), "utf8")).toBe("updated\n");
+  expect(readFileSync(plugin, "utf8")).toBe("1.0.0");
+});
+
 test("an existing VM retries a failed Antigravity bootstrap before recording the new release", () => {
   const { home, run, publish, target } = guest();
   expect(run().exitCode).toBe(0);

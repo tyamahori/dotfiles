@@ -191,6 +191,39 @@ test("snapshot reports a failed stats freshness check when stats.db cannot be qu
   }
 }, 60_000);
 
+test("snapshot reports outdated and missing OMP plugins but omits matching pins", () => {
+  const scratch = resolve(root, ".agent-msgs/scratch");
+  mkdirSync(scratch, { recursive: true });
+  const home = mkdtempSync(resolve(scratch, "usage-pins-"));
+  try {
+    const script = resolve(home, "agents/skills/agent-usage-review/scripts/snapshot.sh");
+    mkdirSync(dirname(script), { recursive: true });
+    writeFileSync(script, readFileSync(snapshot));
+    mkdirSync(resolve(home, "omp"));
+    writeFileSync(resolve(home, "omp/plugins.txt"), "@example/old 2.0.0\ncurrent 1.0.0\nmissing 3.0.0");
+    const bin = resolve(home, "bin");
+    mkdirSync(bin);
+    symlinkSync(Bun.which("jq")!, resolve(bin, "jq"));
+    writeFileSync(
+      resolve(bin, "omp"),
+      `#!/bin/sh
+echo '{"npm":[{"name":"@example/old","version":"1.0.0"},{"name":"current","version":"1.0.0"}]}'`,
+      { mode: 0o755 },
+    );
+    const run = spawnSync(Bun.which("bash")!, [script], {
+      env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, LC_ALL: "C" },
+      encoding: "utf8",
+    });
+    expect(run.status).toBe(0);
+    const line = run.stdout.split("\n").find((row) => row.startsWith("- plugins:"));
+    expect(line).toContain("@example/old (expected 2.0.0, installed 1.0.0)");
+    expect(line).toContain("missing (expected 3.0.0, installed (absent))");
+    expect(line).not.toContain("current");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+}, 60_000);
+
 test("snapshot marks the ccusage sections unavailable when ccusage prints nothing", () => {
   const scratch = resolve(root, ".agent-msgs/scratch");
   mkdirSync(scratch, { recursive: true });

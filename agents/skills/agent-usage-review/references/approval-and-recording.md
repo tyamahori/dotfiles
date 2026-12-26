@@ -22,7 +22,7 @@
 | どの skill にも属さない低頻度の作業手順 | `agents/references/task-procedures.md`。読む条件は `agents/global-instructions.md` に置く |
 | 機械的な強制（deny 等） | `agents/command-rules.json`、settings.json の PreToolUse |
 | モデルルーティング、OMP 挙動 | `omp/config.yml`、`omp/APPEND_SYSTEM.md`、extensions |
-| plugin の版、導入経路 | `./scripts/omp-plugins` |
+| plugin の版、導入経路 | `omp/plugins.txt`、`./scripts/omp-plugins` |
 | プロジェクト固有の原因 | 当該リポジトリの AGENTS.md、CLAUDE.md、`.claude/skills/`、`.claude/settings.json` |
 
 skill を新設する案には、繰り返した失敗や作業、既存の skill や参照手順では足りない理由、起動する条件と対象外の例を書く。
