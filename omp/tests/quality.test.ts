@@ -1,8 +1,9 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { assess, response, review, safePrompt } from "../lib/quality.ts";
 
 const gpt = "openai-codex/gpt-example";
 const claude = "anthropic/claude-example";
+const gemini = "agy/gemini-4-neon-high";
 const packet = {
   requests: ["Set the value to 7", "Make it 8 instead"],
   answer: "Changed it.",
@@ -177,11 +178,15 @@ test("a masked line cannot supply a PASS quote, even when its original text appe
 });
 
 test("only a different known family can judge; a silent fallback cannot approve itself", async () => {
-  for (const [author, reviewer, expected] of [
-    [gpt, claude, "advisor"],
-    [claude, gpt, "slow"],
-  ]) {
-    const result = await review(packet, [author], async (role, _, data) => {
+  for (const [authors, reviewer, expected] of [
+    [[gpt], claude, "advisor"],
+    [[claude], gpt, "slow"],
+    [[gpt, gemini], claude, "advisor"],
+    [[claude, gemini], gpt, "slow"],
+    [[gpt, claude], gemini, "gemini"],
+    [[claude, gpt, claude], gemini, "gemini"],
+  ] as const) {
+    const result = await review(packet, [...authors], async (role, _, data) => {
       expect(role).toBe(expected);
       expect(JSON.parse(data)).toEqual(packet);
       return { model: reviewer, text };
@@ -191,13 +196,40 @@ test("only a different known family can judge; a silent fallback cannot approve 
   await expect(review(packet, [gpt], async () => ({ model: "gpt-other", text }))).rejects.toThrow("same model family");
 });
 
-test("missing authors, mixed families, missing answer and restricted evidence never leave the process", async () => {
+test("a short agy review can repair an invalid quote after the first wait window", async () => {
+  const clock = spyOn(performance, "now").mockReturnValue(0);
+  const budgets: number[] = [];
+  try {
+    const result = await review(packet, [gpt, claude], async (role, _, __, seconds = 0) => {
+      expect(role).toBe("gemini");
+      budgets.push(seconds);
+      clock.mockReturnValue(24000);
+      return { model: gemini, text: budgets.length === 1 ? text.replace("value = 8", "wrong quote") : text };
+    });
+    expect(result).toMatchObject({ model: gemini, verdict: "PASS", adjusted: true });
+    expect(budgets).toEqual([42, 18]);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+test("a mixed GPT and Claude task cannot fall back to either author family", async () => {
+  for (const model of [gpt, claude]) {
+    await expect(review(packet, [gpt, claude], async () => ({ model, text }))).rejects.toMatchObject({
+      code: "judge/no_independent_route",
+    });
+  }
+});
+
+test("missing authors, all three families, missing answer and restricted evidence never leave the process", async () => {
   let sent = false;
   const run = async () => {
     sent = true;
     return { model: claude, text };
   };
-  for (const authors of [[], ["unknown"], [gpt, claude]]) await expect(review(packet, authors, run)).rejects.toThrow();
+  for (const authors of [[], ["unknown"], [gpt, claude, gemini]]) {
+    await expect(review(packet, authors, run)).rejects.toMatchObject({ code: "judge/no_independent_route" });
+  }
   for (const answer of ["", "x".repeat(160001), "password=not-for-disclosure"]) {
     await expect(review({ ...packet, answer }, [gpt], run)).rejects.toThrow();
   }
@@ -240,6 +272,29 @@ test("ordinary variable references aren't credential values", async () => {
   const evidence = [...packet.evidence, "const token = tokens[at];"];
   const result = await review({ ...packet, evidence }, [gpt], async () => ({ model: claude, text }));
   expect(result.verdict).toBe("PASS");
+});
+
+test("agy accepts only a successful single-turn response from the requested strict session", () => {
+  const conversation_id = "test";
+  const init = { model: "gemini-4-neon-high", permission_mode: "strict" };
+  const start = { event: "init", conversation_id, init };
+  const step = { event: "step_update", step_update: { conversation_id, step_type: "agent_response", state: "DONE" } };
+  const user = { event: "step_update", step_update: { conversation_id, step_type: "user_input", state: "DONE" } };
+  const active = { ...step, step_update: { ...step.step_update, state: "ACTIVE" } };
+  const result = { conversation_id, status: "SUCCESS", num_turns: 1, response: `${text}\n` };
+  const end = { event: "result", result };
+  const parse = (...events: unknown[]) => response(events.map((event) => JSON.stringify(event)).join("\n"), gemini);
+  expect(parse(start, user, active, step, end)).toEqual({ model: gemini, text });
+  expect(() => parse({ ...start, init: { ...init, model: "claude-example" } }, step, end)).toThrow();
+  expect(() => parse({ ...start, init: { ...init, permission_mode: "auto" } }, step, end)).toThrow();
+  expect(() => parse(start, { ...step, step_update: { conversation_id, step_type: "run_command" } }, end)).toThrow();
+  expect(() => parse(start, step, end, end)).toThrow();
+  expect(() => parse(start, end)).toThrow();
+  expect(() => parse(start, user, active, end)).toThrow();
+  expect(() => parse(start, step)).toThrow();
+  for (const change of [{ status: "ERROR" }, { num_turns: 2 }, { conversation_id: "other" }, { response: "" }]) {
+    expect(() => parse(start, step, { ...end, result: { ...result, ...change } })).toThrow();
+  }
 });
 
 test("runtime identity and normal completion come from the actual response, never from the requested role", () => {

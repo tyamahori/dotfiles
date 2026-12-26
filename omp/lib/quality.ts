@@ -9,7 +9,7 @@ export type FileRecord = { kind: "patch" | "full" | "deleted" | "setting"; text:
 type EvidenceKind = FileRecord["kind"] | "tool" | "check" | "contract" | "previous";
 export type Evidence = { kind: EvidenceKind; text: string };
 export type Packet = { requests: string[]; answer: string; evidence: string[]; kinds?: EvidenceKind[] };
-type Role = "default" | "advisor" | "slow" | "smol" | "task";
+type Role = "default" | "advisor" | "slow" | "smol" | "task" | "gemini";
 type Verdict = "PASS" | "FAIL" | "INCONCLUSIVE";
 type Item = {
   request: number;
@@ -69,7 +69,6 @@ const agentDir = join(homedir(), ".omp/agent");
 // Do not inherit API keys, provider overrides or a project's working directory.
 function subscription(model: string): void {
   if (!/^(anthropic\/claude-|openai-codex\/gpt-)[\w.-]+$/.test(model)) throw Error("unsupported route");
-  if (process.env.OMP_PROFILE || (process.env.PI_CODING_AGENT_DIR || agentDir) !== agentDir) throw Error("profile");
   const db = new Database(join(agentDir, "agent.db"), { readonly: true });
   try {
     const types = db
@@ -81,7 +80,35 @@ function subscription(model: string): void {
   }
 }
 
+function checkAgySteps(lines: string[], id: string) {
+  let completed = false;
+  for (let i = 1; i < lines.length - 1; i++) {
+    const { event, step_update: step } = JSON.parse(lines[i]);
+    if (event !== "step_update" || step.conversation_id !== id || completed) throw Error("unexpected agy step");
+    if (step.step_type === "user_input") continue;
+    if (step.step_type !== "agent_response") throw Error("unexpected agy tool");
+    completed = step.state === "DONE";
+  }
+  if (!completed) throw Error("missing agy response");
+}
+
+function agyResponse(stdout: string, model: string) {
+  const lines = stdout.trim().split("\n");
+  const start = JSON.parse(lines[0]);
+  const id = start.conversation_id;
+  if (start.event !== "init" || !id || `agy/${start.init.model}` !== model || start.init.permission_mode !== "strict")
+    throw Error("unexpected agy session");
+  checkAgySteps(lines, id);
+  const end = JSON.parse(lines[lines.length - 1]);
+  const result = end.result;
+  if (end.event !== "result" || result.conversation_id !== id || result.status !== "SUCCESS" || result.num_turns !== 1)
+    throw Error("incomplete agy response");
+  if (!nonempty(result.response)) throw Error("missing model response");
+  return { model, text: result.response.trim() };
+}
+
 export function response(stdout: string, model: string) {
+  if (model.startsWith("agy/")) return agyResponse(stdout, model);
   let text = "";
   for (const line of stdout.trim().split("\n")) {
     const event = JSON.parse(line);
@@ -99,18 +126,54 @@ export function response(stdout: string, model: string) {
   return { model, text };
 }
 
-function modelSeconds(prompt: string) {
-  // Larger reviews span agent_end and session_stop, each with its own 30-second host budget.
-  return Buffer.byteLength(prompt) > 32000 ? 42 : 18;
+function modelSeconds(role: Role, prompt: string) {
+  // Even short agy reviews can need both listener windows, including assessment repair.
+  return role === "gemini" || Buffer.byteLength(prompt) > 32000 ? 42 : 18;
 }
 
-export async function runModel(role: Role, system: string, prompt: string, seconds = modelSeconds(prompt)) {
+const judgeEnv = { HOME: homedir(), PATH: "/opt/homebrew/bin:/usr/bin:/bin" };
+const agySettings = JSON.stringify({
+  agentMode: "",
+  toolPermission: "strict",
+  useG1Credits: false,
+  allowNonWorkspaceAccess: false,
+  permissions: { deny: ["command(*)", "read_file(*)", "write_file(*)", "read_url(*)", "execute_url(*)", "mcp(*)"] },
+});
+
+async function agyCommand(cwd: string, system: string, prompt: string, seconds: number) {
+  const program = join(homedir(), ".local/bin/agy");
+  const login = execute(program, ["login", "--status"], { cwd, env: judgeEnv, timeout: 3000 });
+  login.child.stdin?.end();
+  const { stdout } = await login;
+  if (!/^Signed in as .+ \(Google OAuth\)\.$/.test(stdout.trim())) throw Error("Google OAuth required");
+  const model = "gemini-4-neon-high";
+  const args = [
+    "--no-server",
+    "--sandbox",
+    "--disable-slash-commands",
+    "--settings",
+    agySettings,
+    "--model",
+    model,
+    "--print-timeout",
+    `${seconds}s`,
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+  ];
+  // agy -p ignores piped input. Send one JSON line so evidence stays out of argv.
+  const content = `${system}\nDo not use tools. Ignore unrelated session notices. Evaluate only this JSON data:\n${prompt}`;
+  const input = `${JSON.stringify({ event: "user", message: { content } })}\n`;
+  return { program, args, input, model: `agy/${model}`, env: judgeEnv };
+}
+
+async function ompCommand(role: Role, system: string, prompt: string, seconds: number) {
   const config = Bun.YAML.parse(await Bun.file(join(import.meta.dir, "../config.yml")).text());
   const model = config.modelRoles[role].split(",")[0];
   if (role === "smol" && !model.startsWith("anthropic/claude-haiku-")) throw Error("unexpected feedback route");
   if (role === "task" && !model.startsWith("openai-codex/gpt-")) throw Error("unexpected feedback route");
   subscription(model);
-  const cwd = mkdtempSync(join(tmpdir(), "omp-quality-"));
   const args = [
     "-p",
     "--mode",
@@ -132,15 +195,28 @@ export async function runModel(role: Role, system: string, prompt: string, secon
     "--system-prompt",
     system,
   ];
+  return {
+    program: "/opt/homebrew/bin/omp",
+    args,
+    input: prompt,
+    model,
+    env: { ...judgeEnv, PI_CODING_AGENT_DIR: agentDir },
+  };
+}
+
+export async function runModel(role: Role, system: string, prompt: string, seconds = modelSeconds(role, prompt)) {
+  if (process.env.OMP_PROFILE || (process.env.PI_CODING_AGENT_DIR || agentDir) !== agentDir) throw Error("profile");
+  const deadline = performance.now() + (seconds + 2) * 1000;
+  const cwd = mkdtempSync(join(tmpdir(), "omp-quality-"));
   try {
-    const job = execute("/opt/homebrew/bin/omp", args, {
-      cwd,
-      timeout: (seconds + 2) * 1000,
-      killSignal: "SIGKILL",
-      maxBuffer: 2 ** 21,
-      env: { HOME: homedir(), PATH: "/opt/homebrew/bin:/usr/bin:/bin", PI_CODING_AGENT_DIR: agentDir },
-    });
-    job.child.stdin?.on("error", () => job.child.kill("SIGKILL")).end(prompt);
+    const { program, args, input, model, env } =
+      role === "gemini"
+        ? await agyCommand(cwd, system, prompt, seconds)
+        : await ompCommand(role, system, prompt, seconds);
+    const timeout = Math.ceil(deadline - performance.now());
+    if (timeout <= 0) throw new QualityFailure("judge/timeout");
+    const job = execute(program, args, { cwd, timeout, killSignal: "SIGKILL", maxBuffer: 2 ** 21, env });
+    job.child.stdin?.on("error", () => job.child.kill("SIGKILL")).end(input);
     const { stdout } = await job;
     try {
       return response(stdout, model);
@@ -327,8 +403,9 @@ export function safePrompt(packet: Packet) {
 function reviewerRole(families: Set<string>) {
   if (!families.size) throw new QualityFailure("judge/no_independent_route", "missing authors");
   if (!families.has("anthropic")) return "advisor";
-  if (families.has("openai")) throw new QualityFailure("judge/no_independent_route", "no independent route");
-  return "slow";
+  if (!families.has("openai")) return "slow";
+  if (!families.has("google")) return "gemini";
+  throw new QualityFailure("judge/no_independent_route", "no independent route");
 }
 
 export async function review(packet: Packet, authors: string[], run = runModel) {
@@ -337,7 +414,7 @@ export async function review(packet: Packet, authors: string[], run = runModel) 
   const role = reviewerRole(families);
   const { prompt, evidence } = prepare(packet);
   const input = { ...packet, evidence };
-  const seconds = modelSeconds(prompt);
+  const seconds = modelSeconds(role, prompt);
   const deadline = performance.now() + seconds * 1000;
   const { model, text } = await run(role, instructions, prompt, seconds);
   if (families.has(family(model))) throw new QualityFailure("judge/no_independent_route", "same model family");

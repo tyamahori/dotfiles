@@ -1,10 +1,10 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, test, vi } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { installQuality } from "../extensions/quality-gate.ts";
-import { type Packet, review } from "../lib/quality.ts";
+import { type Judgment, type Packet, review } from "../lib/quality.ts";
 
 let cwd: string;
 beforeEach(() => {
@@ -16,15 +16,42 @@ afterEach(() => {
 const pass = { model: "claude-example", verdict: "PASS", items: [] } as const;
 const incomplete = "未完了：独立検証を通過していません。";
 
+type Api = Parameters<typeof installQuality>[0];
+type Handler = Parameters<Api["on"]>[1];
+
+// OMP discards a late return value, not the entire event's remaining listeners.
+async function dispatch(handlers: Handler[], event: Parameters<Handler>[0], ctx: Parameters<Handler>[1]) {
+  let result: unknown;
+  for (const handler of handlers) {
+    if (event.signal?.aborted) return;
+    const timeout = Promise.withResolvers<undefined>();
+    const timer = setTimeout(() => timeout.resolve(undefined), 30000);
+    try {
+      result = await Promise.race([handler(event, ctx), timeout.promise]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return result;
+}
+
 function session(judge: typeof review, work = cwd, mode = "tui") {
-  type Api = Parameters<typeof installQuality>[0];
-  type Handler = Parameters<Api["on"]>[1];
+  const listeners = new Map<string, Handler[]>();
   const handlers = new Map<string, Handler>();
   const audit: unknown[] = [];
   const messages: Parameters<Api["sendMessage"]>[0][] = [];
   installQuality(
     {
-      on: (name, fn) => handlers.set(name, fn),
+      on(name, fn) {
+        if (name !== "session_stop" && name !== "assistant_message") {
+          handlers.set(name, fn);
+          return;
+        }
+        const group = listeners.get(name) ?? [];
+        group.push(fn);
+        listeners.set(name, group);
+        handlers.set(name, (event, ctx) => dispatch(group, event, ctx));
+      },
       appendEntry: (_, data) => audit.push(data),
       sendMessage: (message) => messages.push(message),
     },
@@ -442,36 +469,47 @@ test("a correction, current file and observed test result are checked again afte
   ]);
 });
 
-for (const { name, content, verdict } of [
-  { name: "no output", content: [], verdict: "PASS" },
-  { name: "partial text", content: [{ type: "text", text: "started" }], verdict: "INCONCLUSIVE" },
-  { name: "a tool call", content: [{ type: "toolCall" }], verdict: "INCONCLUSIVE" },
+for (const { name, content, expected } of [
+  { name: "no output", content: [], expected: "advisor" },
+  { name: "partial text", content: [{ type: "text", text: "started" }], expected: "gemini" },
+  { name: "a tool call", content: [{ type: "toolCall" }], expected: "gemini" },
 ]) {
-  test(`GPT fallback after a Claude error with ${name}: ${verdict}`, async () => {
+  test(`GPT fallback after a Claude error with ${name} uses ${expected}`, async () => {
     const roles: string[] = [];
     const { emit, answer, audit } = session((packet, authors) =>
       review(packet, authors, async (role) => {
         roles.push(role);
         const item = { request: 1, requirement: "reply", verdict: "PASS", evidence: "done" };
-        return { model: "claude-example", text: JSON.stringify({ items: [item] }) };
+        const model = role === "gemini" ? "agy/gemini-4-neon-high" : "claude-example";
+        return { model, text: JSON.stringify({ items: [item] }) };
       }),
     );
     emit("before_agent_start", { prompt: "[要検証] reply with done" });
     emit("message_end", { message: { role: "assistant", model: "claude-example", stopReason: "error", content } });
     answer("done");
     await emit("agent_end");
-    const result = await emit("session_stop");
-    if (verdict === "PASS") {
-      expect(result).toBeUndefined();
-      expect(roles).toEqual(["advisor"]);
-      expect(audit).toMatchObject([{ verdict }]);
-    } else {
-      expect(result).toMatchObject({ decision: "block" });
-      expect(roles).toEqual([]);
-      expect(audit).toMatchObject([{ verdict, reason: "no_independent_route" }]);
-    }
+    expect(await emit("session_stop")).toBeUndefined();
+    expect(roles).toEqual([expected]);
+    expect(audit).toMatchObject([{ verdict: "PASS" }]);
   });
 }
+
+test("an unavailable Gemini blocks a mixed-author answer without switching judges", async () => {
+  const roles: string[] = [];
+  const { emit, answer, audit } = session((packet, authors) =>
+    review(packet, authors, async (role) => {
+      roles.push(role);
+      throw Error("unavailable");
+    }),
+  );
+  emit("before_agent_start", { prompt: "[要検証] reply with done" });
+  emit("message_end", { message: { role: "assistant", model: "claude-example", content: [{ type: "toolCall" }] } });
+  answer("done");
+  await emit("agent_end");
+  expect(await emit("session_stop")).toMatchObject({ decision: "block" });
+  expect(roles).toEqual(["gemini"]);
+  expect(audit).toMatchObject([{ verdict: "INCONCLUSIVE", stage: "judge", reason: "unavailable" }]);
+});
 
 test.each(["print", "json"])("%s replaces an unverified final answer without another turn", async (mode) => {
   const { emit, answer, messages } = session(
@@ -661,6 +699,119 @@ test.each(["PASS", "FAIL"] as const)(
     ]);
   },
 );
+
+test.each(["tui", "print", "json"])(
+  "slow replacement and correction use both wait windows in %s",
+  async (mode: string) => {
+    const answers: string[] = [];
+    const replacement = Promise.withResolvers<Judgment>();
+    const correction = Promise.withResolvers<Judgment>();
+    const { emit, answer, audit } = session(
+      async (packet) => {
+        answers.push(packet.answer);
+        if (packet.answer === "draft") return { ...pass, items: [] };
+        return packet.answer === "final" ? replacement.promise : correction.promise;
+      },
+      cwd,
+      mode,
+    );
+    emit("before_agent_start", { prompt: "[要検証] check answer" });
+    answer("draft");
+    await emit("agent_end");
+    answer("final");
+    vi.useFakeTimers();
+    try {
+      const first = emit("session_stop");
+      await vi.advanceTimersByTimeAsync(28471);
+      replacement.resolve({ ...pass, verdict: "FAIL", items: [] });
+      expect(await first).toMatchObject({ decision: "block" });
+      if (mode === "tui") answer("fixed");
+      const second =
+        mode === "tui"
+          ? emit("session_stop")
+          : emit("assistant_message", {
+              message: {
+                role: "assistant",
+                model: "gpt-example",
+                stopReason: "stop",
+                content: [{ type: "text", text: "fixed" }],
+              },
+            });
+      await vi.advanceTimersByTimeAsync(31444);
+      correction.resolve({ ...pass, items: [] });
+      expect(await second).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(answers).toEqual(["draft", "final", "fixed"]);
+    expect(audit).toMatchObject([
+      { stage: "binding", reason: "answer_changed" },
+      { verdict: "FAIL", attempt: 1 },
+      { verdict: "PASS", attempt: 2 },
+    ]);
+  },
+);
+
+for (const elapsed of [1000, 24000]) {
+  test.each(["old first", "new first"])(
+    `aborting after ${elapsed}ms leaves the retry and verdict to the resubmitted answer (%s)`,
+    async (order: string) => {
+      const old = Promise.withResolvers<Judgment>();
+      const next = Promise.withResolvers<Judgment>();
+      const { emit, answer, audit, messages } = session(async (packet) => (packet.answer === "A" ? old : next).promise);
+      const request = { prompt: "[要検証] check answer" };
+      const controller = new AbortController();
+      vi.useFakeTimers();
+      try {
+        emit("before_agent_start", request);
+        answer("A");
+        await emit("agent_end");
+        const abandoned = emit("session_stop", { signal: controller.signal });
+        await vi.advanceTimersByTimeAsync(elapsed);
+        controller.abort();
+        await emit("agent_end");
+        emit("before_agent_start", request);
+        answer("B");
+        const resumed = emit("session_stop");
+        if (order === "old first") {
+          old.resolve({ ...pass, items: [] });
+          await abandoned;
+        }
+        next.resolve({ ...pass, verdict: "FAIL", items: [] });
+        expect(await resumed).toMatchObject({ decision: "block" });
+        if (order === "new first") {
+          old.resolve({ ...pass, items: [] });
+          await abandoned;
+        }
+        expect(audit).toEqual([{ model: pass.model, verdict: "FAIL", items: [], attempt: 1 }]);
+        expect(messages).toEqual([]);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+}
+
+test("a late PASS after both wait windows cannot approve a timed-out replacement", async () => {
+  const pending = Promise.withResolvers<Judgment>();
+  const { emit, answer, audit } = session(async (packet) =>
+    packet.answer === "draft" ? { ...pass, items: [] } : pending.promise,
+  );
+  emit("before_agent_start", { prompt: "[要検証] check answer" });
+  answer("draft");
+  await emit("agent_end");
+  answer("final");
+  vi.useFakeTimers();
+  try {
+    const stop = emit("session_stop");
+    await vi.advanceTimersByTimeAsync(46000);
+    pending.resolve({ ...pass, items: [] });
+    expect(await stop).toMatchObject({ decision: "block" });
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(audit.at(-1)).toMatchObject({ verdict: "INCONCLUSIVE", stage: "judge", reason: "timeout" });
+});
 
 test("another answer change during the fresh judgment blocks without looping", async () => {
   const answers: string[] = [];

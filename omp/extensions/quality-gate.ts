@@ -18,6 +18,7 @@ import { editedPaths } from "./lint-on-edit.ts";
 
 type Block = { type: string; text?: string };
 type Event = {
+  signal?: AbortSignal;
   prompt?: string;
   toolCallId?: string;
   images?: unknown[];
@@ -62,7 +63,8 @@ type Task = {
   settled: boolean;
   unavailable: boolean;
   contract?: { id?: string; parked?: boolean };
-  inspection?: Inspection;
+  inspection?: Inspection | QualityFailure;
+  reviewSignal?: AbortSignal;
 };
 
 function begin(cwd: string, prompt: string, previous?: Task): Task {
@@ -264,14 +266,20 @@ function refuse(task: Task, ctx: Context, reason: string) {
   return { decision: "block", reason: task.retryPrompt };
 }
 
+function parkedQuestion(task: Task) {
+  if (!task.contract?.parked) return;
+  if (/[?？]$/.test(task.answer)) return task.contract;
+}
+
 function pending(task: Task, ctx: Context) {
   if (task.answer === incomplete) {
     task.settled = true;
     safeNotify(ctx, incomplete);
     return true;
   }
-  if (!task.contract?.parked || !/[?？]$/.test(task.answer)) return false;
-  task.contract.parked = false;
+  const contract = parkedQuestion(task);
+  if (!contract) return false;
+  contract.parked = false;
   safeNotify(ctx, "未完了：回答待ちのため独立検証を保留しています。");
   return true;
 }
@@ -293,9 +301,9 @@ function inspect(task: Task, judge: typeof review, { records, contract }: Inputs
 }
 
 // Never let the host time out and silently skip a refusal.
-async function waitForJudge(result: Promise<Judgment | QualityFailure>, remaining = 23000) {
+async function waitForJudge(result: Promise<Judgment | QualityFailure>) {
   const { promise, resolve } = Promise.withResolvers<QualityFailure>();
-  const timer = setTimeout(() => resolve(new QualityFailure("judge/timeout")), remaining);
+  const timer = setTimeout(() => resolve(new QualityFailure("judge/timeout")), 23000);
   try {
     return await Promise.race([result, promise]);
   } finally {
@@ -303,13 +311,13 @@ async function waitForJudge(result: Promise<Judgment | QualityFailure>, remainin
   }
 }
 
-async function prepare(task: Task, judge: typeof review) {
-  if (task.inspection || task.attempts >= 2 || task.contract?.parked || task.answer === incomplete) return;
+function prepare(task: Task, judge: typeof review) {
+  // OMP can emit agent_end after a blocked session_stop, before the correction.
+  if (task.retryPrompt || task.inspection || task.contract?.parked || task.answer === incomplete) return;
   try {
     const records = evidence(task);
     if (!records) return;
     task.inspection = inspect(task, judge, records);
-    await waitForJudge(task.inspection.result);
   } catch {
     // session_stop makes the binding decision, including when evidence cannot be read.
   }
@@ -349,36 +357,45 @@ function currentEvidence(task: Task, prior: Inspection, allowChecks = false) {
   return inputs;
 }
 
-async function checkedResult(task: Task, judge: typeof review, pi: Api) {
-  const deadline = performance.now() + 23000;
-  const prepared = task.inspection;
-  task.inspection = undefined;
-  let inputs: Inputs | undefined;
-  if (prepared) {
-    const unchanged = () => prepared.packet.answer === task.answer && prepared.observed === task.observations.length;
-    const result = unchanged() ? await waitForJudge(prepared.result) : undefined;
-    inputs = currentEvidence(task, prepared, true);
-    if (result && unchanged()) {
-      if (result instanceof QualityFailure) throw result;
-      return result;
-    }
-    const reason = prepared.observed === task.observations.length ? "answer_changed" : "checks_added";
-    pi.appendEntry?.("quality-gate", { attempt: task.attempts, stage: "binding", reason });
-  } else {
-    inputs = evidence(task);
-    if (!inputs) return;
+function latestInspection(task: Task, judge: typeof review, pi: Api) {
+  const prior = task.inspection;
+  if (!prior) {
+    const inputs = evidence(task);
+    return inputs && inspect(task, judge, inputs);
   }
-
-  return judgeCurrent(task, judge, inputs, deadline - performance.now());
+  if (prior instanceof QualityFailure) throw prior;
+  const added = prior.observed !== task.observations.length;
+  if (!added && prior.packet.answer === task.answer) return prior;
+  const inputs = currentEvidence(task, prior, true);
+  const reason = added ? "checks_added" : "answer_changed";
+  pi.appendEntry?.("quality-gate", { attempt: task.attempts + 1, stage: "binding", reason });
+  return inspect(task, judge, inputs);
 }
 
-async function judgeCurrent(task: Task, judge: typeof review, records: Inputs, remaining: number) {
-  if (remaining <= 0) throw new QualityFailure("judge/timeout");
-  const fresh = inspect(task, judge, records);
-  const result = await waitForJudge(fresh.result, remaining);
+// OMP budgets each listener separately. Start the current review in the first
+// listener, then bind that same promise to the evidence in the second.
+async function startReview(task: Task, judge: typeof review, pi: Api, signal?: AbortSignal) {
+  if (task.settled) return;
+  if (task.reviewSignal?.aborted) task.inspection = undefined;
+  task.reviewSignal = signal;
+  if (task.answer === incomplete || parkedQuestion(task)) {
+    task.inspection = undefined;
+    return;
+  }
+  try {
+    task.inspection = latestInspection(task, judge, pi);
+    if (task.inspection) await waitForJudge(task.inspection.result);
+  } catch (error) {
+    task.inspection = error instanceof QualityFailure ? error : new QualityFailure("evidence/unreadable");
+  }
+}
+
+function checkedResult(task: Task, result: Judgment | QualityFailure | undefined) {
   if (result instanceof QualityFailure) throw result;
-  currentEvidence(task, fresh);
-  if (fresh.packet.answer !== task.answer) throw new QualityFailure("binding/answer_changed");
+  const current = task.inspection;
+  if (!result || !current || current instanceof QualityFailure) return;
+  currentEvidence(task, current);
+  if (current.packet.answer !== task.answer) throw new QualityFailure("binding/answer_changed");
   return result;
 }
 
@@ -446,12 +463,21 @@ const failureReasons: Record<QualityFailure["code"], string> = {
   "judge/no_independent_route": "実行モデルとは別の系統の検証モデルを選べませんでした。",
 };
 
-async function stop(task: Task, ctx: Context, judge: typeof review, pi: Api) {
+async function stop(task: Task, ctx: Context, pi: Api, signal?: AbortSignal) {
   if (task.settled) return;
+  const { inspection } = task;
+  const reviewed =
+    !inspection || inspection instanceof QualityFailure ? inspection : await waitForJudge(inspection.result);
+  // An interrupted or superseded listener must leave the resubmitted answer's state alone.
+  if (signal?.aborted || task.inspection !== inspection) return;
+  return finishReview(task, ctx, pi, reviewed);
+}
+
+function finishReview(task: Task, ctx: Context, pi: Api, reviewed: Judgment | QualityFailure | undefined) {
   try {
     if (pending(task, ctx)) return;
     task.attempts++;
-    const result = await checkedResult(task, judge, pi);
+    const result = checkedResult(task, reviewed);
     if (result) {
       const { model, verdict, items } = result;
       pi.appendEntry?.("quality-gate", {
@@ -470,8 +496,21 @@ async function stop(task: Task, ctx: Context, judge: typeof review, pi: Api) {
     const code = recordFailure(pi, task.attempts, error);
     return refuse(task, ctx, `判定不能（INCONCLUSIVE: ${code}）${failureReasons[code]}`);
   } finally {
+    task.inspection = undefined;
+    task.reviewSignal = undefined;
     if (task.settled) task.before = undefined;
   }
+}
+
+function replaceAnswer(content: Block[], text: string) {
+  return {
+    content: content.map((block) => {
+      if (block.type !== "text") return block;
+      const replacement = { ...block, text };
+      text = "";
+      return replacement;
+    }),
+  };
 }
 
 export function installQuality(pi: Api, judge: typeof review) {
@@ -502,22 +541,18 @@ export function installQuality(pi: Api, judge: typeof review) {
     observeContract(task, event);
   });
   // Print modes emit the last assistant text, not display-only extension messages.
-  pi.on("assistant_message", async ({ message }, ctx) => {
+  pi.on("assistant_message", ({ message }, ctx) => {
     if (ctx.mode !== "print" && ctx.mode !== "json") return;
     if (!task?.retryPrompt || message?.stopReason !== "stop") return;
     task.authors.add(message.model ?? "unknown");
     task.answer = visible(message.content);
-    const result = await stop(task, ctx, judge, pi);
-    if (typeof result !== "string") return;
-    let text = result;
-    return {
-      content: message.content.map((block) => {
-        if (block.type !== "text") return block;
-        const replacement = { ...block, text };
-        text = "";
-        return replacement;
-      }),
-    };
+    return startReview(task, judge, pi);
+  });
+  pi.on("assistant_message", async ({ message }, ctx) => {
+    if (ctx.mode !== "print" && ctx.mode !== "json") return;
+    if (!task?.retryPrompt || message?.stopReason !== "stop") return;
+    const result = await stop(task, ctx, pi);
+    if (typeof result === "string") return replaceAnswer(message.content, result);
   });
   pi.on("message_end", ({ message }) => {
     if (!task || message?.role !== "assistant") return;
@@ -526,12 +561,15 @@ export function installQuality(pi: Api, judge: typeof review) {
     task.answer = visible(message.content);
   });
   pi.on("agent_end", () => {
-    // OMP can emit agent_end after a blocked session_stop, before the correction.
-    if (task && task.answer && !task.settled && !task.retryPrompt) return prepare(task, judge);
+    if (task?.answer && !task.settled) prepare(task, judge);
   });
-  pi.on("session_stop", async (_, ctx) => {
+  pi.on("session_stop", ({ signal }) => {
     if (!task || task.retryPrompt) return;
-    const result = await stop(task, ctx, judge, pi);
+    return startReview(task, judge, pi, signal);
+  });
+  pi.on("session_stop", async ({ signal }, ctx) => {
+    if (!task || task.retryPrompt) return;
+    const result = await stop(task, ctx, pi, signal);
     if (typeof result !== "string") return result;
     pi.sendMessage({ customType: "quality-gate", content: result, display: true, excludeFromContext: true });
   });
