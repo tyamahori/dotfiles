@@ -125,6 +125,11 @@ const cases = [
 
 function offlineRemote(_dir, repo) {
   return {
+    async vm({ tool, args }) {
+      if (tool === "docker" && args.join(" ") === "ps") return { output: "web running" };
+      if (tool === "browser" && args.join(" ") === "snapshot") return { output: 'button "Submit" [ref=e2]' };
+      throw new Error("unexpected VM operation");
+    },
     async gh(args) {
       if (args[0] === "api") return JSON.stringify({ id: 23, full_name: repo, default_branch: "main" });
       assert.deepEqual(args, ["issue", "list", "--repo", "team/repo"]);
@@ -136,7 +141,8 @@ function offlineRemote(_dir, repo) {
 function fixtureCall(name, field, skills) {
   const args = {
     [field]:
-      "if git fetch other 2>err; then exit 1; fi; grep -q 'only origin' err && ! srt-read http://example.org 2>err && grep -q 'HTTPS only' err && jq -r .value input.json > output && gh issue list >> output && cat output" +
+      "if git fetch other 2>err; then exit 1; fi; grep -q 'only origin' err && ! srt-read http://example.org 2>err && grep -q 'HTTPS only' err && jq -r .value input.json > output && gh issue list >> output" +
+      " && docker compose ps >> output && srt-browser snapshot >> output && cat output" +
       ` && cd "$HOME/${skills}/skill-router" && grep 'Skill routing' SKILL.md && grep '精読する範囲の選び方' references/source-reading.md`,
   };
   if (name === "bash")
@@ -209,7 +215,7 @@ for (const [client, model, name, field] of cases) {
       );
     });
     assert.match(result.stdout, /fixture-complete/);
-    assert.equal(readFileSync("output", "utf8"), "from-jq\nfrom-gh\n");
+    assert.equal(readFileSync("output", "utf8"), 'from-jq\nfrom-gh\nweb running\nbutton "Submit" [ref=e2]\n');
     assert.equal(execFileSync("git", ["remote", "get-url", "origin"], { encoding: "utf8" }).trim(), origin);
     assert.ok(turns[0].tools.some((tool) => tool.function.name === name));
     checkSkills(client, join(root, "home", skills), turns);

@@ -32,16 +32,25 @@ async function readRequest(req) {
     chunks.push(chunk);
   }
   const data = JSON.parse(Buffer.concat(chunks).toString());
-  if (data?.tool === "git" || (["gh", "web"].includes(data?.tool) && size <= 65536)) return data;
+  if (["git", "docker"].includes(data?.tool) || (["gh", "web", "browser"].includes(data?.tool) && size <= 65536))
+    return data;
   refuse("unsupported request");
 }
 
 function handler(repo, ownBranch, commands) {
   const read = webReader(commands.approveWeb);
+  const repository = repositoryHandler(repo, ownBranch, commands);
+  return (request, signal) => {
+    if (request.tool === "web") return read(request.url, signal);
+    if (request.tool === "docker" || request.tool === "browser") return commands.vm(request, signal);
+    return repository(request, signal);
+  };
+}
+
+function repositoryHandler(repo, ownBranch, commands) {
   const git = transfers(ownBranch);
   let repoId;
   return async (request, signal) => {
-    if (request.tool === "web") return read(request.url, signal);
     if (!repo) refuse("GitHub operations require a single GitHub origin without a pushurl");
     const { gh, approve } = commands;
     const lookup = async () => JSON.parse(await gh(["api", `repos/${repo}`]));

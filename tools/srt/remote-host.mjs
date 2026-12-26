@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { refuse } from "./remote-common.mjs";
+import { vmSession } from "./vm.mjs";
 
 const execute = promisify(execFile);
 const dialog = `on run argv
@@ -69,6 +70,11 @@ export function hostCommands(dir, repo, signal) {
   return {
     approve: (text) => confirm(text, options),
     approveWeb: (text, requestSignal) => confirm(text, { ...options, signal: requestSignal }, "SRT — Public HTTPS"),
+    vm: vmSession(
+      process.env.SRT_APP_PORT,
+      (text, requestSignal) => confirm(text, { ...options, signal: requestSignal }, "SRT — Docker VM"),
+      signal,
+    ),
     mutate: (method, path, payload) => mutate(options, method, path, payload),
     async gh(args) {
       try {

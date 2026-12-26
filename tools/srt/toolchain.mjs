@@ -24,6 +24,7 @@ function clientBinary(client) {
 
 function remoteTools(bin, profile) {
   copyFileSync(join(import.meta.dirname, "remote-client.mjs"), join(bin, "remote-client.mjs"));
+  copyFileSync(join(import.meta.dirname, "vm-source.mjs"), join(bin, "vm-source.mjs"));
   const client = 'exec "$(dirname "$0")/node" "$(dirname "$0")/remote-client.mjs"';
   const git = `#!/bin/sh
 case "$1" in
@@ -34,6 +35,8 @@ esac
   writeFileSync(join(bin, "git"), git, { mode: 0o755, flag: "wx" });
   writeFileSync(join(bin, "gh"), `#!/bin/sh\n${client} gh "$@"\n`, { mode: 0o755, flag: "wx" });
   writeFileSync(join(bin, "srt-read"), `#!/bin/sh\n${client} web "$@"\n`, { mode: 0o755, flag: "wx" });
+  writeFileSync(join(bin, "docker"), `#!/bin/sh\n${client} docker "$@"\n`, { mode: 0o755, flag: "wx" });
+  writeFileSync(join(bin, "srt-browser"), `#!/bin/sh\n${client} browser "$@"\n`, { mode: 0o755, flag: "wx" });
 }
 
 // Never expose a host bin directory, dotfiles checkout or package manager home wholesale.

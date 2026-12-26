@@ -376,6 +376,50 @@ successful pages in memory; reading the same URL again uses that copy
 without a prompt or another request. Restart to refresh it. Direct
 network access and incoming connections stay blocked.
 
+**Run a Compose app and check it in Chromium.** On the Mac, install
+OrbStack, run `./scripts/playwright-setup`, then run
+`bash tools/srt/vm-base.sh` once from dotfiles. This creates a stopped
+Debian template, `srt-base`, with Docker Engine from Docker's official
+apt repository, separate from `devvm`. In a trusted disposable
+clone, start any of the five launchers with the HTTP port published by
+Compose, e.g. `SRT_APP_PORT=3000 omp-srt`. Without the variable, VM
+operations are disabled. Inside the session, use the checkout root:
+
+```sh
+docker compose up -d --build
+docker compose ps
+srt-browser open http://localhost:3000/
+srt-browser snapshot
+srt-browser fill e3 "Test user"
+srt-browser click e5
+srt-browser screenshot
+docker compose stop
+```
+
+Use the references from the latest snapshot. The browser runs in the VM,
+not in your Mac profile. It accepts HTTP on `localhost` or `127.0.0.1` at
+the selected port only. External assets, WebSockets, service workers and
+popups are blocked. Screenshots go to `.agent-msgs/screenshots/` in the
+checkout. Page actions can change application data without another prompt.
+
+Only the session's `docker` command is scoped. It supports Compose `up`
+(always detached, waits for readiness, optional `--build`), `ps` and
+`stop`, not arbitrary Docker commands. Each `up` asks on the Mac before
+creating or starting a per-checkout VM, copying the snapshot and running
+Compose. `stop` asks separately. `ps` and browser checks need no prompt.
+The Mac Docker socket, Mac file shares and SSH agent are not passed through.
+
+Each `up` copies current files, including uncommitted changes, to a fresh
+directory (20,000 files, 32 MiB total). It skips ignored paths, symlinks,
+`.git`, `.env`, `.env.*` and `.agent-msgs`. There is no live sync. Use
+`--build` to rebuild after edits. Deployment has a five-minute limit;
+prefer an interactive session since client command timeouts can be shorter.
+Stopping containers or exiting the
+launcher does not delete VM files, images or volumes. The VM can stay
+running; stop it separately in OrbStack. Use only trusted code and test
+data: the VM has Internet access, Compose controls its Docker engine and
+published ports, and OrbStack machines share a kernel.
+
 **Git and GitHub inside srt.** Sign in with `gh` on the Mac. With a single
 literal `github.com` HTTPS or SSH `origin` and no separate `pushurl`, all
 five launchers provide `git` and `gh` commands through a private socket.

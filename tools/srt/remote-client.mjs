@@ -1,7 +1,9 @@
 import { spawnSync } from "node:child_process";
-import { accessSync, constants, renameSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { accessSync, constants, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { isAbsolute, resolve } from "node:path";
+import { capture } from "./vm-source.mjs";
 
 const gitPath = process.env.SRT_REAL_GIT;
 const socketPath = process.env.SRT_REMOTE_SOCKET;
@@ -240,16 +242,33 @@ function sync(command, args) {
   return fetchBranch(branch, merge, prune);
 }
 
+async function project(tool, command, args) {
+  if (tool === "docker" && command !== "compose") throw new Error("only docker compose is supported in SRT");
+  const files = tool === "docker" && args[0] === "up" ? capture(gitPath, process.env.SRT_CHECKOUT) : undefined;
+  const result = await send({ tool, args: tool === "docker" ? args : [command, ...args], files });
+  if (result.png) {
+    const dir = resolve(process.env.SRT_CHECKOUT, ".agent-msgs/screenshots");
+    mkdirSync(dir, { recursive: true });
+    const file = resolve(dir, `srt-${randomUUID()}.png`);
+    writeFileSync(file, Buffer.from(result.png, "base64"), { flag: "wx", mode: 0o600 });
+    process.stdout.write(`${file}\n`);
+  } else {
+    process.stdout.write(`${result.output.trimEnd()}\n`);
+  }
+}
+
+async function readWeb(url, args) {
+  if (!url || args.length) throw new Error("usage: srt-read 'https://host/path'");
+  process.stdout.write((await send({ tool: "web", url })).output);
+}
+
 async function main() {
   const [tool, command, ...args] = process.argv.slice(2);
-  if (tool === "web") {
-    if (!command || args.length) throw new Error("usage: srt-read 'https://host/path'");
-    process.stdout.write((await send({ tool, url: command })).output);
-    return;
-  }
+  if (tool === "web") return readWeb(command, args);
   if (process.env.SRT_CHECKOUT && text(["rev-parse", "--show-toplevel"]) !== process.env.SRT_CHECKOUT) {
     throw new Error("remote operations require the original checkout");
   }
+  if (tool === "docker" || tool === "browser") return project(tool, command, args);
   if (tool === "gh") return runGh(process.argv.slice(3));
   if (tool !== "git") throw new Error("expected git or gh");
   if (command === "push") return push(args);

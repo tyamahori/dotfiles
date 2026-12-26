@@ -81,6 +81,7 @@ export function sandbox(root, port, client = "omp") {
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_CONFIG_GLOBAL: join(home, "session.gitconfig"),
     SRT_CHECKOUT: repo,
+    SRT_APP_PORT: process.env.SRT_APP_PORT,
     SRT_REMOTE_SOCKET: remote,
     SRT_REAL_GIT: tools.git,
     GIT_TERMINAL_PROMPT: "0",
