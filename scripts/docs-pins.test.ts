@@ -454,3 +454,39 @@ test("docs/omp.md sorts Claude Code's destructive commands into ask and deny as 
     deny: pushRules(permissions.deny),
   });
 });
+
+// docs/agent-eval.md restates the summary columns, the record's fields and the comparison
+// reasons from scripts/agent-eval-core.ts; each list here is read from the code.
+test("the agent-eval guide lists the summary columns, record fields and comparison reasons the code has", () => {
+  const guide = read("docs/agent-eval.md");
+  const core = read("scripts/agent-eval-core.ts");
+  const quoted = (text: string | undefined) => [...(text ?? "").matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+  const sorted = (values: string[]) => [...values].sort();
+
+  // Counts and costs each have a row; the identity columns before them are named in one sentence.
+  const header = quoted(/const SUMMARY_HEADER = \[([\s\S]*?)\]/.exec(core)?.[1]);
+  const explained = header.slice(header.indexOf("pass"));
+  expect(explained.length).toBeGreaterThan(5);
+  const rows = guide.split("\n").filter((line) => line.startsWith("| `"));
+  expect(explained.filter((column) => !rows.some((row) => row.split("|")[1].includes(`\`${column}\``)))).toEqual([]);
+
+  const fields = [
+    ...(/^export type RunRecord = \{\n([\s\S]*?)\n\};/m.exec(core)?.[1].matchAll(/^ {2}(\w+)\??:/gm) ?? []),
+  ];
+  const listed = /^記録の項目は(.+)。$/m.exec(guide)?.[1].split("、") ?? [];
+  expect(sorted(listed)).toEqual(sorted(fields.map((match) => `\`${match[1]}\``)));
+
+  const reasons = quoted(/function incomparableReasons[\s\S]*?const rules[^=]*= \[([\s\S]*?)\n {2}\];/.exec(core)?.[1]);
+  expect(reasons.length).toBeGreaterThan(5);
+  const documented = [...guide.matchAll(/^\| `incomparable:([a-z-]+)` \|/gm)].map((match) => match[1]);
+  expect(sorted(documented)).toEqual(sorted(reasons));
+
+  // The troubleshooting rows name reasons a record can carry.
+  const incomplete = quoted(/export const INCOMPLETE_REASONS = \[([\s\S]*?)\]/.exec(core)?.[1]);
+  const named = [...guide.matchAll(/`incompleteReason`[がで]`([a-z-]+)`/g)].map((match) => match[1]);
+  expect(named.length).toBeGreaterThan(1);
+  expect(named.filter((reason) => !incomplete.includes(reason))).toEqual([]);
+
+  const version = /export const SCHEMA_VERSION = (\d+);/.exec(core)?.[1];
+  expect(guide).toContain(`バージョン${version}から\`totalTokens\``);
+});
