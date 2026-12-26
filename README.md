@@ -349,11 +349,81 @@ Run `./scripts/srt-setup` to install just the locked runtime and launchers.
 `srt --version` checks the upstream CLI. Plain `srt` uses its own settings;
 it does **not** apply the isolation below.
 
-In the root of a **disposable, trusted Git repository with no remotes or
-sensitive files**, run e.g. `claude-srt 'Run sh check.sh and report failures'`.
-All five commands take one prompt, optionally preceded by `--json` for
-the client's JSON output. They can run commands, edit files and commit.
-Use a separate copy, not a linked worktree. The regular CLIs are unchanged.
+In the root of a **disposable, trusted Git repository without sensitive
+files**, run e.g. `claude-srt 'Run sh check.sh and report failures'`.
+Use a separate clone, not a linked worktree. In particular, do not work in
+the dotfiles installation that supplies the host launcher and push hooks.
+To work on dotfiles, clone it to another directory and start the launcher
+there. A fresh clone does not include local edits or ignored files.
+The client can read `.git/config` and ignored files. Keep credentials out
+of the checkout. HTTP(S) remote URLs with embedded user info are rejected.
+Run any of the five commands without arguments in a terminal to start its
+interactive client, e.g. `omp-srt`. Exit the client to discard its session
+and temporary home. Changes to the working copy remain. For one-shot use,
+pass one prompt, optionally preceded by `--json` for the client's JSON
+output. Both modes can run commands, edit files and commit.
+The regular CLIs are unchanged.
+
+**Read public pages inside srt.** Ask the agent to run
+`srt-read 'https://nodejs.org/api/fs.html'`. No GitHub remote is needed.
+Before DNS lookup, a Mac dialog shows the destination and full URL.
+Check the path and search terms for private data before approving.
+The Mac sends one HTTPS GET without cookies, credentials or a request
+body. It requires a public IPv4 address and does not follow redirects.
+The command returns just the UTF-8 response body (including raw HTML,
+up to 2 MiB). Treat it as untrusted input. The session keeps up to 16
+successful pages in memory; reading the same URL again uses that copy
+without a prompt or another request. Restart to refresh it. Direct
+network access and incoming connections stay blocked.
+
+**Git and GitHub inside srt.** Sign in with `gh` on the Mac. With a single
+literal `github.com` HTTPS or SSH `origin` and no separate `pushurl`, all
+five launchers provide `git` and `gh` commands through a private socket.
+Check the origin before launch: this grants the session read access to
+that repository, including private issues and PRs. The model may see
+the results. Other remotes, arbitrary `gh api` calls and direct Git
+transports stay disabled. The Mac contacts GitHub over HTTPS from a
+temporary bare repository; no host token or SSH agent enters srt.
+Login shells use temporary profiles that put the session tools first on
+`PATH`. They do not load your Mac's shell startup files.
+
+```sh
+git fetch origin
+git pull --ff-only
+git switch -c feature/example
+# edit, test and commit
+git push -u origin feature/example
+gh pr create --title "Example" --body "Describe the change"
+gh pr checks
+```
+
+`fetch` and `pull` accept `origin` and an optional branch. Use
+`git fetch --prune origin` to remove stale remote-tracking refs. Pull only
+fast-forwards. Push the current branch to the same name; `-u` sets the
+upstream for this session only. Each push needs approval in a Mac dialog
+showing the repository, branch and old/new commit IDs. Review the commits
+before approving. Main, master, the default branch and deletions are
+blocked for direct pushes. A separately approved PR merge can target the
+default branch. The local pre-push hook runs inside srt; the trusted global
+pre-push check runs separately on the Mac. Use ordinary full clones;
+individual Git pack transfers are limited to 64 MiB.
+
+`git push --force-with-lease`, `--force` and `-f` all require an exact
+lease. They work only for a branch created by an approved push in this
+session or one you explicitly identify **on the Mac** at startup, e.g.
+`SRT_OWN_BRANCH=feature/example omp-srt`. Git has no branch ownership
+field. Only name your own branch. A changed remote tip can block even
+after fetching: check the other commits before restarting with a new
+declaration. GitHub branch protection still applies.
+
+Supported reads include `gh pr list/view/diff/checks`, `gh issue list/view`
+and `gh run list/view`. Use numeric IDs or omit the PR number for the
+current branch's view, diff or checks. `gh pr create/edit/comment/merge`
+and `gh issue create/comment` require separate approval of each request.
+Use explicit long options such as `--title`, `--body`, `--base` and
+`--squash`, not editors or file arguments. The approval text is limited to
+4,096 characters and rejects invisible formatting controls. Approval expires if unattended.
+If a write times out, check GitHub before retrying.
 
 | Command | Client inside srt | Model requested through the host's `omp auth-gateway stdio` |
 | --- | --- | --- |
@@ -371,8 +441,10 @@ Codex uses the outer srt sandbox instead of nesting a second macOS sandbox.
 Sign in to the corresponding provider in OMP on the host. The client gets
 a temporary inference token, not the provider credentials. Prompts, file
 contents and tool results can reach the model. Each run has a temporary
-home, private sockets, a 14-request cap and a 195-second client timeout.
-OMP also limits its turn to 180 seconds.
+home, private sockets and a 14-request cap (including tool follow-ups).
+Restart the launcher for a fresh session. Interactive sessions have no
+idle timeout. Inference times out after 185 seconds. One-shot clients
+have a 195-second timeout; OMP also limits its turn to 180 seconds.
 
 The sandbox uses the dotfiles Nix profile (including Git, jq, ripgrep,
 Go, PHP, TypeScript and linters) and read-only access to installed tools

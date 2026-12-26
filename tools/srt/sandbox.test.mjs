@@ -101,12 +101,15 @@ test("Git and private IPC work but other files and local services stay out of re
   process.chdir(repo);
   const bridge = await gateway(root);
   t.after(bridge.close);
+  execFileSync("git", ["remote", "add", "origin", "https://example.invalid/repo"]);
   const { run } = sandbox(root, bridge.port);
   const script = `set -eu
     if env | grep -Eq '^(SSH_AUTH_SOCK|GH_TOKEN|OPENAI_API_KEY)='; then exit 40; fi
     echo ok > local
     git add local
     git status --short
+    if git ls-remote origin 2>error || ! grep -q "transport 'https' not allowed" error; then exit 44; fi
+    rm error
     test -w "$OMP_DAEMON_DIR"
     if (echo changed > "$PYTHONPATH/sitecustomize.py") 2>/dev/null; then exit 43; fi
     /usr/bin/nc -lU "$OMP_DAEMON_DIR/test.sock" </dev/null > "$HOME/received" &

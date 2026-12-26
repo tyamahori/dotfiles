@@ -8,6 +8,14 @@ function settings(home, dir, content) {
 
 function claude({ home, run }, base, key, { prompt, json }) {
   const tools = "Bash,Read,Edit,Write";
+  if (!prompt) {
+    // Recognize only this run's proxy key. Claude still asks whether to trust the folder.
+    const config = {
+      hasCompletedOnboarding: true,
+      customApiKeyResponses: { approved: [key.slice(-20)], rejected: [] },
+    };
+    writeFileSync(join(home, ".claude.json"), JSON.stringify(config), { flag: "wx", mode: 0o600 });
+  }
   return run(
     [
       "claude",
@@ -18,10 +26,7 @@ function claude({ home, run }, base, key, { prompt, json }) {
       tools,
       "--allowedTools",
       tools,
-      "--output-format",
-      json ? "json" : "text",
-      "-p",
-      prompt,
+      ...(prompt ? ["--output-format", json ? "json" : "text", "-p", prompt] : []),
     ],
     {
       ANTHROPIC_BASE_URL: base,
@@ -29,6 +34,7 @@ function claude({ home, run }, base, key, { prompt, json }) {
       CLAUDE_CODE_TMPDIR: join(home, "tmp"),
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
     },
+    !prompt,
   );
 }
 
@@ -39,6 +45,7 @@ function codex({ home, run }, base, key, { prompt, json }) {
     ".codex",
     `model_provider = "trial"
 model = "trial"
+web_search = "disabled"
 [model_providers.trial]
 name = "trial"
 base_url = "${base}/v1"
@@ -52,9 +59,12 @@ incremental_tools = false
 incremental_tools_legacy = false
 hooks = false
 memories = false
+# Codex validates the user layer on its own when saving the folder trust decision.
 [mcp_servers.playwright]
+command = "playwright-mcp"
 enabled = false
 [mcp_servers.1password]
+command = "1password-mcp"
 enabled = false
 `,
   );
@@ -62,18 +72,14 @@ enabled = false
   return run(
     [
       "codex",
-      "exec",
       "--sandbox",
       "danger-full-access",
-      "--ephemeral",
-      "--ignore-rules",
-      "--no-subagents",
-      "--web-search",
-      "disabled",
-      ...(json ? ["--json"] : []),
-      prompt,
+      ...(prompt
+        ? ["exec", "--ephemeral", "--ignore-rules", "--no-subagents", ...(json ? ["--json"] : []), prompt]
+        : ["--no-daemon"]),
     ],
     { SRT_INFERENCE_KEY: key },
+    !prompt,
   );
 }
 
@@ -103,13 +109,12 @@ max_retries = 0
       "--tools",
       "Shell,Read,Write,StrReplace,Glob,Grep",
       "--always-approve",
-      "--output-format",
-      "json",
-      "-p",
-      prompt,
+      ...(prompt ? ["--output-format", "json", "-p", prompt] : []),
     ],
     { SRT_INFERENCE_KEY: key, GROK_DISABLE_AUTOUPDATER: "1" },
+    !prompt,
   );
+  if (!prompt) return result;
   // Grok exits zero even on refusal or truncation.
   const reply = JSON.parse(result.stdout);
   if (!json) result.stdout = `${reply.result}\n`;

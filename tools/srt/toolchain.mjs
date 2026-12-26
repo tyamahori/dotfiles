@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, realpathSync, symlinkSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -22,6 +22,20 @@ function clientBinary(client) {
   return file;
 }
 
+function remoteTools(bin, profile) {
+  copyFileSync(join(import.meta.dirname, "remote-client.mjs"), join(bin, "remote-client.mjs"));
+  const client = 'exec "$(dirname "$0")/node" "$(dirname "$0")/remote-client.mjs"';
+  const git = `#!/bin/sh
+case "$1" in
+  fetch|pull|push) ${client} git "$@" ;;
+  *) exec "${profile}/git" "$@" ;;
+esac
+`;
+  writeFileSync(join(bin, "git"), git, { mode: 0o755, flag: "wx" });
+  writeFileSync(join(bin, "gh"), `#!/bin/sh\n${client} gh "$@"\n`, { mode: 0o755, flag: "wx" });
+  writeFileSync(join(bin, "srt-read"), `#!/bin/sh\n${client} web "$@"\n`, { mode: 0o755, flag: "wx" });
+}
+
 // Never expose a host bin directory, dotfiles checkout or package manager home wholesale.
 export function toolchain(root, client) {
   const profile = profileBin();
@@ -43,6 +57,7 @@ export function toolchain(root, client) {
     for (const name of names) link(name, join(user, dir, name), library);
   }
   link("node", process.execPath);
+  remoteTools(bin, profile);
   for (const name of ["bun", "bunx"]) link(name, join(user, ".bun/bin/bun"));
   packages(".npm-global/bin", join(user, ".npm-global/lib/node_modules/npm"), ["npm", "npx"]);
   packages(".npm-global/bin", join(user, ".npm-global/lib/node_modules/intelephense"), ["intelephense"]);
@@ -67,6 +82,7 @@ export function toolchain(root, client) {
     link(client, clientBinary(client));
   }
   return {
+    git: join(profile, "git"),
     path: `${bin}:${profile}:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin`,
     read: Array.from(paths, (path) => ({ path, literal: true })),
   };

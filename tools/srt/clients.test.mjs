@@ -80,6 +80,16 @@ const cases = [
   ["omp", "openai-codex/gpt-6.3-astra", "bash", "command"],
 ];
 
+function offlineRemote(_dir, repo) {
+  return {
+    async gh(args) {
+      if (args[0] === "api") return JSON.stringify({ id: 23, full_name: repo, default_branch: "main" });
+      assert.deepEqual(args, ["issue", "list", "--repo", "team/repo"]);
+      return "from-gh\n";
+    },
+  };
+}
+
 for (const [client, model, name, field] of cases) {
   test(`${client}-srt runs a tool and returns its result over the scoped gateway`, {
     skip: process.platform !== "darwin",
@@ -97,7 +107,10 @@ for (const [client, model, name, field] of cases) {
       for await (const chunk of req) data += chunk;
       const turn = JSON.parse(data);
       turns.push(turn);
-      const args = { [field]: "jq -r .value input.json > output && cat output" };
+      const args = {
+        [field]:
+          "if git fetch other 2>err; then exit 1; fi; grep -q 'only origin' err && ! srt-read http://example.org 2>err && grep -q 'HTTPS only' err && jq -r .value input.json > output && gh issue list >> output && cat output",
+      };
       if (name === "bash")
         Object.assign(args, { i: "Reading fixture", timeout: null, pty: null, notify: null, name: null, ready: null });
       const call = { index: 0, id: "call_1", type: "function", function: { name, arguments: JSON.stringify(args) } };
@@ -116,9 +129,11 @@ for (const [client, model, name, field] of cases) {
     t.after(bridge.close);
     execFileSync("git", ["init", "-q", repo]);
     process.chdir(repo);
+    const origin = "git@github.com:team/repo.git";
+    execFileSync("git", ["remote", "add", "origin", origin]);
     writeFileSync("input.json", '{"value":"from-jq"}');
     const options = { client, prompt: "Read the fixture", json: true };
-    const result = await runTrial(root, bridge, options).catch((e) => {
+    const result = await runTrial(root, bridge, options, offlineRemote).catch((e) => {
       assert.fail(
         `${e.code}: ${e.stderr?.slice(-800)} ${e.stdout?.slice(-800)} (${requests.length} requests, ${turns.length} turns)`.replaceAll(
           bridge.key,
@@ -127,7 +142,8 @@ for (const [client, model, name, field] of cases) {
       );
     });
     assert.match(result.stdout, /fixture-complete/);
-    assert.equal(readFileSync("output", "utf8"), "from-jq\n");
+    assert.equal(readFileSync("output", "utf8"), "from-jq\nfrom-gh\n");
+    assert.equal(execFileSync("git", ["remote", "get-url", "origin"], { encoding: "utf8" }).trim(), origin);
     assert.ok(turns[0].tools.some((tool) => tool.function.name === name));
     assert.ok(
       turns.some((turn) =>

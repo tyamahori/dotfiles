@@ -3,7 +3,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { clients } from "./clients.mjs";
 import { gateway, omp } from "./gateway.mjs";
+import { routes } from "./inference.mjs";
 import { sandbox } from "./sandbox.mjs";
+import { sessionRemote } from "./remote.mjs";
 
 function configure(agent, port) {
   const model = "local/trial";
@@ -17,6 +19,10 @@ function configure(agent, port) {
     commit: { enabled: true },
     modelRoles: { default: model, smol: model, task: model, slow: model },
     retry: { enabled: false },
+    startup: { setupWizard: false },
+    // No host spell-check service or background prediction requests in the sandbox.
+    spelling: { typoDetection: false, autocomplete: "off" },
+    composer: { predictions: false },
     updates: { enabled: false },
   };
   writeFileSync(join(agent, "models.yml"), JSON.stringify({ providers: { local: provider } }));
@@ -28,13 +34,17 @@ const command = basename(process.argv[1], ".mjs");
 
 function parseArgs(args) {
   const client = command.replace(/-srt$/, "");
-  if (client !== "omp" && client !== "antigravity" && !Object.hasOwn(clients, client)) {
+  if (!Object.hasOwn(routes, client)) {
     throw new Error("unknown sandbox launcher");
+  }
+  if (args.length === 0) {
+    if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error("interactive mode requires a terminal");
+    return { client };
   }
   const json = args[0] === "--json";
   if (json) args.shift();
   if (args.length !== 1 || !args[0].trim() || args[0].startsWith("-")) {
-    throw new Error(`usage: ${command} [--json] 'prompt' (disposable Git root only)`);
+    throw new Error(`usage: ${command} [[--json] 'prompt'] (disposable Git root only)`);
   }
   return { client, prompt: args[0], json };
 }
@@ -44,11 +54,31 @@ function printOutput({ stdout, stderr }, key) {
   if (stderr) process.stderr.write(stderr.replaceAll(key, "[redacted]"));
 }
 
-export async function runTrial(root, bridge, options) {
+export async function runTrial(root, bridge, options, makeCommands) {
+  const box = sandbox(root, bridge.port, options.client);
+  // The client can read .git/config. Reject embedded HTTP credentials without printing the URL.
+  const { stdout } = await box.run([
+    "/bin/bash",
+    "-c",
+    `git config --local --includes --name-only --get-regexp '^remote\\..+\\.(push)?url$' '^[Hh][Tt][Tt][Pp][Ss]?://[^/]*@' >/dev/null
+case $? in
+  1) ;;
+  0) echo 'remove embedded credentials from Git remote URLs before starting' >&2; exit 1 ;;
+  *) exit 2 ;;
+esac
+if git config --file .git/config --no-includes --get-all remote.origin.pushurl >/dev/null; then exit 0; fi
+git config --file .git/config --no-includes -z --get-all remote.origin.url || test $? = 1`,
+  ]);
+  const close = await sessionRemote(root, stdout, makeCommands);
+  try {
+    return await launch(box, bridge, options);
+  } finally {
+    await close();
+  }
+}
+
+function launch(box, bridge, options) {
   const { client = "omp", prompt, json } = options;
-  const box = sandbox(root, bridge.port, client);
-  const repo = await box.run(["git", "remote"]);
-  if (repo.stdout.trim()) throw new Error("refusing a repository with remotes");
   if (Object.hasOwn(clients, client)) {
     return clients[client](box, `http://127.0.0.1:${bridge.port}`, bridge.key, options);
   }
@@ -74,14 +104,10 @@ export async function runTrial(root, bridge, options) {
       "--no-pty",
       "--model",
       model,
-      "--mode",
-      json ? "json" : "text",
-      "--max-time",
-      "180s",
-      "-p",
-      prompt,
+      ...(prompt ? ["--mode", json ? "json" : "text", "--max-time", "180s", "-p", prompt] : []),
     ],
     { SRT_INFERENCE_KEY: bridge.key },
+    !prompt,
   );
 }
 
