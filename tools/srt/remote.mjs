@@ -6,6 +6,7 @@ import { github } from "./github.mjs";
 import { branch, RemoteError, refuse } from "./remote-common.mjs";
 import { transfers } from "./remote-git.mjs";
 import { hostCommands } from "./remote-host.mjs";
+import { maxSnapshotRequestBytes } from "./vm-source.mjs";
 import { webReader } from "./web.mjs";
 
 // Read only literal startup config in srt. Never run a host command from the checkout.
@@ -22,18 +23,28 @@ export function origin(urls) {
   return `${match[1]}/${name}`;
 }
 
-async function readRequest(req) {
-  if (req.method !== "POST" || req.url !== "/") refuse("invalid request");
+async function readBody(req, limit) {
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 90 * 1024 * 1024) refuse("request too large");
+    if (size > limit) refuse(`request too large: received at least ${size} bytes; limit is ${limit} bytes`);
     chunks.push(chunk);
   }
-  const data = JSON.parse(Buffer.concat(chunks).toString());
-  if (["git", "docker"].includes(data?.tool) || (["gh", "web", "browser"].includes(data?.tool) && size <= 65536))
-    return data;
+  return { data: JSON.parse(Buffer.concat(chunks, size).toString()), size };
+}
+
+function supportedRequest(data, size, snapshot) {
+  if (data?.tool === "docker") return snapshot === (data.args?.[0] === "up");
+  if (snapshot) return false;
+  return data?.tool === "git" || (["gh", "web", "browser"].includes(data?.tool) && size <= 65536);
+}
+
+async function readRequest(req) {
+  if (req.method !== "POST" || !["/", "/snapshot"].includes(req.url)) refuse("invalid request");
+  const snapshot = req.url === "/snapshot";
+  const { data, size } = await readBody(req, snapshot ? maxSnapshotRequestBytes : 90 * 1024 * 1024);
+  if (supportedRequest(data, size, snapshot)) return data;
   refuse("unsupported request");
 }
 

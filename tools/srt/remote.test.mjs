@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { json } from "node:stream/consumers";
 import test from "node:test";
 import { origin, remoteGateway } from "./remote.mjs";
 import { hostCommands } from "./remote-host.mjs";
 import { refuse } from "./remote-common.mjs";
 import { sandbox } from "./sandbox.mjs";
+import { validateSource } from "./vm-source.mjs";
 
 const repo = "sample/project";
 const url = `https://github.com/${repo}.git`;
@@ -26,6 +30,45 @@ test("only a single literal GitHub origin enables the gateway", () => {
   ]) {
     assert.equal(origin(`${value}\0`), undefined);
   }
+});
+
+async function snapshotGateway(t) {
+  const root = mkdtempSync(join(process.platform === "darwin" ? "/private/tmp" : tmpdir(), "srt-size-"));
+  mkdirSync(join(root, "bin"));
+  const close = await remoteGateway(root, undefined, undefined, () => ({
+    vm: ({ files }) => ({ output: validateSource(files) }),
+  }));
+  t.after(async () => {
+    await close();
+    rmSync(root, { recursive: true, force: true });
+  });
+  const socketPath = join(root, "bin/remote.sock");
+  return async (path, body) => {
+    const response = await new Promise((resolve, reject) => {
+      const req = request({ socketPath, path, method: "POST" }, resolve);
+      req.on("error", reject);
+      req.end(JSON.stringify(body));
+    });
+    return json(response);
+  };
+}
+
+test("only Compose up can use the larger snapshot request limit", async (t) => {
+  const post = await snapshotGateway(t);
+  const refused = { error: "unsupported request" };
+  assert.deepEqual(await post("/snapshot", { tool: "git" }), refused);
+  assert.deepEqual(await post("/snapshot", { tool: "docker", args: ["ps"] }), refused);
+  assert.deepEqual(await post("/", { tool: "docker", args: ["up", "-d"], files: [] }), refused);
+});
+
+test("gateway accepts a 64 MiB snapshot even when escaped paths push JSON past 90 MiB", async (t) => {
+  const post = await snapshotGateway(t);
+  const chunk = Buffer.alloc(1024 * 1024).toString("base64");
+  const files = Array.from({ length: 64 }, (_, i) => ({ path: `f${i}`, data: chunk, executable: false }));
+  const prefix = `${'"'.repeat(240)}/`.repeat(4);
+  for (let i = 0; i < 3000; i++) files.push({ path: `${prefix}${i}`, data: "", executable: false });
+  const reply = await post("/snapshot", { tool: "docker", args: ["up", "-d"], files });
+  assert.deepEqual(reply, { output: 64 * 1024 * 1024 });
 });
 
 function localGit(root) {

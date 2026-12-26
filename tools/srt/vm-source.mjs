@@ -13,17 +13,26 @@ import {
 } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 
-const maxBytes = 32 * 1024 * 1024;
+const maxBytes = 64 * 1024 * 1024;
 const maxFiles = 20_000;
-const maxPaths = maxFiles * 4097;
+const maxPathBytes = 4096;
+const maxPaths = maxFiles * (maxPathBytes + 1);
+// JSON can double every quote in a path. Allow 64 bytes per descriptor (including Base64 padding) and 128 for the envelope.
+export const maxSnapshotRequestBytes = 4 * Math.ceil(maxBytes / 3) + maxFiles * (2 * maxPathBytes + 64) + 128;
 const decoder = new TextDecoder("utf-8", { fatal: true });
+
+export class SnapshotSizeError extends Error {
+  constructor(bytes) {
+    super(`source snapshot is ${bytes} bytes; limit is ${maxBytes} bytes (${maxBytes / 1024 / 1024} MiB)`);
+  }
+}
 
 function invalid() {
   throw new Error("invalid source snapshot");
 }
 
 function validPath(path) {
-  if (typeof path !== "string" || !path || Buffer.byteLength(path) > 4096 || path.includes("\\")) return false;
+  if (typeof path !== "string" || !path || Buffer.byteLength(path) > maxPathBytes || path.includes("\\")) return false;
   if ([...path].some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) return false;
   if (Buffer.from(path).toString("utf8") !== path) return false;
   return path.split("/").every((part) => {
@@ -41,11 +50,8 @@ function validPath(path) {
   });
 }
 
-function decodedSize(data) {
-  if (typeof data !== "string" || data.length > Math.ceil(maxBytes / 3) * 4) invalid();
-  const bytes = Buffer.from(data, "base64");
-  if (bytes.toString("base64") !== data) invalid();
-  return bytes.length;
+function validateData(data) {
+  if (Buffer.from(data, "base64").toString("base64") !== data) invalid();
 }
 
 function validFile(file) {
@@ -55,6 +61,7 @@ function validFile(file) {
     !Array.isArray(file) &&
     Object.keys(file).length === 3 &&
     validPath(file.path) &&
+    typeof file.data === "string" &&
     typeof file.executable === "boolean"
   );
 }
@@ -65,11 +72,12 @@ export function validateSource(files) {
   let size = 0;
   for (const file of files) {
     if (!validFile(file) || paths.has(file.path)) invalid();
-    size += decodedSize(file.data);
-    if (size > maxBytes) invalid();
+    size += Buffer.byteLength(file.data, "base64");
     paths.add(file.path);
   }
-  for (const path of paths) {
+  if (size > maxBytes) throw new SnapshotSizeError(size);
+  for (const { path, data } of files) {
+    validateData(data);
     let parent = dirname(path);
     while (parent !== ".") {
       if (paths.has(parent)) invalid();
@@ -93,7 +101,7 @@ function pathList(output) {
   return decoder.decode(output.subarray(0, -1)).split("\0");
 }
 
-function regularFile(root, path) {
+function regularFile(root, path, remaining) {
   let current = root;
   const parts = path.split("/");
   try {
@@ -105,8 +113,10 @@ function regularFile(root, path) {
     try {
       const stat = fstatSync(fd);
       if (!stat.isFile()) return undefined;
-      if (stat.size > maxBytes) invalid();
-      return { data: readFileSync(fd).toString("base64"), executable: Boolean(stat.mode & 0o111) };
+      // Keep counting eligible files after overflow without reading their contents.
+      if (stat.size > remaining) return { size: stat.size };
+      const data = readFileSync(fd);
+      return { size: data.length, data: data.toString("base64"), executable: Boolean(stat.mode & 0o111) };
     } finally {
       closeSync(fd);
     }
@@ -128,12 +138,12 @@ export function capture(git, checkout) {
   let bytes = 0;
   for (const path of new Set(paths)) {
     if (!validPath(path) || ignored.has(path)) continue;
-    const file = regularFile(checkout, path);
+    const file = regularFile(checkout, path, maxBytes - bytes);
     if (!file) continue;
-    bytes += Buffer.byteLength(file.data, "base64");
-    if (bytes > maxBytes) invalid();
-    files.push({ path, ...file });
+    bytes += file.size;
+    if (bytes <= maxBytes) files.push({ path, data: file.data, executable: file.executable });
   }
+  if (bytes > maxBytes) throw new SnapshotSizeError(bytes);
   return files;
 }
 

@@ -42,7 +42,12 @@ function send(body) {
   if (!socketPath || !isAbsolute(socketPath)) throw new Error("SRT_REMOTE_SOCKET must be an absolute path");
   return new Promise((resolveRequest, reject) => {
     const req = request(
-      { socketPath, path: "/", method: "POST", headers: { "content-type": "application/json" } },
+      {
+        socketPath,
+        path: body.files ? "/snapshot" : "/",
+        method: "POST",
+        headers: { "content-type": "application/json" },
+      },
       (res) => {
         const chunks = [];
         let size = 0;

@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  truncateSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -105,9 +115,20 @@ test("rejects malformed descriptors, unsafe paths and noncanonical data", () => 
 
 test("limits file count and decoded bytes", () => {
   assert.throws(() => validateSource(Array.from({ length: 20_001 }, (_, i) => descriptor(`f${i}`))));
-  const large = Buffer.alloc(32 * 1024 * 1024).toString("base64");
-  assert.equal(validateSource([descriptor("large", large)]), 32 * 1024 * 1024);
-  assert.throws(() => validateSource([descriptor("large", large), descriptor("extra", "YQ==")]));
+  const chunk = Buffer.alloc(1024 * 1024).toString("base64");
+  const files = Array.from({ length: 64 }, (_, i) => descriptor(`f${i}`, chunk));
+  assert.equal(validateSource(files), 64 * 1024 * 1024);
+  assert.throws(() => validateSource([...files, descriptor("extra", "YQ==")]), /67108865 bytes; limit is 67108864/);
+});
+
+test("capture reports the entire eligible size even after a single oversized file", (t) => {
+  const { checkout } = fixture(t);
+  const large = join(checkout, "a");
+  writeFileSync(large, "");
+  truncateSync(large, 64 * 1024 * 1024 + 1);
+  writeFileSync(join(checkout, "b"), "xy");
+  writeFileSync(join(checkout, ".env"), "excluded");
+  assert.throws(() => capture(git, checkout), /67108867 bytes; limit is 67108864 bytes \(64 MiB\)/);
 });
 
 test("unpacks only validated files into an empty staging directory", (t) => {

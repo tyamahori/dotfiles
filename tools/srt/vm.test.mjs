@@ -13,8 +13,7 @@ const up = () => ({
   files: [{ path: "compose.yaml", data: "YQ==", executable: false }],
 });
 
-test("VM access requires an explicit app port and a registered isolated machine", () => {
-  assert.throws(() => vmSession(undefined)(docker("ps"), signal), /SRT_APP_PORT/);
+test("invalid preset ports and changes to VM identity or isolation are refused", () => {
   for (const port of ["", "0", "65536", "8080/path"]) assert.throws(() => vmSession(port), /invalid SRT_APP_PORT/);
   const config = { isolated: true, isolate_network: true, forward_ssh_agent: false };
   assert.equal(checkMachine({ ...active, config }, active.id).id, active.id);
@@ -51,13 +50,23 @@ test("unsupported operations fail before approval or VM access", async () => {
   await assert.rejects(dispatch(browser("click", "#submit"), signal), /use srt-browser/);
 });
 
-test("approval binds the source before creation; status and browser do not prompt, stop does", async () => {
+test("ps reports absent and stopped VMs without approval or starting them", async () => {
+  for (const current of [undefined, { ...active, state: "stopped" }]) {
+    const dispatch = vmSession(undefined, assert.fail, signal, { machine: () => current });
+    const { output } = await dispatch(docker("ps"), signal);
+    assert.match(output, current ? /VM stopped; use docker compose up -d/ : /VM not created; use docker compose up -d/);
+    await assert.rejects(dispatch(docker("stop"), signal), /not running/);
+  }
+});
+
+test("without a port, up binds the approved source, ps skips approval and stop asks separately", async () => {
   const request = up();
   let current;
   const approvals = [];
   const dispatch = vmSession(
-    "3000",
+    undefined,
     (message) => {
+      assert.doesNotMatch(message, /localhost:/);
       approvals.push(message);
       request.files[0].data = "Yg==";
     },
@@ -77,15 +86,52 @@ test("approval binds the source before creation; status and browser do not promp
         if (args[0] === "stop") assert.match(approvals[1], /docker compose stop/);
         return args[0] === "stop" ? "stopped" : "web running";
       },
-      browser: () => async () => ({ output: "button Submit" }),
     },
   );
-  await assert.rejects(dispatch(docker("ps"), signal), /not running/);
   assert.match((await dispatch(request, signal)).output, /web running/);
   assert.equal((await dispatch(docker("ps"), signal)).output, "web running");
-  assert.equal((await dispatch(browser("open", "http://localhost:3000/"), signal)).output, "button Submit");
   assert.match((await dispatch(docker("stop"), signal)).output, /stopped/);
   assert.equal(approvals.length, 2);
+});
+
+test("first open asks once for one VM and port; invalid targets never prompt", async () => {
+  const approvals = [];
+  let current = active;
+  const dispatch = vmSession(undefined, (message) => approvals.push(message), signal, {
+    machine: () => current,
+    browser: (id, port) => async () => ({ output: `${id}:${port}` }),
+  });
+  await assert.rejects(dispatch(browser("snapshot"), signal), /open .* first/);
+  for (const target of ["localhost:0", "localhost:65536", "localhost:080", "other:80", "localhost:80@other"]) {
+    await assert.rejects(dispatch(browser("open", `http://${target}/`), signal), /expected http/);
+  }
+  assert.deepEqual(approvals, []);
+  const open = browser("open", "http://127.0.0.1:8025/inbox");
+  assert.equal((await dispatch(open, signal)).output, "project-vm:8025");
+  assert.match(approvals[0], /localhost:8025 in srt-[a-f0-9]{16} for this session/);
+  assert.equal((await dispatch(browser("snapshot"), signal)).output, "project-vm:8025");
+  await dispatch(browser("open", "http://localhost:8025/"), signal);
+  await assert.rejects(dispatch(browser("open", "http://localhost:3000/"), signal), /expected http.*8025/);
+  current = { ...active, id: "replacement" };
+  await assert.rejects(dispatch(open, signal), /VM changed/);
+  assert.equal(approvals.length, 1);
+});
+
+test("a declined browser request leaves the session free to approve another port", async () => {
+  const approvals = [];
+  const dispatch = vmSession(
+    undefined,
+    (message) => {
+      approvals.push(message);
+      if (approvals.length === 1) refuse("declined");
+    },
+    signal,
+    { machine: () => active, browser: (_id, port) => async () => ({ output: port }) },
+  );
+  await assert.rejects(dispatch(browser("open", "http://localhost:3000/"), signal), /declined/);
+  await assert.rejects(dispatch(browser("snapshot"), signal), /open .* first/);
+  assert.equal((await dispatch(browser("open", "http://localhost:8080/"), signal)).output, "8080");
+  assert.match(approvals[1], /localhost:8080/);
 });
 
 test("a closed browser can be reopened without restarting the launcher", async () => {
@@ -106,28 +152,33 @@ test("a closed browser can be reopened without restarting the launcher", async (
   assert.equal((await dispatch(open, signal)).output, "Submit");
 });
 
-test("decline, disconnect or machine replacement prevents deployment and stop", async () => {
+test("decline, disconnect or machine replacement prevents VM actions", async () => {
   const operations = [];
   const vm = {
     machine: () => active,
     start: () => operations.push("start"),
     compose: () => operations.push("compose"),
+    browser: () => operations.push("browser"),
   };
-  for (const request of [up(), docker("stop")]) {
-    const denied = vmSession("3000", () => refuse("declined"), signal, vm);
+  const open = browser("open", "http://localhost:3000/");
+  for (const request of [up(), docker("stop"), open]) {
+    const denied = vmSession(undefined, () => refuse("declined"), signal, vm);
     await assert.rejects(denied(request, signal), /declined/);
     const call = new AbortController();
-    const cancelled = vmSession("3000", () => call.abort(), signal, vm);
+    const cancelled = vmSession(undefined, () => call.abort(), signal, vm);
     await assert.rejects(cancelled(request, call.signal), /failed/);
   }
-  const changed = vmSession(
-    "3000",
-    () => {
-      vm.machine = () => ({ ...active, id: "replacement" });
-    },
-    signal,
-    vm,
-  );
-  await assert.rejects(changed(docker("stop"), signal), /changed during approval/);
+  for (const request of [docker("stop"), open]) {
+    vm.machine = () => active;
+    const changed = vmSession(
+      undefined,
+      () => {
+        vm.machine = () => ({ ...active, id: "replacement" });
+      },
+      signal,
+      vm,
+    );
+    await assert.rejects(changed(request, signal), /changed during approval/);
+  }
   assert.deepEqual(operations, []);
 });

@@ -381,9 +381,9 @@ OrbStack, run `./scripts/playwright-setup`, then run
 `bash tools/srt/vm-base.sh` once from dotfiles. This creates a stopped
 Debian template, `srt-base`, with Docker Engine from Docker's official
 apt repository, separate from `devvm`. In a trusted disposable
-clone, start any of the five launchers with the HTTP port published by
-Compose, e.g. `SRT_APP_PORT=3000 omp-srt`. Without the variable, VM
-operations are disabled. Inside the session, use the checkout root:
+clone, start any of the five launchers (e.g. `omp-srt`). Docker commands
+need no port setting. Inside the session, use the checkout root and
+replace `3000` with the HTTP port published by your app:
 
 ```sh
 docker compose up -d --build
@@ -396,9 +396,12 @@ srt-browser screenshot
 docker compose stop
 ```
 
-Use the references from the latest snapshot. The browser runs in the VM,
-not in your Mac profile. It accepts HTTP on `localhost` or `127.0.0.1` at
-the selected port only. External assets, WebSockets, service workers and
+The first `srt-browser open` asks on the Mac to allow one port for the
+session. To preapprove it, start with `SRT_APP_PORT=3000 omp-srt`.
+Restart the launcher to switch ports. Use the references from the latest
+snapshot. The browser runs in the VM, not in your Mac profile. It accepts
+HTTP on `localhost` or `127.0.0.1` at the selected port only.
+External assets, WebSockets, service workers and
 popups are blocked. Screenshots go to `.agent-msgs/screenshots/` in the
 checkout. Page actions can change application data without another prompt.
 
@@ -406,11 +409,14 @@ Only the session's `docker` command is scoped. It supports Compose `up`
 (always detached, waits for readiness, optional `--build`), `ps` and
 `stop`, not arbitrary Docker commands. Each `up` asks on the Mac before
 creating or starting a per-checkout VM, copying the snapshot and running
-Compose. `stop` asks separately. `ps` and browser checks need no prompt.
+Compose. `stop` asks separately. `ps` never prompts or starts a VM.
+If the VM is missing or stopped, `ps` reports that state and suggests `up`.
 The Mac Docker socket, Mac file shares and SSH agent are not passed through.
 
 Each `up` copies current files, including uncommitted changes, to a fresh
-directory (20,000 files, 32 MiB total). It skips ignored paths, symlinks,
+directory (20,000 files, 64 MiB total before Base64 encoding). If the
+snapshot is too large, `up` reports its size and the limit before asking
+for approval. It skips ignored paths, symlinks,
 `.git`, `.env`, `.env.*` and `.agent-msgs`. There is no live sync. Use
 `--build` to rebuild after edits. Deployment has a five-minute limit;
 prefer an interactive session since client command timeouts can be shorter.
