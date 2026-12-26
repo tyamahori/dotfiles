@@ -1,7 +1,7 @@
 const chat = "/v1/chat/completions";
 const astra = "openai-codex/gpt-6.3-astra";
 export const routes = {
-  omp: { path: chat, model: astra },
+  omp: { path: chat },
   codex: { path: "/v1/responses", model: astra },
   claude: { path: "/v1/messages", model: "anthropic/claude-opus-5-6" },
   antigravity: { path: chat, model: "antigravity-cli/gemini-4-neon" },
@@ -56,21 +56,28 @@ function responsesBody({ input, tools, instructions }) {
 }
 
 function payload(path, body) {
-  const { model, stream, messages, tools } = body;
-  const expected = path === "/v1/messages" ? "claude-opus-5-6" : "trial";
-  if (model !== expected || stream !== true) throw new Error("unexpected model or stream");
+  const { messages, tools } = body;
   if (path === "/v1/messages") return messagesBody(body);
   if (path === "/v1/responses") return responsesBody(body);
   if (!Array.isArray(messages) || !messages.every((m) => textOnly(m.content))) throw new Error("expected text chat");
   return { messages, tools, max_tokens: 4096 };
 }
 
-export async function inference(req, { path, model }) {
+function resolveModel(route, requested) {
+  if (route.models) return route.models.get(requested);
+  const expected = route.path === "/v1/messages" ? "claude-opus-5-6" : "trial";
+  return requested === expected ? route.model : undefined;
+}
+
+export async function inference(req, route) {
   let data = "";
   req.setEncoding("utf8");
   for await (const chunk of req) {
     data += chunk;
     if (data.length > 350000) throw new Error("request too large");
   }
-  return { ...payload(path, JSON.parse(data)), model, stream: true };
+  const body = JSON.parse(data);
+  const model = resolveModel(route, body.model);
+  if (!model || body.stream !== true) throw new Error("unexpected model or stream");
+  return { ...payload(route.path, body), model, stream: true };
 }

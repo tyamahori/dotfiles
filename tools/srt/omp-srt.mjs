@@ -4,30 +4,47 @@ import { basename, join } from "node:path";
 import { clients } from "./clients.mjs";
 import { gateway, omp } from "./gateway.mjs";
 import { routes } from "./inference.mjs";
+import { configureModels } from "./models.mjs";
 import { sandbox } from "./sandbox.mjs";
 import { sessionRemote } from "./remote.mjs";
 
-function configure(agent, port) {
-  const model = "local/trial";
-  const provider = {
-    api: "openai-completions",
-    baseUrl: `http://127.0.0.1:${port}/v1`,
-    apiKey: "SRT_INFERENCE_KEY",
-    models: [{ id: "trial", name: "trial", reasoning: false, input: ["text"], contextWindow: 100000, maxTokens: 4096 }],
+function configure(agent, { port, policy }) {
+  const base = { api: "openai-completions", baseUrl: `http://127.0.0.1:${port}/v1`, apiKey: "SRT_INFERENCE_KEY" };
+  const providers = configureModels(agent, policy, base);
+  const modelRoles = policy?.modelRoles ?? {
+    default: "local/trial",
+    smol: "local/trial",
+    task: "local/trial",
+    slow: "local/trial",
   };
   const config = {
     commit: { enabled: true },
-    modelRoles: { default: model, smol: model, task: model, slow: model },
-    retry: { enabled: false },
+    modelRoles,
+    retry: policy
+      ? {
+          enabled: true,
+          modelFallback: true,
+          fallbackOn: "usage-limit",
+          rateLimitWalksChain: true,
+          maxRetries: 1,
+          fallbackChains: policy.fallbackChains,
+        }
+      : { enabled: false },
+    providers: policy && { maxInFlightRequests: { srt: 2 } },
+    task: policy && {
+      maxRecursionDepth: 1,
+      showResolvedModelBadge: true,
+      agentModelOverrides: { scout: "@smol", reviewer: "@slow", "security-reviewer": "@slow" },
+    },
     startup: { setupWizard: false },
     // No host spell-check service or background prediction requests in the sandbox.
     spelling: { typoDetection: false, autocomplete: "off" },
     composer: { predictions: false },
     updates: { enabled: false },
   };
-  writeFileSync(join(agent, "models.yml"), JSON.stringify({ providers: { local: provider } }));
+  writeFileSync(join(agent, "models.yml"), JSON.stringify({ providers }));
   writeFileSync(join(agent, "config.yml"), JSON.stringify(config));
-  return model;
+  return modelRoles.default.split(",")[0];
 }
 
 const command = basename(process.argv[1], ".mjs");
@@ -83,7 +100,7 @@ function launch(box, bridge, options) {
     return clients[client](box, `http://127.0.0.1:${bridge.port}`, bridge.key, options);
   }
   const { agent, run, extension } = box;
-  const model = configure(agent, bridge.port);
+  const model = configure(agent, bridge);
   return run(
     [
       omp,
@@ -97,7 +114,7 @@ function launch(box, bridge, options) {
       "--no-prewalk",
       "--no-lsp",
       "--tools",
-      "read,edit,bash,eval",
+      bridge.policy ? "read,edit,bash,eval,task,wait" : "read,edit,bash,eval",
       "--no-title",
       "--session-dir",
       join(agent, "sessions"),

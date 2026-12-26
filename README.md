@@ -427,11 +427,25 @@ If a write times out, check GitHub before retrying.
 
 | Command | Client inside srt | Model requested through the host's `omp auth-gateway stdio` |
 | --- | --- | --- |
-| `omp-srt` | OMP | `openai-codex/gpt-6.3-astra` |
+| `omp-srt` | OMP | Host default, with selectable Codex, Claude and Grok models |
 | `claude-srt` | Claude Code | `anthropic/claude-opus-5-6` |
 | `codex-srt` | Codex CLI | `openai-codex/gpt-6.3-astra` |
 | `grok-srt` | Grok Build | `xai-oauth/grok-4.7` |
 | `antigravity-srt` | OMP | `antigravity-cli/gemini-4-neon` |
+
+**Switch models in `omp-srt`.** Use `/model` and search for `claude`,
+`gpt` or `grok`. The `srt/` prefix means the model goes through
+the Mac. Ask OMP to delegate to the `claude`, `codex` or `grok` agent,
+or use the usual `task`, `scout` and `reviewer` roles. At startup the
+host filters its global OMP role assignments and fallback chains against
+its available chat catalog. It accepts plain `provider/model` choices
+and fallback chains keyed by `provider/model` or `provider/*`.
+Only Codex, Claude and Grok are eligible. A provider rate limit can
+send the conversation to another eligible provider. The sandbox's own
+request limits do not trigger a switch.
+The sandbox does not receive account tokens or live quota information.
+Restart after changing host logins or model settings. The other launchers
+remain pinned to one model.
 
 `antigravity-srt` uses Gemini through OMP, **not the agy client**. Even
 `agy --no-server` needs a TCP listener, which stays blocked. This is an

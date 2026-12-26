@@ -8,17 +8,24 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { gateway } from "./gateway.mjs";
+import { modelPolicy } from "./models.mjs";
 import { runTrial } from "./omp-srt.mjs";
 import { sandbox } from "./sandbox.mjs";
 
+const policy = modelPolicy({}, {}, [{ provider: "openai-codex", id: "gpt-6.3-astra", kind: "chat" }]);
+
 test("the host rejects unauthenticated and non-chat requests without starting inference", async (t) => {
-  const bridge = await gateway(import.meta.dirname);
+  const bridge = await gateway(import.meta.dirname, "omp", () => assert.fail("unexpected inference"), policy);
   t.after(bridge.close);
   const url = `http://127.0.0.1:${bridge.port}/v1/chat/completions`;
   const headers = { authorization: `Bearer ${bridge.key}` };
   assert.equal((await fetch(url, { method: "POST" })).status, 403);
   assert.equal((await fetch(`${url}/other`, { method: "POST", headers })).status, 403);
   assert.equal((await fetch(url, { method: "POST", headers, body: "{}" })).status, 400);
+  for (const model of ["@task", "trial", "openai-codex/gpt-6.3-astra", "claude-opus-5-6", "__proto__"]) {
+    const body = JSON.stringify({ model, messages: [], stream: true });
+    assert.equal((await fetch(url, { method: "POST", headers, body })).status, 400);
+  }
 });
 
 test("each client refuses wrong credentials, alternate routes and provider overrides", async (t) => {
@@ -99,7 +106,7 @@ test("Git and private IPC work but other files and local services stay out of re
   writeFileSync(file, "synthetic");
   execFileSync("git", ["init", "-q", repo]);
   process.chdir(repo);
-  const bridge = await gateway(root);
+  const bridge = await gateway(root, "omp", undefined, policy);
   t.after(bridge.close);
   execFileSync("git", ["remote", "add", "origin", "https://example.invalid/repo"]);
   const { run } = sandbox(root, bridge.port);
@@ -179,6 +186,7 @@ await draft.commit("Save Python result")`;
   let first = true;
   const server = createServer((req, res) => {
     req.resume();
+    if (req.method !== "POST" || req.url !== "/v1/chat/completions") return res.writeHead(404).end();
     pythonTurn(res, first ? code : null);
     first = false;
   });
@@ -193,7 +201,7 @@ await draft.commit("Save Python result")`;
   execFileSync("git", ["init", "-q", repo]);
   process.chdir(repo);
   writeFileSync("input", "fixture");
-  const bridge = { port: server.address().port, key: randomUUID() };
+  const bridge = { port: server.address().port, key: randomUUID(), policy };
   const { stdout } = await runTrial(root, bridge, { json: true, prompt: "Process input" });
   const result = stdout
     .trim()
