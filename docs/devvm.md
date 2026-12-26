@@ -83,7 +83,8 @@ VM 内でアプリを起動したあと、Mac で `orb -m example example-auto` 
 ## 既存 VM の更新（Mac）
 
 - 起動中の VM に公開済みの変更を適用するには `devvm update` を実行します。対象は稼働中の `dev-base` と Herdr に登録した管理対象の VM です。プロジェクトを一つだけ指定する操作ではありません。
-- Mac の `update-tools` は、Mac 側の更新と Nix の公開確認が成功すると `devvm update` を実行します。各 VM で dotfiles の適用が済むと、変更がない場合も `~/.local/bin/omp update` で OMP 本体を更新します。失敗したら、原因を解消して Mac で `devvm update` を再実行してください。
+- Mac の `update-tools` は、Mac 側の更新と Nix の公開確認が成功すると `devvm update` を実行します。各 VM では、dotfiles に更新がない場合も `~/.local/bin/omp update` で OMP 本体を更新します。
+- VM の `~/dotfiles` に未コミットの変更がある場合は、変更を残して OMP 本体だけを更新します。OMP の更新に成功しても、dotfiles を同期できなかったため、Mac 側には `FAILED` と表示されます。VM 側の変更を退避してから、Mac で `devvm update` を再実行してください。
 - 停止中のプロジェクト VM には、次の `devvm up` で dotfiles を適用します。OMP 本体も更新するには、起動後に Mac で `devvm update` を実行します。停止中の複製元は `orb start dev-base` の後に `devvm update` を実行します。
 - dotfiles の更新元は Mac の `origin/main` です。未公開の変更は反映されません。プロジェクトのソースコードも更新しません。OMP 本体は各 VM で設定した配信チャンネルに従います。
 - `scripts/agy-linux` を追加・変更した版を適用すると、未導入の VM に Antigravity CLI（`agy`）が入ります。配布ファイルの SHA-512 を照合し、既存の `agy` は置き換えません。

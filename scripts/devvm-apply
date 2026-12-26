@@ -15,7 +15,12 @@ flock -n 9 || { echo 'another update is running' >&2; exit 1; }
 check_checkout() {
 	local changes
 	changes=$(git status --porcelain --untracked-files=all)
-	if [[ -n $changes || $(git symbolic-ref -q HEAD) != refs/heads/main || $(git rev-parse HEAD) != "$1" ]]; then
+	if [[ -n $changes ]]; then
+		echo 'dotfiles sync stopped: save local changes in ~/dotfiles and retry' >&2
+		update_omp
+		exit 1
+	fi
+	if [[ $(git symbolic-ref -q HEAD) != refs/heads/main || $(git rev-parse HEAD) != "$1" ]]; then
 		echo 'save local changes and check out clean main in ~/dotfiles' >&2
 		exit 1
 	fi

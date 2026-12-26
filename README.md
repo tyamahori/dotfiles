@@ -1290,9 +1290,11 @@ When a release introduces or changes `scripts/agy-linux`, the VM installs
 the pinned Antigravity CLI if missing. Existing installations are left alone.
 A completed revision with the same active profile needs no rebuild.
 
-After applying the release, `devvm update` runs `~/.local/bin/omp update`
-in each target VM, even when the revision is unchanged. OMP follows its
-own release channel, not the Nix pins. This does not run the guest's full
+`devvm update` runs `~/.local/bin/omp update` after applying the release,
+even when the revision is unchanged. If local edits in the VM's `~/dotfiles`
+block the sync, it leaves the edits intact and still updates OMP. The command
+returns a failure for the incomplete sync. OMP follows its own release
+channel, not the Nix pins. This does not run the guest's full
 `update-tools`, upgrade other global CLIs or publish Git changes.
 `devvm up` only applies the release. For a stopped VM, run `devvm update`
 after starting it to update OMP.

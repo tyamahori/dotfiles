@@ -100,8 +100,9 @@ test("a moving remote cannot select a newer commit; a retry and a docs-only rele
   expect(git(repo, "rev-parse", "HEAD")).toBe(newer);
 });
 
-test("devvm update retries OMP independently of the published revision; up never upgrades it", () => {
-  const { home, git, target, run, stub, env } = guest();
+function updateGuest() {
+  const fixture = guest();
+  const { home, git, target, stub, env } = fixture;
   const host = join(home, "upstream");
   git(host, "update-ref", "refs/remotes/origin/main", target);
   writeFileSync(join(host, "scripts/devvm-apply"), apply);
@@ -133,6 +134,32 @@ echo current > "$HOME/version"`,
     Bun.spawnSync([join(import.meta.dir, "devvm"), "update"], {
       env: { ...env, DOTFILES_ROOT: host, FAIL: fail },
     });
+  return { ...fixture, update };
+}
+
+test.each(["unstaged", "staged", "untracked"])("devvm update keeps %s edits and updates OMP", (kind: string) => {
+  const { home, repo, profile, git, run, update } = updateGuest();
+  const file = join(repo, kind === "untracked" ? "notes" : "nix/flake.lock");
+  writeFileSync(file, "mine");
+  if (kind === "staged") git(repo, "add", "nix/flake.lock");
+  const head = git(repo, "rev-parse", "HEAD");
+  const status = git(repo, "status", "--porcelain");
+  expect(run().exitCode).not.toBe(0);
+  expect(existsSync(join(home, "updates"))).toBe(false);
+
+  const result = update();
+  expect(result.exitCode).not.toBe(0);
+  expect(result.stderr.toString()).toContain("dotfiles sync stopped");
+  expect(readFileSync(join(home, "version"), "utf8")).toBe("current\n");
+  expect(git(repo, "rev-parse", "HEAD")).toBe(head);
+  expect(git(repo, "status", "--porcelain")).toBe(status);
+  expect(readFileSync(file, "utf8")).toBe("mine");
+  expect(realpathSync(profile)).toBe(join(home, "old"));
+  expect(existsSync(join(home, ".local/state/devvm/applied"))).toBe(false);
+});
+
+test("devvm update retries OMP independently of the published revision; up never upgrades it", () => {
+  const { home, run, update } = updateGuest();
   expect(update("build").exitCode).not.toBe(0);
   expect(existsSync(join(home, "updates"))).toBe(false);
   const failed = update("omp");
