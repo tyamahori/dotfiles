@@ -172,7 +172,6 @@ Without a Git toplevel, skip the copy and say so.
 
 - `jq` for repo-durable scripts, `jaq` for conversion or in-place edits; never
   alias one to the other.
-- Upgrade tools only via `update-tools`.
 - Structural edits: language-server rename/references when available; for
   repeated rewrites, OMP `ast_edit` or `structural-edit`/`ast-grep`. Preview
   first; parse errors are failures.
@@ -181,9 +180,6 @@ Without a Git toplevel, skip the copy and say so.
   work (inspections, build, run configurations, database, Xdebug), passing the
   repo root as `projectPath`. Run configurations wait for confirmation in the
   IDE, so unattended work runs tests from the shell.
-- Slack posts on my behalf end exactly with
-  `[自動投稿です。玉堀の秘書システムによるものです。]`; a hook checks MCP
-  posts, so check shell or API posts yourself.
 - Google Calendar: include `primary`, `kazuki.tamahori@gmail.com`, and
   `tyamahori@gmail.com` by default.
 - Before work that runs unattended for more than a few minutes (parallel
