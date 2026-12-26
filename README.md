@@ -25,7 +25,7 @@ cd ~/project/dotfiles
 4. `scripts/cli-setup` (macOS) — install the [upstream CLIs](#package-layering); `scripts/pi-setup` (both platforms) — install Pi with Bun
 5. `scripts/python` — install the latest CPython via `uv`, register it as the global `python` / `python3`, and install or upgrade the debugpy and Strix CLI tools
 6. `scripts/link` — local placement only: create the stable `~/dotfiles` alias, symlink dotfiles, shared instructions, runtime adapters, and OMP configuration, set this repo's `core.hooksPath`, and load launchd jobs (macOS). It also writes files derived from what is installed: the herdr skill and agent-state hook scripts (from the `herdr` binary), and the Codex `skills.config` entries; on Linux it removes the Ghostty GL wrapper and desktop entry that older links generated. It never touches the network, so it is safe to rerun after any pull
-7. `scripts/agent-tools` — refresh the bundled [Sentry CLI](#sentry-cli-macos) and Google Workspace CLI skills on macOS and install missing Playwright tooling, Plannotator, OpenHack, the `global_skills` set, and the Codex ponytail plugin
+7. `scripts/agent-tools` — install [srt](#sandbox-runtime-macos) and refresh the bundled [Sentry CLI](#sentry-cli-macos) and Google Workspace CLI skills on macOS and install missing Playwright tooling, Plannotator, OpenHack, the `global_skills` set, and the Codex ponytail plugin
 8. `scripts/omp-plugins` — install the declared OMP plugin set (`omp plugin install`)
 
 Spotlight indexing is no longer disabled by setup; run `scripts/disable-spotlight`
@@ -342,6 +342,35 @@ Infrequent procedures live in `agents/references/task-procedures.md`. No host
 loads it automatically, so `agents/global-instructions.md`,
 `omp/APPEND_SYSTEM.md`, and the `github-pr-create` skill name when to read
 each section. Edit the reference file to change those procedures.
+
+### Sandbox Runtime (macOS)
+
+Run `./scripts/srt-setup` to install just the locked runtime and launchers.
+`srt --version` checks the upstream CLI. Plain `srt` uses its own settings;
+it does **not** apply the OMP isolation below.
+
+In the root of a **disposable, trusted Git repository with no remotes or
+sensitive files**, run `omp-srt 'Run sh check.sh and report failures'`
+if the project has a shell test script named `check.sh`.
+Add `--json` before the prompt for OMP events. The agent can edit and commit
+in that directory. Use a separate copy, not a linked worktree. Regular `omp`
+is unchanged. Keep the checkout outside `/tmp` and `/var/tmp` (including
+`/private/tmp` and `/private/var/tmp`). OMP excludes those directories from
+automatic tracking of files written directly by Python.
+
+Each run uses a temporary home and private daemon socket, the Nix profile's
+Git, and a local bridge to `omp auth-gateway stdio`. The agent gets a short-lived
+inference token, not the host's provider credentials. Prompts and file content
+can reach the model. The bridge pins `openai-codex/gpt-6.3-astra` independently
+of the regular OMP roles, caps requests at 14 and sets OMP's time limit to
+180 seconds. The sandbox does not inherit your development PATH or runtimes
+under your home directory. Use a VM for untrusted code.
+
+Python eval calls such as `await commit.draft()` use a private Unix socket.
+Only `omp-srt` loads the adapter for OMP 19.8.14. It leaves the TCP listener
+blocked and does not grant access to other localhost services. After an OMP
+update, run `node --test tools/srt/sandbox.test.mjs` from dotfiles to check
+Python tool calls, Git and refused operations without calling a model.
 
 ### Playwright CLI and MCP
 

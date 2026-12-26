@@ -1,0 +1,24 @@
+#!/bin/bash
+set -euo pipefail
+[[ $OSTYPE == darwin* ]] || exit 0
+
+tools=$(cd -P "$(dirname "$0")/../tools/srt" && pwd)
+bin="$HOME/.local/bin"
+mkdir -p "$bin"
+bun install --cwd "$tools" --frozen-lockfile --ignore-scripts
+
+link() {
+	local source=$1 target="$bin/$2"
+	if [[ ! -x $source ]]; then
+		echo "srt-setup: missing $source" >&2
+		exit 1
+	fi
+	if [[ -L $target && $(readlink "$target") == "$source" ]]; then return; fi
+	if [[ -e $target || -L $target ]]; then
+		echo "srt-setup: refusing to replace $target" >&2
+		exit 1
+	fi
+	ln -s "$source" "$target"
+}
+link "$tools/node_modules/.bin/srt" srt
+link "$tools/omp-srt.mjs" omp-srt

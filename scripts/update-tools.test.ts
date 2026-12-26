@@ -640,6 +640,7 @@ test("refreshes Nix Sentry and gwscli skills but refuses to overwrite a linked g
   const { home, bin, run } = sandbox();
   copyFileSync(join(import.meta.dir, "agent-tools"), join(home, "scripts/agent-tools"));
   stub(join(home, "scripts/playwright-setup"), "exit 0");
+  stub(join(home, "scripts/srt-setup"), "exit 0");
   stub(join(bin, "npx"), "exit 0");
   // A ~/.local/bin/plannotator or openhack install triggers an upstream update check.
   const tools = join(home, "tools");
