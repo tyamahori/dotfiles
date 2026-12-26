@@ -27,6 +27,11 @@ let
     '';
   };
 in [
+  # Private reverse-forward listener only; don't replace the distro SSH client.
+  (p.linkFarm "devvm-ssh" {
+    "bin/devvm-sshd" = "${p.openssh}/bin/sshd";
+    "bin/devvm-nc" = "${p.netcat-openbsd}/bin/nc";
+  })
   # Keep the unversioned python and python3 commands under uv's control.
   (p.linkFarm "python314-cli" {
     "bin/python3.14" = "${p.python314}/bin/python3.14";

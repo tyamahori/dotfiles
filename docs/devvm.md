@@ -9,7 +9,7 @@
 3. 開発には VM 内の `~/project/example` を使います。Mac と VM の作業ツリーは別で、未コミットの変更は同期されません。同じ作業を両方で並行して進めないでください。
 4. 複数のプロジェクトにまたがる調査や方針決めは Mac の OMP で行い、実装は各プロジェクトの VM で進めます。
 
-初回は「プロジェクト VM の OMP にログイン」まで順に進めます。設定済みなら「普段の開発」から、ツールを更新するときは「既存 VM の更新」から読んでください。
+初回は「プロジェクト VM の OMP を使う」まで順に進めます。設定済みなら「普段の開発」から、ツールを更新するときは「既存 VM の更新」から読んでください。
 
 ## 複製元の作成（Mac で一度だけ）
 
@@ -113,26 +113,17 @@ devvm doctor
 
 Antigravity は `agy --version`、実行前フックの設定、Playwright の設定、ログイン状態を個別に確認します。ブラウザの動作確認では、共通の Playwright MCP サーバーで `about:blank` を開きます。各 AI からの呼び出しは試しません。
 
-## プロジェクト VM の OMP にログイン
+## プロジェクト VM の OMP を使う
 
-各 CLI へのログインとは別に、プロジェクト VM の OMP で使うサービスにログインします。`dev-base` にはログインしません。
+Mac の OMP で Codex と Anthropic にログインし、プロジェクトで `devvm up` を実行します。`OMP Gateway: connected` と表示されたら、VM で `omp models` と `omp usage` を確認してください。Claude Code や Codex CLI のログインは別です。
 
-1. **Mac** のターミナルで、`example` を `devvm up` で表示された VM 名に置き換えます。次のコマンドを1行ずつ実行し、その都度 Mac のブラウザで承認します。`--via` でブラウザからの応答を SSH 経由で VM に転送し、認証情報を VM に保存します。
+`devvm up` はマシンとネットワークの隔離を両方とも維持し、専用の SSH トンネルで Mac の Gateway に接続します。VM に渡すのは GPT-6.3 Astra と Claude Opus 5.6 だけを使える一時キーです。プロバイダーの認証情報は Mac に残ります。VM 内のエージェントも Mac の利用枠を消費できるため、信頼できるプロジェクトだけで使ってください。
 
-   ```bash
-   omp auth-broker login anthropic --via=example@orb
-   omp auth-broker login openai-codex --via=example@orb
-   ```
+Mac は起動時と約2分ごとに使用率とリセット時刻を送ります。VM の OMP は通常の入力を送る前に、Astra の残量が20%以下で Opus の残量が20%を超えていれば Opus に切り替えます。使用率が欠けているときや、取得から5分以上経ったときは切り替えません。モデルを固定する場合は起動時に `--model` で指定します。
 
-2. OMP でも Antigravity を使う場合だけ、Herdr でプロジェクト VM のペインを開き、次のコマンドを実行します。Gemini を指定して使うときは、当面「本人ログイン」で設定した `agy` を直接起動します。
+`keeping VM settings` と表示された場合、VM の既存のモデル設定か、Codex または Anthropic の OMP ログインを優先しています。どちらも上書きしません。Antigravity を使う場合は、VM の Herdr で `agy` に直接ログインします。
 
-   ```bash
-   omp login antigravity-cli
-   ```
-
-3. **プロジェクト VM** で `omp usage` を実行し、ログインしたサービスの使用率を確認します。VM の新しいペインを開くと、プロンプトにも使用率が表示されます。
-
-OMP を起動していない間に表示が古くなったら、VM で `omp usage` を実行して更新します。
+`devvm down` と削除を承認した `devvm rm` は対象の接続を閉じます。Mac の再起動や通信切断の後は `devvm up` を再実行し、VM の OMP を開き直してください。
 
 ## 普段の開発（プロジェクト VM）
 
@@ -179,6 +170,7 @@ Claude Code で `ask` に指定した操作など、個別に確認が必要な�
 
 | 症状 | 確認すること |
 |---|---|
+| `OMP Gateway unavailable` | Mac の `omp models` と `omp usage`、VM の隔離設定、VM 内の `127.0.0.1` のポート 41875 と 41876 が空いているかを確認し、`devvm up` を再実行します。 |
 | `FAIL agy executable` | VM で `command -v agy` と `agy --version` を確認します。導入済みの版が消えた場合は、対応版の VM 内で `~/dotfiles/scripts/agy-linux` を実行します。 |
 | `FAIL Antigravity login` | `orb` 経由では `agy` 1.6.4 が Herdr でのログインを認識しないことがあります。プロジェクト VM で `env -u SSH_CONNECTION agy login --status` を実行し、未認証なら Herdr で同じ VM にログインします。 |
 | `FAIL Antigravity PreToolUse hook config` または `FAIL Antigravity Playwright config` | VM の `~/.gemini/config/plugins/dotfiles` が `~/dotfiles/antigravity/plugins/dotfiles` を指すか確認します。独自の設定があれば削除せず、差分を確認します。 |

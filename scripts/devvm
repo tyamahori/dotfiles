@@ -22,7 +22,7 @@ fail() {
 usage() {
 	cat >&2 <<-'EOF'
 		usage: devvm base   create the golden VM dev-base
-		       devvm up     create/start this repo's VM, register with Herdr and start Playwright Dashboard
+		       devvm up     create/start this repo's VM, register with Herdr and start OMP Gateway and Dashboard
 		       devvm allow  re-resolve allowed domains and reload the VM's firewall
 		       devvm update apply published dotfiles and update OMP on running managed VMs
 		       devvm doctor [--base]  diagnose a running project VM or dev-base without repairs
@@ -198,6 +198,7 @@ cmd_up() {
 	local root name url browser_url=''
 	root=$(repo_root)
 	name=$(vm_name "$root")
+	[[ $name =~ ^[a-z0-9][a-z0-9-]*$ && $name != "$BASE" ]] || fail "not a project VM: $name"
 	url=$(git -C "$root" remote get-url origin) || fail "the repository has no origin remote"
 	local preset=$DOTFILES_ROOT/tools/playwright/devvm.local/$name
 	if [[ -f $preset ]]; then
@@ -211,6 +212,7 @@ cmd_up() {
 
 	exists "$name" || orb clone "$BASE" "$name"
 	orb start "$name"
+	running_isolated "$name" || fail "$name needs both machine and network isolation"
 	cmd_allow
 	local revision
 	revision=$(published_revision)
@@ -296,6 +298,9 @@ cmd_up() {
 	fi
 
 	echo "devvm: $name is up; repo at ~/project/$name"
+	if ! bash "$DOTFILES_ROOT/scripts/devvm-omp" up "$name"; then
+		echo "devvm: OMP Gateway unavailable; check Mac logins and retry devvm up" >&2
+	fi
 	if bash "$DOTFILES_ROOT/scripts/devvm-dashboard" up "$name"; then
 		echo "devvm: Dashboard https://dashboard.$name.orb.local/"
 	else
@@ -369,7 +374,9 @@ cmd_snapshot() {
 	fi
 }
 
-stop_dashboard() {
+stop_services() {
+	bash "$DOTFILES_ROOT/scripts/devvm-omp" down "$2" ||
+		echo "devvm: warning: could not stop OMP Gateway for $2" >&2
 	bash "$DOTFILES_ROOT/scripts/devvm-dashboard" "$1" "$2" ||
 		echo "devvm: warning: could not clean up Dashboard for $2; check OrbStack" >&2
 }
@@ -378,7 +385,7 @@ cmd_down() {
 	local root name
 	root=$(repo_root)
 	name=$(vm_name "$root")
-	stop_dashboard down "$name"
+	stop_services down "$name"
 	orb stop "$name"
 }
 
@@ -388,7 +395,7 @@ cmd_rm() {
 	name=$(vm_name "$root")
 	read -r -p "Delete VM $name, including uncommitted work in it? [y/N] " answer
 	[[ $answer == [yY] ]] || exit 1
-	stop_dashboard rm "$name"
+	stop_services rm "$name"
 	id=$(herdr machine list --json | jq -r --arg l "$name" '.. | objects | select(.label? == $l) | .id // empty' | head -1)
 	[[ -n $id ]] && herdr machine remove "$id"
 	orb delete -f "$name"

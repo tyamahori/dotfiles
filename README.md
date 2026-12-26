@@ -1216,8 +1216,14 @@ the Mac. In the VM, use the Herdr server, local agent skills and hooks,
 `tsc --lsp --stdio`, `php-check`, `ts-js-check` and isolated headless
 Chromium. A Mac login or an IDE language server does not establish VM access.
 Sign in to Claude, Codex and Antigravity (`agy login --no-browser`) in each
-project VM, never in the template. OMP provider access requires separate setup;
-the diagnostic does not send model requests.
+project VM, never in the template. For OMP, sign in on the Mac. `devvm up`
+connects an unconfigured project VM to a dedicated, loopback-only SSH forward
+to the Mac's OMP Gateway. The VM gets a temporary grant for GPT-6.3 Astra
+and Claude Opus 5.6, not the provider tokens. Any process with access to the
+guest user's files can use that grant. Both isolation settings stay on.
+Existing guest model files or active OMP logins for either provider take
+precedence. See [OMP in the VM](docs/devvm.md#プロジェクト-vm-の-omp-を使う).
+The diagnostic does not send model requests.
 
 `devvm doctor` returns nonzero for missing prerequisites or failed probes.
 It reports files and executables separately from running browser navigation,

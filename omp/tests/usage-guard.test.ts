@@ -1,6 +1,6 @@
 import { afterAll, afterEach, expect, mock, spyOn, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
@@ -135,6 +135,70 @@ function usageHarness(
     widgets,
   };
 }
+
+test("gateway checks fresh Mac quota at each prompt and keeps the current model when usage is unknown", async () => {
+  const runtime = join(fixtureDir, "devvm-omp");
+  const config = join(fixtureDir, "models.yml");
+  mkdirSync(runtime);
+  writeFileSync(join(runtime, "models.yml"), "providers: {}");
+  symlinkSync(join(runtime, "models.yml"), config);
+  const opus = { provider: "anthropic", id: "claude-opus-5-6" };
+  const astra = { provider: "openai-codex", id: "gpt-6.3-astra" };
+  const selected: Model[] = [];
+  const hooks = new Map<string, SessionStart>();
+  const limits = (id: string, usedFraction: number, resetsAt = Date.now() + 60000) => ({
+    id,
+    amount: { usedFraction },
+    window: { resetsAt },
+  });
+  try {
+    installUsageGuard({
+      on: (event, handler) => hooks.set(event, handler as SessionStart),
+      setModel: async (model) => {
+        selected.push(model);
+        return true;
+      },
+    });
+    const before = hooks.get("before_agent_start");
+    if (!before) throw Error("missing preflight");
+    let current = astra;
+    const check = async (used: number, claude: number, age = 0, reset = Date.now() + 60000) => {
+      const reports = [
+        { provider: "openai-codex", fetchedAt: Date.now() - age, limits: [limits("openai-codex:primary", used)] },
+        {
+          provider: "anthropic",
+          fetchedAt: Date.now(),
+          limits: [limits("anthropic:7d", claude, reset), limits("anthropic:7d:fable", 1)],
+        },
+      ];
+      writeFileSync(join(runtime, "usage.json"), JSON.stringify(reports));
+      selected.length = 0;
+      await before(
+        {},
+        {
+          models: {
+            current: () => current,
+            resolve: (id: string) => (id === "anthropic/claude-opus-5-6" ? opus : undefined),
+          },
+        },
+      );
+      return [...selected];
+    };
+    expect(await check(0.79, 0.03)).toEqual([]);
+    for (const used of [0.8, 0.81, 1]) expect(await check(used, 0.03)).toEqual([opus]);
+    expect(await check(1, 0.8)).toEqual([]);
+    expect(await check(1, 0.1, 301000)).toEqual([]);
+    expect(await check(1, 0.1, 0, Date.now() - 1)).toEqual([]);
+    current = opus;
+    expect(await check(1, 0.1)).toEqual([]);
+    rmSync(join(runtime, "usage.json"));
+    await before({}, { models: { current: () => astra, resolve: () => opus } });
+    expect(selected).toEqual([]);
+  } finally {
+    rmSync(config);
+    rmSync(runtime, { recursive: true });
+  }
+});
 
 test("shows one widget line per logged-in Claude organisation, then Codex, Grok and agy", async () => {
   const guard = usageHarness(
@@ -468,17 +532,17 @@ test("a logged-out Claude organisation at low usage does not mask depleted pools
     { provider: "anthropic", account: "oauth|account:a|org:org-gone", limitId: "anthropic:7d", pct: 5 },
     { provider: "openai-codex", limitId: "openai-codex:primary", pct: 99 },
   ]);
-  const local = { provider: "ollama", id: "qwen3.6:35b-mlx" };
+  const rescueModel = { provider: "ollama", id: "qwen3.6:35b-mlx" };
   const guard = usageHarness(
     () => ({ provider: "anthropic", id: "claude-sonnet-5" }),
-    (spec) => (spec === "ollama/qwen3.6:35b-mlx" ? local : undefined),
+    (spec) => (spec === "ollama/qwen3.6:35b-mlx" ? rescueModel : undefined),
   );
   const fetch = blockNetwork();
   fetch.mockResolvedValue(new Response(JSON.stringify({ models: [{ name: "qwen3.6:35b-mlx" }] })));
 
   await guard.sessionStart();
 
-  expect(guard.selected).toEqual([local]);
+  expect(guard.selected).toEqual([rescueModel]);
 });
 
 // Ollama's own parsing: no scheme means http and port 11434; an explicit http:// keeps port 80.

@@ -146,6 +146,7 @@ function releaseFixture(home: string) {
   writeFileSync(join(cwd, "scripts/locked-deps"), "");
   writeFileSync(join(cwd, "scripts/devvm-apply"), "");
   symlinkSync(join(import.meta.dir, "devvm-dashboard"), join(cwd, "scripts/devvm-dashboard"));
+  writeFileSync(join(cwd, "scripts/devvm-omp"), 'echo "$1 $2" >> "$HOME/gateway"');
   writeFileSync(join(cwd, "herdr/devvm.service"), "");
   const commit = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "--allow-empty"];
   expect(run(...commit, "-qm", "published").exitCode).toBe(0);
@@ -226,6 +227,28 @@ esac`,
   }
 });
 
+test.each(["isolated", "isolate_network"])("up refuses a VM without %s before provisioning", (flag: string) => {
+  const home = mkdtempSync(join(tmpdir(), "devvm-"));
+  try {
+    const { run, stub } = releaseFixture(home);
+    expect(run("git", "remote", "add", "origin", "https://example.invalid/repo").exitCode).toBe(0);
+    const config = { isolated: true, isolate_network: true, [flag]: false };
+    stub(
+      "orb",
+      `case "$1" in
+  info|start) exit 0 ;;
+  list) echo '[{"name":"example","state":"running","config":${JSON.stringify(config)}}]' ;;
+  *) touch "$HOME/provisioned"; exit 1 ;;
+esac`,
+    );
+    expect(run(devvm, "up").exitCode).toBe(1);
+    expect(existsSync(join(home, "provisioned"))).toBe(false);
+    expect(existsSync(join(home, "gateway"))).toBe(false);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test("up needs no SonarQube token; allow grants only explicit exceptions in both firewall chains", () => {
   const home = mkdtempSync(join(tmpdir(), "devvm-"));
   try {
@@ -241,6 +264,7 @@ test("up needs no SonarQube token; allow grants only explicit exceptions in both
       "orb",
       `case "$1" in
   info|start) exit 0 ;;
+  stop) [[ $(tail -1 "$HOME/gateway") == 'down example' ]] ;;
   list) echo '[{"name":"example","state":"running","config":{"isolated":true,"isolate_network":true}}]' ;;
   config) echo 192.0.2.0/24 ;;
   run)
@@ -271,6 +295,8 @@ esac`,
       expect(body).toContain("ip daddr { 192.0.2.5 } accept");
       expect(body).toContain("ip daddr { 192.0.2.0/24, 0.250.250.254 } drop");
     }
+    expect(run(devvm, "down").exitCode).toBe(0);
+    expect(readFileSync(join(home, "gateway"), "utf8")).toBe("up example\ndown example\n");
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

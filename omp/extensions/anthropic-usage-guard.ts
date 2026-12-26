@@ -3,7 +3,8 @@
 // Anthropic 7日枠（モデル別枠 anthropic:7d:fable などを含む）の reserve 到達時の
 // Codex 切替は、omp 本体の usage-aware fallback が担う（Claude の
 // scopeLimitsForReserve が共通枠と現在モデルの family/tier 枠を見る）。
-// この extension は本体に無い部分だけを補う。
+// devvm の Gateway は API キー扱いで本体の事前切替対象外。Mac の使用率と
+// モデル制限を使い、既定の Astra から Opus への切替だけをここで補う。
 //
 // 1. Codex 週次枠（openai-codex:primary）の残量が20%以下になったら通知する。
 //    切替はしない: omp 本体の usage-aware fallback が
@@ -24,7 +25,8 @@
 // 一度通知/退避した後は、その枠が閾値を下回るまで再発火しない。
 
 import { Database } from "bun:sqlite";
-import { join } from "node:path";
+import { lstatSync, readFileSync, readlinkSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { getAgentDir } from "@oh-my-pi/pi-utils";
 import { type HasUiNotify, safeNotify } from "../lib/ui.ts";
 
@@ -55,6 +57,7 @@ const DEPLETED_PCT = 98;
 type Model = { provider?: string; id?: string };
 
 type Ctx = HasUiNotify & {
+  agent?: { kind: string };
   ui?: {
     setWidget?: (key: string, content?: string[], opts?: { placement?: "aboveEditor" | "belowEditor" }) => void;
   };
@@ -175,7 +178,7 @@ type UsageRow = {
   provider: string;
   accountKey: string;
   /** Anthropic の組織種別。ログアウト済みの組織は gone、他 provider は null。 */
-  kind: "personal" | "team" | "gone" | null;
+  kind: "personal" | "team" | "gone" | "gateway" | null;
   limitId: string;
   pct: number;
   resetsAt: number | null;
@@ -314,6 +317,11 @@ function agyLine(rows: UsageRow[]): string | null {
  *  その端末の OMP にログインしていない組織の行は出さない。 */
 function buildUsageLines(rows: UsageRow[]): string[] {
   const lines = [claudeLine(rows, "personal"), claudeLine(rows, "team")];
+  const shared = limitParts(
+    rows.filter((r) => r.kind === "gateway"),
+    CLAUDE_LIMITS,
+  );
+  if (shared.length) lines.push(`\x1b[38;5;208m${ICONS.claude}\x1b[39m  Mac  ${shared.join(" ")}`);
   // Codex の spark:* は補助枠で常時ほぼ0%のうえ意味が不明瞭なのでノイズとして省く。
   // guard の判定も primary（週次）だけを使っている。Grok は Build/API 別枠も
   // あるが、Sheprd の Weekly と同じ全体クレジット枠だけを出す。
@@ -373,9 +381,108 @@ class ThresholdLatch {
   }
 }
 
+type GatewayReport = { provider: string; fetchedAt: number; limits: UsageLimit[] };
+
+function gatewaySnapshot(): string | undefined {
+  const file = join(getAgentDir(), "models.yml");
+  if (!lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) return;
+  const target = readlinkSync(file);
+  if (target.endsWith("/devvm-omp/models.yml")) return join(dirname(target), "usage.json");
+}
+
+function validMeter(limit: UsageLimit, now: number): boolean {
+  const used = limit.amount.usedFraction;
+  const reset = limit.window.resetsAt;
+  if (!Number.isFinite(used) || used < 0 || used > 1) return false;
+  return reset == null ? used === 0 : Number.isFinite(reset) && reset > now;
+}
+
+function gatewayReports(path: string): GatewayReport[] {
+  try {
+    const now = Date.now();
+    const reports: GatewayReport[] = JSON.parse(readFileSync(path, "utf8"));
+    return reports.filter(
+      (r) =>
+        Number.isFinite(r.fetchedAt) &&
+        r.fetchedAt <= now &&
+        now - r.fetchedAt < CHECK_INTERVAL_MS &&
+        r.limits.every((limit) => validMeter(limit, now)),
+    );
+  } catch {
+    // A tunnel can disappear between inputs. Missing usage never means a full pool.
+    return [];
+  }
+}
+
+function gatewayLoad(reports: GatewayReport[], provider: string, required: string): number | undefined {
+  const limits = reports.find((report) => report.provider === provider)?.limits;
+  if (!limits?.some((limit) => limit.id === required)) return;
+  return Math.max(
+    ...limits.filter((limit) => limit.id !== "anthropic:7d:fable").map((limit) => limit.amount.usedFraction),
+  );
+}
+
+function shouldSwitchToOpus(reports: GatewayReport[]) {
+  const codex = gatewayLoad(reports, "openai-codex", "openai-codex:primary");
+  const claude = gatewayLoad(reports, "anthropic", "anthropic:7d");
+  const threshold = 1 - USAGE_RESERVE_PCT / 100;
+  return codex !== undefined && claude !== undefined && codex >= threshold && claude < threshold;
+}
+
+function registerGateway(pi: ExtensionHandlerApi, path: string) {
+  for (const id of ["openai-codex", "anthropic"]) {
+    pi.registerProvider?.(id, {
+      usage: {
+        id,
+        cacheVersion: 302,
+        async fetchUsage() {
+          return gatewayReports(path).find((r) => r.provider === id) ?? null;
+        },
+      },
+    });
+  }
+  const pinned = process.argv.some((arg, i, args) => {
+    const spec = arg === "--model" ? args[i + 1] : arg.match(/^--model=(.+)$/)?.[1];
+    return spec && spec !== "@default";
+  });
+  if (pinned) return;
+  pi.on("before_agent_start", async (_event, ctx) => {
+    if (!ctx?.models || ctx.agent?.kind === "sub") return;
+    const current = ctx.models.current();
+    if (current && `${current.provider}/${current.id}` === "openai-codex/gpt-6.3-astra") {
+      await switchIfNeeded(ctx);
+    }
+  });
+
+  async function switchIfNeeded(ctx: Ctx) {
+    if (!shouldSwitchToOpus(gatewayReports(path))) return;
+    const target = await ctx.models?.resolve("anthropic/claude-opus-5-6");
+    if (target && (await pi.setModel(target))) safeNotify(ctx, "devvm: Codex の残量が少ないため Opus に切り替えました");
+  }
+}
+
+function gatewayRows(path: string, rows: UsageRow[]): UsageRow[] {
+  const local = rows.filter((r) => r.provider !== "openai-codex" && r.provider !== "anthropic");
+  for (const { provider, limits } of gatewayReports(path)) {
+    for (const limit of limits) {
+      local.push({
+        provider,
+        kind: "gateway",
+        accountKey: "gateway",
+        limitId: limit.id,
+        pct: limit.amount.usedFraction * 100,
+        resetsAt: limit.window.resetsAt ?? null,
+      });
+    }
+  }
+  return local;
+}
+
 export default function (pi: ExtensionHandlerApi): void {
   pi.setLabel?.("Usage Guard");
   pi.registerProvider?.(AGY_PROVIDER, { usage: agyUsageProvider });
+  const gateway = gatewaySnapshot();
+  if (gateway) registerGateway(pi, gateway);
 
   let inflight = false;
   const codexReserve = new ThresholdLatch(100 - USAGE_RESERVE_PCT);
@@ -410,6 +517,7 @@ export default function (pi: ExtensionHandlerApi): void {
   async function check(ctx: Ctx | undefined): Promise<void> {
     if (!ctx || (!ctx.hasUI && !ctx.models)) return;
     const rows = latestUsageRows();
+    if (gateway) return updateWidget(ctx, gatewayRows(gateway, rows ?? []));
     updateWidget(ctx, rows ?? []);
     if (!rows || inflight || !ctx.models) return;
     inflight = true;

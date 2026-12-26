@@ -1,0 +1,12 @@
+#!/bin/bash
+# Keep the broker out of project working directories and their environment.
+set -euo pipefail
+umask 077
+export PATH="$HOME/.orbstack/bin:$HOME/.bun/bin:$HOME/.local/bin:$HOME/.local/state/nix/profiles/dotfiles/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+[[ $# == 2 && ($1 == up || $1 == down) && $2 =~ ^[a-z0-9][a-z0-9-]*$ && $2 != dev-base ]] || exit 2
+script=$(cd "$(dirname "$0")" && pwd -P)/devvm-omp.ts
+state=$HOME/.cache/devvm/omp
+mkdir -p "$state"
+cd "$state"
+exec lockf -t 45 "$state/control.lock" env -i HOME="$HOME" PATH="$PATH" SHELL=/bin/sh \
+	bun run --no-install "$script" "$@"
