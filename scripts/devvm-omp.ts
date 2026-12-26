@@ -212,7 +212,9 @@ class Project {
     const signal = createInterface({ input: ssh.stdout })[Symbol.asyncIterator]();
     if ((await line(signal)) !== "connected") throw Error("forward");
     this.stage = "model catalog";
-    if ((await this.send(`${key}\n`)) !== "ready") throw Error("catalog");
+    const catalog = await this.send(`${key}\n`);
+    if (catalog === "local-login") return catalog;
+    if (catalog !== "ready") throw Error("catalog");
     this.stage = "usage sync";
     return "connected";
   }
@@ -233,7 +235,10 @@ async function request(action: string, name: string) {
   try {
     if (!current) {
       const status = await project.connect();
-      if (status !== "connected") return `keeping VM settings (${status})`;
+      if (status !== "connected") {
+        project.close();
+        return `keeping VM settings (${status})`;
+      }
     }
     return await project.synchronize(await snapshot());
   } catch {

@@ -26,22 +26,26 @@ check_profile() {
 	if [[ -f $agent/agent.db ]]; then
 		logins=$("$bin/sqlite3" -readonly -cmd '.timeout 2000' "$agent/agent.db" "SELECT DISTINCT provider FROM auth_credentials WHERE disabled_cause IS NULL")
 	fi
-	if grep -qxE 'anthropic|openai-codex' <<<"$logins"; then
-		if managed; then rm "$models"; fi
-		echo local-login
-		exit 0
-	fi
+	if grep -qxE 'anthropic|openai-codex' <<<"$logins"; then keep_logins; fi
+}
+keep_logins() {
+	if managed; then rm "$models"; fi
+	echo local-login
+	exit 0
 }
 # A VM login to any other provider replaces only that provider's Mac route.
 configure() {
-	local provider
+	local provider routed=
 	{
 		echo 'providers:'
 		for provider in $providers; do
-			grep -qxF "$provider" <<<"$logins" ||
-				printf '  %s:\n    transport: pi-native\n    apiKey: "%s"\n    baseUrl: %s\n' "$provider" "$key" "$url"
+			grep -qxF "$provider" <<<"$logins" && continue
+			routed=1
+			printf '  %s:\n    transport: pi-native\n    apiKey: "%s"\n    baseUrl: %s\n' "$provider" "$key" "$url"
 		done
 	} >models.tmp
+	# OMP rejects an empty `providers:`, and there is nothing left to share.
+	[[ -n $routed ]] || keep_logins
 	cmp -s models.tmp models.yml || mv models.tmp models.yml
 }
 check_profile
@@ -94,11 +98,13 @@ awk -v user="$(id -un)" '{print user,$2}' host-key.pub
 read -r key
 [[ $key =~ ^[a-f0-9]{64}$ ]]
 url=http://127.0.0.1:41876
-# The gateway lists only models this key may call and the Mac can serve.
+# The gateway lists only models this key may call and the Mac can serve. Route just
+# the providers that devvm-omp-models.ts shares; antigravity-cli stays on the VM's agy.
 providers=$(printf 'header = "Authorization: Bearer %s"\n' "$key" |
 	curl -q -K - --noproxy '*' -fsS --retry 2 --retry-connrefused --max-time 5 "$url/v1/models" |
-	"$bin/jq" -er '[.data[].owned_by] | unique | join(" ")')
-[[ $providers =~ ^[a-z0-9-]+( [a-z0-9-]+)*$ ]] || exit 1
+	"$bin/jq" -r '[.data[].owned_by | select(IN("anthropic", "google-ai-ultra", "openai-codex", "xai-oauth"))]
+		| unique | join(" ")')
+[[ -n $providers ]] || exit 1
 configure
 ln -sT "$runtime/models.yml" "$models"
 echo ready

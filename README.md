@@ -1218,11 +1218,17 @@ Chromium. A Mac login or an IDE language server does not establish VM access.
 Sign in to Claude, Codex and Antigravity (`agy login --no-browser`) in each
 project VM, never in the template. For OMP, sign in on the Mac. `devvm up`
 connects an unconfigured project VM to a dedicated, loopback-only SSH forward
-to the Mac's OMP Gateway. The VM gets a temporary grant for GPT-6.3 Astra
-and Claude Opus 5.6, not the provider tokens. Any process with access to the
-guest user's files can use that grant. Both isolation settings stay on.
-Existing guest model files or active OMP logins for either provider take
-precedence. See [OMP in the VM](docs/devvm.md#プロジェクト-vm-の-omp-を使う).
+to the Mac's OMP Gateway. The VM gets a temporary grant, not the provider
+tokens, for the Codex, Anthropic, Google AI Ultra and xAI models that the Mac's
+`omp/config.yml` names. Any process with access to the guest user's files can
+use that grant. Both isolation settings stay on. The Mac's `agy` is never
+shared: sign in to it in each VM, and run `/login antigravity-cli` in the VM's
+OMP to use it as a fallback there. An existing guest model file, or an active
+guest OMP login to Codex or Anthropic, keeps the VM off the Gateway. A guest
+login to Google AI Ultra or xAI replaces only that provider. After changing
+the grant or a Mac login, run `devvm down` and `devvm up` for the VM. After
+updating `scripts/devvm-omp*`, first run `devvm down` for every connected VM.
+See [OMP in the VM](docs/devvm.md#プロジェクト-vm-の-omp-を使う).
 The diagnostic does not send model requests.
 
 `devvm doctor` returns nonzero for missing prerequisites or failed probes.
