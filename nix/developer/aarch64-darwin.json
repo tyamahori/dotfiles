@@ -6,7 +6,7 @@
   "gitleaks": { "version": "8.30.1", "hash": "sha256-tAqwrlXFBZY+Nl8nGo04Ru+8FwqhfyYH8T32EKmutqU=", "url": "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_darwin_arm64.tar.gz" },
   "hunk": { "version": "0.26.0", "hash": "sha256-pURE5Nr62+Y+8iIaTZGsrdn/n/Zxcb7IimvS9nuNVUM=", "url": "https://github.com/modem-dev/hunk/releases/download/v0.26.0/hunkdiff-darwin-arm64.tar.gz" },
   "jj": { "version": "0.48.0", "hash": "sha256-sHwIuzmQZrSZcyLzaKK1XAyskE4gAnos2LoNu8ymXt4=", "url": "https://github.com/jj-vcs/jj/releases/download/v0.48.0/jj-v0.48.0-aarch64-apple-darwin.tar.gz" },
-  "pnpm": { "version": "12.30.1", "hash": "sha256-sSJoDNKgxieFZ9AzGDSNS8cjb1nVG06HXuQzOGpt90c=", "url": "https://github.com/pnpm/pnpm/releases/download/v12.30.1/pnpm-darwin-arm64.tar.gz" },
+  "pnpm": { "version": "12.31.0", "hash": "sha256-yBY9SFZxanvUDABIkB1iA+E52mK8ETM5GC/f3u2ScPk=", "url": "https://github.com/pnpm/pnpm/releases/download/v12.31.0/pnpm-darwin-arm64.tar.gz" },
   "pyright": { "version": "1.1.415", "hash": "sha256-C8JTkD2Co4sd7pzabBe45sWLgL/rowBpfGrHgxVXvLs=" },
   "tsc": { "version": "7.1.2", "hash": "sha512-ROVgh8dtipoZEPF/9iT0KXjmSYYqEvJkE0lZ04hCOXuJM7aaZk/cqorkjTTxTg5flNNmgTkinIMKLso7xsqQAA==", "url": "https://registry.npmjs.org/@typescript/typescript-darwin-arm64/-/typescript-darwin-arm64-7.1.2.tgz" },
   "uv": { "version": "0.14.0", "hash": "sha256-nymj8ir/dxy1aV614/d+NZF35tCeoCeLCqOSjsa2P7E=", "url": "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-aarch64-apple-darwin.tar.gz" },
