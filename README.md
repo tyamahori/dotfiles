@@ -347,30 +347,49 @@ each section. Edit the reference file to change those procedures.
 
 Run `./scripts/srt-setup` to install just the locked runtime and launchers.
 `srt --version` checks the upstream CLI. Plain `srt` uses its own settings;
-it does **not** apply the OMP isolation below.
+it does **not** apply the isolation below.
 
 In the root of a **disposable, trusted Git repository with no remotes or
-sensitive files**, run `omp-srt 'Run sh check.sh and report failures'`
-if the project has a shell test script named `check.sh`.
-Add `--json` before the prompt for OMP events. The agent can edit and commit
-in that directory. Use a separate copy, not a linked worktree. Regular `omp`
-is unchanged. Keep the checkout outside `/tmp` and `/var/tmp` (including
-`/private/tmp` and `/private/var/tmp`). OMP excludes those directories from
-automatic tracking of files written directly by Python.
+sensitive files**, run e.g. `claude-srt 'Run sh check.sh and report failures'`.
+All five commands take one prompt, optionally preceded by `--json` for
+the client's JSON output. They can run commands, edit files and commit.
+Use a separate copy, not a linked worktree. The regular CLIs are unchanged.
 
-Each run uses a temporary home and private daemon socket, the Nix profile's
-Git, and a local bridge to `omp auth-gateway stdio`. The agent gets a short-lived
-inference token, not the host's provider credentials. Prompts and file content
-can reach the model. The bridge pins `openai-codex/gpt-6.3-astra` independently
-of the regular OMP roles, caps requests at 14 and sets OMP's time limit to
-180 seconds. The sandbox does not inherit your development PATH or runtimes
-under your home directory. Use a VM for untrusted code.
+| Command | Client inside srt | Model requested through the host's `omp auth-gateway stdio` |
+| --- | --- | --- |
+| `omp-srt` | OMP | `openai-codex/gpt-6.3-astra` |
+| `claude-srt` | Claude Code | `anthropic/claude-opus-5-6` |
+| `codex-srt` | Codex CLI | `openai-codex/gpt-6.3-astra` |
+| `grok-srt` | Grok Build | `xai-oauth/grok-4.7` |
+| `antigravity-srt` | OMP | `antigravity-cli/gemini-4-neon` |
 
-Python eval calls such as `await commit.draft()` use a private Unix socket.
-Only `omp-srt` loads the adapter for OMP 19.8.14. It leaves the TCP listener
-blocked and does not grant access to other localhost services. After an OMP
-update, run `node --test tools/srt/sandbox.test.mjs` from dotfiles to check
-Python tool calls, Git and refused operations without calling a model.
+`antigravity-srt` uses Gemini through OMP, **not the agy client**. Even
+`agy --no-server` needs a TCP listener, which stays blocked. This is an
+exception to the [usual direct agy workflow](docs/omp.md). The offline
+tests check routing, not whether the Gemini provider currently responds.
+Codex uses the outer srt sandbox instead of nesting a second macOS sandbox.
+Sign in to the corresponding provider in OMP on the host. The client gets
+a temporary inference token, not the provider credentials. Prompts, file
+contents and tool results can reach the model. Each run has a temporary
+home, private sockets, a 14-request cap and a 195-second client timeout.
+OMP also limits its turn to 180 seconds.
+
+The sandbox uses the dotfiles Nix profile (including Git, jq, ripgrep,
+Go, PHP, TypeScript and linters) and read-only access to installed tools
+such as Node, npm, Bun, uv-managed Python, the TypeScript language server,
+`ts-js-check` and `php-check`. Inside srt, `php-check` runs PHPStan and
+Rector with `--debug` to avoid TCP listeners for parallel workers. The sandbox does
+not inherit the host PATH, package caches, logins or shell settings.
+Tools that need downloads, host services or credentials may not work.
+Use a VM for untrusted code.
+
+Keep OMP work outside `/tmp` and `/var/tmp` (including `/private/tmp` and
+`/private/var/tmp`): OMP excludes those directories from automatic tracking
+of files written directly by Python. Both OMP-based commands load the
+OMP 19.8.14 adapter for Python eval calls such as `await commit.draft()`
+over a private Unix socket. After updating clients, run
+`node --test tools/srt/*.test.mjs` from dotfiles to check the real clients,
+tool execution and refused operations without calling external models.
 
 ### Playwright CLI and MCP
 

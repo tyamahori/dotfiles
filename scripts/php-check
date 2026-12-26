@@ -128,7 +128,7 @@ try {
             }
             $command = [...$command, ...($paths ??= sources())];
         }
-        $command ??= fallback($check, $project, $paths ??= sources());
+        $command ??= fallback($check, $project, check_targets($check, $paths ??= sources()));
         fwrite(STDERR, "php-check: $check ($owner) " . implode(' ', $command) . "\n");
         if ($command[0] !== 'composer' && !is_executable($command[0])) {
             throw new RuntimeException("Missing {$command[0]}; install the corresponding Composer dependencies.");

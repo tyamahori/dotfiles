@@ -1,8 +1,9 @@
 import { execFile } from "node:child_process";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { promisify } from "node:util";
+import { toolchain } from "./toolchain.mjs";
 
 const execute = promisify(execFile);
 const runtime = join(import.meta.dirname, "node_modules/@anthropic-ai/sandbox-runtime/dist/cli.js");
@@ -15,7 +16,7 @@ function stageBridge(root) {
   return dir;
 }
 
-export function sandbox(root, port) {
+function checkout() {
   const repo = realpathSync(".");
   if (process.platform !== "darwin" || !existsSync("/usr/bin/sandbox-exec")) throw new Error("macOS required");
   const homePath = realpathSync(homedir());
@@ -27,25 +28,33 @@ export function sandbox(root, port) {
   ) {
     throw new Error("run in a disposable Git root, not a linked worktree or home directory");
   }
-  // Resolve the store path before hiding /Users. Apple's /usr/bin/git writes an xcrun cache outside the sandbox.
-  const git = realpathSync(join(homedir(), ".local/state/nix/profiles/dotfiles/bin/git"));
-  if (!git.startsWith("/nix/store/")) throw new Error("Nix Git required");
+  return repo;
+}
+
+export function sandbox(root, port, client = "omp") {
+  const repo = checkout();
+  const tools = toolchain(root, client);
   const home = join(root, "home");
   const daemon = join(root, "daemon");
   const tmp = join(home, "tmp");
   const agent = join(home, ".omp/agent");
   for (const dir of [daemon, tmp, agent]) mkdirSync(dir, { recursive: true });
   const paths = [{ path: repo, literal: true }, home, daemon];
-  const bridge = stageBridge(root);
+  const bridge = client === "omp" || client === "antigravity" ? stageBridge(root) : undefined;
+  const sockets = [daemon];
+  if (client === "grok") sockets.push(join(home, ".grok/agent-host"));
   const policy = {
     filesystem: {
       denyRead: ["/Users", "/Volumes", "/private/var/folders", "/private/var/root", "/private/tmp", "/private/var/tmp"],
-      allowRead: [...paths, bridge],
+      allowRead: [...paths, ...tools.read, ...(bridge ? [bridge] : [])],
       allowWrite: paths,
       denyWrite: ["/tmp/claude"],
     },
-    network: { allowedDomains: [], deniedDomains: ["*"], allowLocalPorts: [port], allowUnixSockets: [daemon] },
+    network: { allowedDomains: [], deniedDomains: ["*"], allowLocalPorts: [port], allowUnixSockets: sockets },
   };
+  // PHPStan enables OPcache for CLI; keep its lock out of the host's /tmp.
+  const phpIni = join(root, "bin/php.ini");
+  writeFileSync(phpIni, `opcache.lockfile_path="${tmp}"\n`, { flag: "wx" });
   const settings = join(root, "policy.json");
   writeFileSync(settings, JSON.stringify(policy), { flag: "wx", mode: 0o400 });
   const env = {
@@ -53,7 +62,9 @@ export function sandbox(root, port) {
     TMPDIR: tmp,
     SHELL: "/bin/bash",
     LANG: "en_US.UTF-8",
-    PATH: `${dirname(git)}:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin`,
+    PATH: tools.path,
+    PHPRC: phpIni,
+    PHP_CHECK_SERIAL: "1",
     PI_CODING_AGENT_DIR: agent,
     OMP_DAEMON_DIR: daemon,
     PYTHONPATH: bridge,
@@ -65,12 +76,12 @@ export function sandbox(root, port) {
     GIT_COMMITTER_NAME: "Sandbox Trial",
     GIT_COMMITTER_EMAIL: "trial@example.invalid",
   };
-  function run(args, key) {
+  function run(args, extra = {}) {
     const child = ["/bin/bash", "-c", 'export TMPDIR="$HOME/tmp"; exec "$@" </dev/null', "srt", ...args];
-    const options = { cwd: repo, env: { ...env, SRT_INFERENCE_KEY: key }, timeout: 195000, maxBuffer: 8 * 1024 * 1024 };
+    const options = { cwd: repo, env: { ...env, ...extra }, timeout: 195000, maxBuffer: 8 * 1024 * 1024 };
     return forwardSignals(execute(process.execPath, [runtime, "-s", settings, "--", ...child], options));
   }
-  return { agent, run, extension: join(bridge, "python-bridge.mjs") };
+  return { home, daemon, agent, run, extension: bridge && join(bridge, "python-bridge.mjs") };
 }
 
 // Wait for srt to shut its child down before the launcher removes the temporary home.

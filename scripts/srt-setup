@@ -21,4 +21,6 @@ link() {
 	ln -s "$source" "$target"
 }
 link "$tools/node_modules/.bin/srt" srt
-link "$tools/omp-srt.mjs" omp-srt
+for client in omp claude codex antigravity grok; do
+	link "$tools/omp-srt.mjs" "$client-srt"
+done

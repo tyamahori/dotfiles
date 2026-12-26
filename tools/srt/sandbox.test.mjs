@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { gateway } from "./gateway.mjs";
@@ -18,6 +19,62 @@ test("the host rejects unauthenticated and non-chat requests without starting in
   assert.equal((await fetch(url, { method: "POST" })).status, 403);
   assert.equal((await fetch(`${url}/other`, { method: "POST", headers })).status, 403);
   assert.equal((await fetch(url, { method: "POST", headers, body: "{}" })).status, 400);
+});
+
+test("each client refuses wrong credentials, alternate routes and provider overrides", async (t) => {
+  for (const client of ["claude", "codex", "grok", "antigravity"]) {
+    const bridge = await gateway(import.meta.dirname, client, () => assert.fail("unexpected inference"));
+    t.after(bridge.close);
+    const path = { claude: "messages", codex: "responses" }[client] ?? "chat/completions";
+    const base = `http://127.0.0.1:${bridge.port}/v1/`;
+    const headers = client === "claude" ? { "x-api-key": bridge.key } : { authorization: `Bearer ${bridge.key}` };
+    const body = JSON.stringify({ model: "other", stream: true, input: [], messages: [] });
+    assert.equal((await fetch(base + path, { method: "POST", body })).status, 403);
+    assert.equal((await fetch(`${base}usage`, { method: "POST", headers, body })).status, 403);
+    assert.equal((await fetch(base + path, { method: "POST", headers, body })).status, 400);
+  }
+});
+
+test("dotfiles tools run without access to the host home, tool writes or inherited paths", {
+  skip: process.platform !== "darwin",
+}, async (t) => {
+  const cwd = process.cwd();
+  const root = mkdtempSync("/private/tmp/srt-tools-");
+  const repo = join(root, "repo");
+  const sentinel = join(import.meta.dirname, "../../.agent-msgs/scratch");
+  mkdirSync(sentinel, { recursive: true });
+  const privateDir = mkdtempSync(join(sentinel, "srt-private-"));
+  const file = join(privateDir, "private");
+  t.after(() => {
+    process.chdir(cwd);
+    rmSync(root, { recursive: true, force: true });
+    rmSync(privateDir, { recursive: true, force: true });
+  });
+  writeFileSync(file, "synthetic");
+  execFileSync("git", ["init", "-q", repo]);
+  process.chdir(repo);
+  const { run } = sandbox(root, 12345);
+  const script = `set -euo pipefail
+    [[ "$HOME" != "$1" ]]
+    if cat "$2" 2>/dev/null || (echo changed >"$2") 2>/dev/null; then exit 31; fi
+    if ls "$1/.local/bin" >/dev/null 2>&1 || touch "$(dirname "$(command -v bun)")/extra" 2>/dev/null; then exit 32; fi
+    go version >/dev/null
+    for cmd in node npm pnpm bun tsc rg jq uv php biome oxlint ruff typescript-language-server; do
+      "$cmd" --version >/dev/null || { echo "$cmd failed" >&2; exit 33; }
+    done
+    echo 'export const x = 42;' > demo.js
+    ts-js-check --changed >&2
+    printf '%s\\n' '<?php' '' 'declare(strict_types=1);' '' 'echo 42;' > demo.php
+    php-check --changed >&2
+    mkdir -p vendor/bin
+    ln -s "$3" vendor/bin/phpstan
+    echo '{"scripts":{"analyse":"vendor/bin/phpstan analyse --level=5"}}' > composer.json
+    php-check --changed phpstan >&2
+    uv run --offline --no-project --no-python-downloads python -c 'import json; print(json.dumps({"answer":42}))' | jq .answer`;
+  const phpstan = join(import.meta.dirname, "../php/vendor/bin/phpstan");
+  const result = await run(["/bin/bash", "-c", script, "check", homedir(), file, phpstan]);
+  assert.equal(result.stdout.trim(), "42");
+  assert.equal(readFileSync(file, "utf8"), "synthetic");
 });
 
 test("Git and private IPC work but other files and local services stay out of reach", {

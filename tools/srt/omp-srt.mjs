@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
+import { clients } from "./clients.mjs";
 import { gateway, omp } from "./gateway.mjs";
 import { sandbox } from "./sandbox.mjs";
 
@@ -23,13 +24,19 @@ function configure(agent, port) {
   return model;
 }
 
+const command = basename(process.argv[1], ".mjs");
+
 function parseArgs(args) {
+  const client = command.replace(/-srt$/, "");
+  if (client !== "omp" && client !== "antigravity" && !Object.hasOwn(clients, client)) {
+    throw new Error("unknown sandbox launcher");
+  }
   const json = args[0] === "--json";
   if (json) args.shift();
   if (args.length !== 1 || !args[0].trim() || args[0].startsWith("-")) {
-    throw new Error("usage: omp-srt [--json] 'prompt' (disposable Git root only)");
+    throw new Error(`usage: ${command} [--json] 'prompt' (disposable Git root only)`);
   }
-  return { prompt: args[0], json };
+  return { client, prompt: args[0], json };
 }
 
 function printOutput({ stdout, stderr }, key) {
@@ -37,10 +44,15 @@ function printOutput({ stdout, stderr }, key) {
   if (stderr) process.stderr.write(stderr.replaceAll(key, "[redacted]"));
 }
 
-export async function runTrial(root, bridge, { prompt, json }) {
-  const { agent, run, extension } = sandbox(root, bridge.port);
-  const repo = await run(["git", "remote"]);
+export async function runTrial(root, bridge, options) {
+  const { client = "omp", prompt, json } = options;
+  const box = sandbox(root, bridge.port, client);
+  const repo = await box.run(["git", "remote"]);
   if (repo.stdout.trim()) throw new Error("refusing a repository with remotes");
+  if (Object.hasOwn(clients, client)) {
+    return clients[client](box, `http://127.0.0.1:${bridge.port}`, bridge.key, options);
+  }
+  const { agent, run, extension } = box;
   const model = configure(agent, bridge.port);
   return run(
     [
@@ -69,7 +81,7 @@ export async function runTrial(root, bridge, { prompt, json }) {
       "-p",
       prompt,
     ],
-    bridge.key,
+    { SRT_INFERENCE_KEY: bridge.key },
   );
 }
 
@@ -79,7 +91,7 @@ async function main(args) {
   const root = mkdtempSync("/private/tmp/omp-srt-");
   let bridge;
   try {
-    bridge = await gateway(root);
+    bridge = await gateway(root, options.client);
     const result = await runTrial(root, bridge, options);
     printOutput(result, bridge.key);
   } catch (err) {
@@ -94,7 +106,7 @@ async function main(args) {
 
 if (import.meta.main) {
   main(process.argv.slice(2)).catch((err) => {
-    console.error(`omp-srt: ${err.message}`);
+    console.error(`${command}: ${err.message}`);
     process.exitCode = 1;
   });
 }

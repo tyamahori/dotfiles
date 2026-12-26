@@ -65,14 +65,23 @@ function checkScript(array $scripts, string $tool, array $paths): ?array
         if (! $check) {
             continue;
         }
-        $run = ['composer', 'run-script', '--no-interaction', $name];
-        if ($paths === []) {
-            return $run;
-        }
-        require_appendable_script($name, $tool, $args);
-        return [...$run, '--', ...check_targets($tool, $paths)];
+        return composer_check($name, $tool, $args, $paths);
     }
     return null;
+}
+
+/**
+ * @param list<string> $paths
+ * @return list<string>
+ */
+function composer_check(string $name, string $tool, string $args, array $paths): array
+{
+    if ($paths !== []) {
+        require_appendable_script($name, $tool, $args);
+    }
+    $run = ['composer', 'run-script', '--no-interaction', $name];
+    $targets = check_targets($tool, $paths);
+    return $targets === [] ? $run : [...$run, '--', ...$targets];
 }
 
 // Composer appends paths, so any existing positional target would widen the check.
@@ -104,6 +113,10 @@ function require_appendable_script(string $name, string $tool, string $args): vo
  */
 function check_targets(string $tool, array $paths): array
 {
+    // Both tools open a TCP listener for parallel workers, even for one file.
+    if (getenv('PHP_CHECK_SERIAL') === '1' && in_array($tool, ['phpstan', 'rector'], true)) {
+        return ['--debug', ...$paths];
+    }
     // Explicit paths otherwise override the project's PHP CS Fixer Finder exclusions.
     return $tool === 'php-cs-fixer' && $paths !== [] ? ['--path-mode=intersection', ...$paths] : $paths;
 }
