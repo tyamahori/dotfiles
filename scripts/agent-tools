@@ -19,7 +19,6 @@ link_gwscli() {
 
 # Package managers update the CLIs, but not their bundled agent skills.
 if [[ $(uname) == Darwin ]]; then
-	"$REPO_ROOT/scripts/srt-setup"
 	profile_bin="$HOME/.local/state/nix/profiles/dotfiles/bin"
 	if [[ -x $profile_bin/sentry ]]; then
 		(cd "$HOME" && "$profile_bin/sentry" cli setup --no-modify-path --no-completions)
