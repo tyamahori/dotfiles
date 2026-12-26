@@ -14,7 +14,7 @@ exec 9>lock
 flock -n 9 || exit 1
 managed() { [[ $(readlink "$models") == "$runtime/models.yml" ]]; }
 check_profile() {
-	local file local_auth
+	local file
 	for file in "$models" "$agent/models.yaml" "$agent/models.json"; do
 		if [[ -e $file || -L $file ]]; then
 			[[ $file == "$models" ]] && managed && continue
@@ -22,14 +22,27 @@ check_profile() {
 			exit 0
 		fi
 	done
+	logins=
 	if [[ -f $agent/agent.db ]]; then
-		local_auth=$("$bin/sqlite3" -readonly -cmd '.timeout 2000' "$agent/agent.db" "SELECT EXISTS(SELECT 1 FROM auth_credentials WHERE provider IN ('anthropic','openai-codex') AND disabled_cause IS NULL)")
-		if [[ $local_auth == 1 ]]; then
-			if managed; then rm "$models"; fi
-			echo local-login
-			exit 0
-		fi
+		logins=$("$bin/sqlite3" -readonly -cmd '.timeout 2000' "$agent/agent.db" "SELECT DISTINCT provider FROM auth_credentials WHERE disabled_cause IS NULL")
 	fi
+	if grep -qxE 'anthropic|openai-codex' <<<"$logins"; then
+		if managed; then rm "$models"; fi
+		echo local-login
+		exit 0
+	fi
+}
+# A VM login to any other provider replaces only that provider's Mac route.
+configure() {
+	local provider
+	{
+		echo 'providers:'
+		for provider in $providers; do
+			grep -qxF "$provider" <<<"$logins" ||
+				printf '  %s:\n    transport: pi-native\n    apiKey: "%s"\n    baseUrl: %s\n' "$provider" "$key" "$url"
+		done
+	} >models.tmp
+	cmp -s models.tmp models.yml || mv models.tmp models.yml
 }
 check_profile
 cleanup() {
@@ -38,7 +51,7 @@ cleanup() {
 		kill "$pid" 2>/dev/null || :
 		wait "$pid" || :
 	fi
-	rm -f host-key host-key.pub authorized_keys sshd_config sshd.pid models.yml usage.json usage.tmp
+	rm -f host-key host-key.pub authorized_keys sshd_config sshd.pid models.yml models.tmp usage.json usage.tmp
 }
 trap cleanup EXIT
 cleanup
@@ -81,16 +94,12 @@ awk -v user="$(id -un)" '{print user,$2}' host-key.pub
 read -r key
 [[ $key =~ ^[a-f0-9]{64}$ ]]
 url=http://127.0.0.1:41876
-printf 'header = "Authorization: Bearer %s"\n' "$key" |
+# The gateway lists only models this key may call and the Mac can serve.
+providers=$(printf 'header = "Authorization: Bearer %s"\n' "$key" |
 	curl -q -K - --noproxy '*' -fsS --retry 2 --retry-connrefused --max-time 5 "$url/v1/models" |
-	"$bin/jq" -e '.data | length > 0' >/dev/null
-{
-	echo 'providers:'
-	for provider in openai-codex anthropic; do
-		printf '  %s:\n    transport: pi-native\n    apiKey: "%s"\n    baseUrl: %s\n' "$provider" "$key" "$url"
-	done
-} >models.yml
-unset key
+	"$bin/jq" -er '[.data[].owned_by] | unique | join(" ")')
+[[ $providers =~ ^[a-z0-9-]+( [a-z0-9-]+)*$ ]] || exit 1
+configure
 ln -sT "$runtime/models.yml" "$models"
 echo ready
 while IFS= read -r snapshot; do
@@ -99,6 +108,7 @@ while IFS= read -r snapshot; do
 		echo custom
 		exit 0
 	fi
+	configure
 	printf '%s\n' "$snapshot" >usage.tmp
 	mv usage.tmp usage.json
 	echo synced

@@ -7,9 +7,10 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
+import { cloudModels } from "./devvm-omp-models.ts";
 
 const socket = join(process.cwd(), "control.sock");
-const models = ["openai-codex/gpt-6.3-astra", "anthropic/claude-opus-5-6"];
+const routing = join(import.meta.dir, "../omp/config.yml");
 const guest = readFileSync(join(import.meta.dir, "devvm-omp-guest"), "utf8");
 const env = { PATH: process.env.PATH, SHELL: "/bin/sh", HOME: homedir() };
 const projects = new Map<string, Project>();
@@ -139,7 +140,7 @@ async function snapshot() {
 class Project {
   readonly dir = mkdtempSync(join(process.cwd(), "vm-"));
   readonly children: ChildProcess[] = [];
-  stage = "VM profile or SSH listener";
+  stage = "cloud model list in omp/config.yml";
   channel?: ChildProcess;
   lines?: AsyncIterator<string>;
 
@@ -178,6 +179,8 @@ class Project {
   }
 
   async connect() {
+    const models = cloudModels(readFileSync(routing, "utf8"));
+    this.stage = "VM profile or SSH listener";
     const gen = Bun.spawnSync(["/usr/bin/ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", "key"], { cwd: this.dir });
     if (gen.exitCode !== 0) throw Error("keygen");
     const channel = spawn("orb", ["run", "-m", this.name, "-p=false", "/bin/bash", "-c", guest], {

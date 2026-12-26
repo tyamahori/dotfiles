@@ -119,11 +119,17 @@ Antigravity は `agy --version`、実行前フックの設定、Playwright の�
 
 Mac の OMP で Codex と Anthropic にログインし、プロジェクトで `devvm up` を実行します。`OMP Gateway: connected` と表示されたら、VM で `omp models` と `omp usage` を確認してください。Claude Code や Codex CLI のログインは別です。
 
-`devvm up` はマシンとネットワークの隔離を両方とも維持し、専用の SSH トンネルで Mac の Gateway に接続します。VM に渡すのは GPT-6.3 Astra と Claude Opus 5.6 だけを使える一時キーです。プロバイダーの認証情報は Mac に残ります。VM 内のエージェントも Mac の利用枠を消費できるため、信頼できるプロジェクトだけで使ってください。
+`devvm up` はマシンとネットワークの隔離を両方とも維持し、専用の SSH トンネルで Mac の Gateway に接続します。VM に渡すのは、許可したクラウドモデルだけを使える一時キーです。プロバイダーの認証情報は Mac に残ります。VM 内のエージェントも Mac の利用枠を消費できるため、信頼できるプロジェクトだけで使ってください。
+
+許可するモデルは、接続のたびに Mac の `~/dotfiles/omp/config.yml` にある `modelRoles` と `retry.fallbackChains` から決まります。`web/` の検索エンジンと `local/` のモデルは対象外です。`google-ai-ultra/*` から `antigravity-cli/*` への退避では、設定に書かれた Google AI Ultra のモデルと同じ ID だけを許可します。VM やプロジェクトの設定を変えても、許可するモデルは増えません。Mac でログインしていないプロバイダーのモデルは使えません。
+
+モデルは `provider/model` の形で書きます。`:high` のような接尾辞やプロバイダー名のない指定があると、`devvm up` は `failed at cloud model list in omp/config.yml` と表示し、Gateway に接続しません。
+
+設定の変更は、接続中の VM には反映されません。その VM で `devvm down` を実行してから `devvm up` を実行してください。`scripts/devvm-omp*` を更新したときは、Mac で動いている接続用のプロセスも入れ替える必要があります。Gateway に接続中の VM すべてで `devvm down` を実行し、10秒ほど待ってから `devvm up` を実行してください。1台でも接続が残っていると、更新前の処理が使われ続けます。
 
 Mac は起動時と約2分ごとに使用率とリセット時刻を送ります。VM の OMP は通常の入力を送る前に、Astra の残量が20%以下で Opus の残量が20%を超えていれば Opus に切り替えます。使用率が欠けているときや、取得から5分以上経ったときは切り替えません。モデルを固定する場合は起動時に `--model` で指定します。
 
-`keeping VM settings` と表示された場合、VM の既存のモデル設定か、Codex または Anthropic の OMP ログインを優先しています。どちらも上書きしません。Antigravity を使う場合は、VM の Herdr で `agy` に直接ログインします。
+`keeping VM settings` と表示された場合、VM の既存のモデル設定か、Codex または Anthropic の OMP ログインを優先しています。どちらも上書きしません。それ以外のプロバイダーに VM の OMP でログインしている場合は、そのプロバイダーだけ VM のログインを使い、残りは Mac の Gateway を使います。`agy` コマンドを直接使う場合は、VM の Herdr で `agy` に直接ログインします。
 
 `devvm down` と削除を承認した `devvm rm` は対象の接続を閉じます。Mac の再起動や通信切断の後は `devvm up` を再実行し、VM の OMP を開き直してください。
 
