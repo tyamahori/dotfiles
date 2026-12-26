@@ -522,7 +522,7 @@ export function installQuality(pi: Api, judge: typeof review) {
   pi.on("message_end", ({ message }) => {
     if (!task || message?.role !== "assistant") return;
     if (message.stopReason !== "toolUse") task.retryPrompt = undefined;
-    task.authors.add(message.model ?? "unknown");
+    if (message.stopReason !== "error" || message.content.length > 0) task.authors.add(message.model ?? "unknown");
     task.answer = visible(message.content);
   });
   pi.on("agent_end", () => {

@@ -442,6 +442,37 @@ test("a correction, current file and observed test result are checked again afte
   ]);
 });
 
+for (const { name, content, verdict } of [
+  { name: "no output", content: [], verdict: "PASS" },
+  { name: "partial text", content: [{ type: "text", text: "started" }], verdict: "INCONCLUSIVE" },
+  { name: "a tool call", content: [{ type: "toolCall" }], verdict: "INCONCLUSIVE" },
+]) {
+  test(`GPT fallback after a Claude error with ${name}: ${verdict}`, async () => {
+    const roles: string[] = [];
+    const { emit, answer, audit } = session((packet, authors) =>
+      review(packet, authors, async (role) => {
+        roles.push(role);
+        const item = { request: 1, requirement: "reply", verdict: "PASS", evidence: "done" };
+        return { model: "claude-example", text: JSON.stringify({ items: [item] }) };
+      }),
+    );
+    emit("before_agent_start", { prompt: "[要検証] reply with done" });
+    emit("message_end", { message: { role: "assistant", model: "claude-example", stopReason: "error", content } });
+    answer("done");
+    await emit("agent_end");
+    const result = await emit("session_stop");
+    if (verdict === "PASS") {
+      expect(result).toBeUndefined();
+      expect(roles).toEqual(["advisor"]);
+      expect(audit).toMatchObject([{ verdict }]);
+    } else {
+      expect(result).toMatchObject({ decision: "block" });
+      expect(roles).toEqual([]);
+      expect(audit).toMatchObject([{ verdict, reason: "no_independent_route" }]);
+    }
+  });
+}
+
 test.each(["print", "json"])("%s replaces an unverified final answer without another turn", async (mode) => {
   const { emit, answer, messages } = session(
     async () => {
