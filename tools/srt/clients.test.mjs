@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,7 +10,7 @@ import test from "node:test";
 import { clients } from "./clients.mjs";
 import { gateway, omp } from "./gateway.mjs";
 import { inference, routes } from "./inference.mjs";
-import { modelPolicy } from "./models.mjs";
+import { hostPolicy, modelPolicy } from "./models.mjs";
 import { runTrial } from "./omp-srt.mjs";
 
 // Use the installed OMP gateway for wire conversion. Only the upstream model is local and scripted.
@@ -133,6 +133,33 @@ function offlineRemote(_dir, repo) {
   };
 }
 
+function fixtureCall(name, field, skills) {
+  const args = {
+    [field]:
+      "if git fetch other 2>err; then exit 1; fi; grep -q 'only origin' err && ! srt-read http://example.org 2>err && grep -q 'HTTPS only' err && jq -r .value input.json > output && gh issue list >> output && cat output" +
+      ` && cd "$HOME/${skills}/skill-router" && grep 'Skill routing' SKILL.md && grep '精読する範囲の選び方' references/source-reading.md`,
+  };
+  if (name === "bash")
+    Object.assign(args, { i: "Reading fixture", timeout: null, pty: null, notify: null, name: null, ready: null });
+  return { index: 0, id: "call_1", type: "function", function: { name, arguments: JSON.stringify(args) } };
+}
+
+function checkSkills(client, dir, turns) {
+  const catalog = JSON.stringify(turns[0].messages);
+  assert.ok(catalog.includes("skill-router"), `${client} did not advertise skill-router`);
+  for (const [skill, allowed] of [
+    ["codex-insights", client === "codex"],
+    ["omp-reflect", client === "omp" || client === "antigravity"],
+  ]) {
+    assert.equal(catalog.includes(skill), allowed, `${client} catalog: ${skill}`);
+    assert.equal(existsSync(join(dir, skill)), allowed, `${client} files: ${skill}`);
+  }
+  const output = JSON.stringify(turns.at(-1).messages.filter((message) => message.role === "tool"));
+  assert.match(output, /from-jq/);
+  assert.match(output, /Skill routing/);
+  assert.match(output, /精読する範囲の選び方/);
+}
+
 for (const [client, model, name, field] of cases) {
   test(`${client}-srt runs a tool and returns its result over the scoped gateway`, {
     skip: process.platform !== "darwin",
@@ -143,21 +170,17 @@ for (const [client, model, name, field] of cases) {
     const repo = join(root, "repo");
     const requests = [];
     const turns = [];
+    const skills = client === "claude" ? ".claude/skills" : ".agents/skills";
     const server = createServer(async (req, res) => {
       if (req.method === "GET" && req.url === "/v1/models") return res.end('{"data":[{"id":"test"}]}');
       if (req.method !== "POST" || req.url !== "/v1/chat/completions") return res.writeHead(404).end();
       let data = "";
       for await (const chunk of req) data += chunk;
       const turn = JSON.parse(data);
+      // Grok may request a session title before or during the tool exchange.
+      if (turn.tools?.length === 1 && turn.tools[0].function.name === "session_title") return respond(res, null);
       turns.push(turn);
-      const args = {
-        [field]:
-          "if git fetch other 2>err; then exit 1; fi; grep -q 'only origin' err && ! srt-read http://example.org 2>err && grep -q 'HTTPS only' err && jq -r .value input.json > output && gh issue list >> output && cat output",
-      };
-      if (name === "bash")
-        Object.assign(args, { i: "Reading fixture", timeout: null, pty: null, notify: null, name: null, ready: null });
-      const call = { index: 0, id: "call_1", type: "function", function: { name, arguments: JSON.stringify(args) } };
-      respond(res, turns.length === 1 ? call : null);
+      respond(res, turns.length === 1 ? fixtureCall(name, field, skills) : null);
     });
     t.after(() => {
       process.chdir(cwd);
@@ -189,16 +212,12 @@ for (const [client, model, name, field] of cases) {
     assert.equal(readFileSync("output", "utf8"), "from-jq\nfrom-gh\n");
     assert.equal(execFileSync("git", ["remote", "get-url", "origin"], { encoding: "utf8" }).trim(), origin);
     assert.ok(turns[0].tools.some((tool) => tool.function.name === name));
-    assert.ok(
-      turns.some((turn) =>
-        turn.messages.some((m) => m.role === "tool" && JSON.stringify(m.content).includes("from-jq")),
-      ),
-    );
+    checkSkills(client, join(root, "home", skills), turns);
     for (const request of requests) assert.equal(request.body.model, model);
   });
 }
 
-async function runOmp(t, respondToTurn) {
+async function runOmp(t, respondToTurn, setup = () => {}) {
   const cwd = process.cwd();
   const root = mkdtempSync("/private/tmp/srt-models-");
   const repo = join(root, "repo");
@@ -219,10 +238,14 @@ async function runOmp(t, respondToTurn) {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const url = `http://127.0.0.1:${server.address().port}/v1`;
-  const bridge = await gateway(root, "omp", () => offlineBroker(root, url, requests), policy);
+  const bridge = await gateway(root, "omp", () => offlineBroker(root, url, requests), {
+    ...policy,
+    ignoredSkills: ["codex-insights"],
+  });
   t.after(bridge.close);
   execFileSync("git", ["init", "-q", repo]);
   process.chdir(repo);
+  setup(repo, root);
   const result = await runTrial(
     root,
     bridge,
@@ -241,6 +264,66 @@ async function runOmp(t, respondToTurn) {
 }
 
 const mac = { skip: process.platform !== "darwin", timeout: 35000 };
+
+test("omp-srt treats an explicit null skill exclusion list as empty", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "srt-config-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const cli = join(dir, "omp");
+  writeFileSync(
+    cli,
+    `#!/bin/sh
+case "$1" in
+  config) echo '{"skills.ignoredSkills":{"value":null}}' ;;
+  models) echo '{"models":[]}' ;;
+esac
+`,
+    { mode: 0o700 },
+  );
+  assert.deepEqual((await hostPolicy(cli, dir)).ignoredSkills, []);
+});
+
+test("omp-srt advertises only selected dotfiles skills and reads their instructions and references", mac, async (t) => {
+  const turns = [];
+  const paths = ["skill://skill-router", "skill://skill-router/references/source-reading.md"];
+  function readSkill(res, _requests, turn) {
+    const path = paths[turns.length];
+    turns.push(turn.messages);
+    if (!path) return respond(res, null);
+    const args = JSON.stringify({ i: "Reading skill", path });
+    respond(res, {
+      index: 0,
+      id: `read_${turns.length}`,
+      type: "function",
+      function: { name: "read", arguments: args },
+    });
+  }
+  let skills;
+  await runOmp(t, readSkill, (repo, root) => {
+    skills = join(root, "home/.agents/skills");
+    const dir = join(repo, ".agents/skills/checkout-only");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, "SKILL.md"),
+      "---\nname: checkout-only\ndescription: Local fixture\n---\nLocal instructions",
+    );
+  });
+  assert.ok(existsSync(join(skills, "natural-japanese/references/doctypes/guide.md")));
+  for (const path of ["codex-insights", "model-migration-review/journal.md", "natural-japanese/scripts"]) {
+    assert.ok(!existsSync(join(skills, path)), `unexpected skill data: ${path}`);
+  }
+  const catalog = JSON.stringify(turns[0]);
+  const names = execFileSync("/usr/bin/git", ["ls-tree", "-d", "--name-only", "HEAD:agents/skills"], {
+    cwd: join(import.meta.dirname, "../.."),
+    encoding: "utf8",
+  });
+  for (const name of names.trim().split("\n")) {
+    if (name !== "codex-insights") assert.ok(catalog.includes(`- ${name}:`), `missing skill: ${name}`);
+  }
+  assert.ok(!catalog.includes("checkout-only") && !catalog.includes("codex-insights"));
+  const results = turns.at(-1).filter((message) => message.role === "tool");
+  assert.match(JSON.stringify(results[0].content), /Skill routing/);
+  assert.match(JSON.stringify(results[1].content), /精読する範囲の選び方/);
+});
 
 test("omp-srt uses the exact model fallback before the provider wildcard on rate limit", mac, async (t) => {
   const models = await runOmp(t, (res, requests) => {

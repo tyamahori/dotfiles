@@ -22,7 +22,10 @@ export async function hostPolicy(omp, cwd) {
     read(["config", "list", "--scope", "global"]),
     read(["models", "--no-extensions"]),
   ]);
-  return modelPolicy(config.modelRoles?.value, config["retry.fallbackChains"]?.value, catalog.models);
+  return {
+    ...modelPolicy(config.modelRoles?.value, config["retry.fallbackChains"]?.value, catalog.models),
+    ignoredSkills: config["skills.ignoredSkills"]?.value ?? [],
+  };
 }
 
 function chain(chains, model) {

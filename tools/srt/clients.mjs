@@ -6,7 +6,7 @@ function settings(home, dir, content) {
   writeFileSync(join(home, dir, "config.toml"), content, { flag: "wx" });
 }
 
-function claude({ home, run }, base, key, { prompt, json }) {
+function claude({ home, run }, base, key, { prompt, json, skills }) {
   const tools = "Bash,Read,Edit,Write";
   if (!prompt) {
     // Recognize only this run's proxy key. Claude still asks whether to trust the folder.
@@ -20,6 +20,9 @@ function claude({ home, run }, base, key, { prompt, json }) {
     [
       "claude",
       "--bare",
+      // Bare mode resolves slash commands but does not advertise skills to the model.
+      "--append-system-prompt",
+      `Use Read on the relevant dotfiles SKILL.md before working. Resolve references relative to it:\n${skills.join("\n")}`,
       "--model",
       "claude-opus-5-6",
       "--tools",

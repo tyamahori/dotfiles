@@ -1,12 +1,57 @@
 #!/usr/bin/env node
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, matchesGlob } from "node:path";
 import { clients } from "./clients.mjs";
 import { gateway, omp } from "./gateway.mjs";
 import { routes } from "./inference.mjs";
 import { configureModels } from "./models.mjs";
 import { sandbox } from "./sandbox.mjs";
 import { sessionRemote } from "./remote.mjs";
+
+function skillFiles(git, client, ignored) {
+  const agents = git(["rev-parse", "HEAD:agents"]).toString().trim();
+  const { disabled, retired, hostOnly } = JSON.parse(git(["cat-file", "blob", `${agents}:skill-policy.json`]));
+  const excluded = new Set([...disabled, ...retired]);
+  for (const [host, names] of Object.entries(hostOnly)) {
+    if (host === client) continue;
+    for (const name of names) excluded.add(name);
+  }
+  const tree = git(["ls-tree", "-rz", `${agents}:skills`]).toString();
+  const docs =
+    /^100644 blob ([a-f0-9]+)\t(([a-z0-9-]+)\/(?:SKILL\.md|(?:references|templates|assets)\/(?:[\w-]+\/)*[\w-]+\.md))$/;
+  const files = [];
+  for (const entry of tree.split("\0")) {
+    const match = docs.exec(entry);
+    if (!match || excluded.has(match[3]) || ignored.some((pattern) => matchesGlob(match[3], pattern))) continue;
+    files.push(match);
+  }
+  return files;
+}
+
+// Read committed blobs from the launcher's repo, never local notes, symlink targets or the session checkout.
+function stageSkills(home, client, ignored = []) {
+  const cwd = join(import.meta.dirname, "../..");
+  const env = { PATH: "/usr/bin:/bin", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
+  const git = (args, input) => execFileSync("/usr/bin/git", args, { cwd, env, input, maxBuffer: 8 * 1024 * 1024 });
+  const files = skillFiles(git, client, ignored);
+  const blobs = git(["cat-file", "--batch=%(objectsize)"], files.map(([, id]) => `${id}\n`).join(""));
+  const skills = [];
+  const dir = join(home, client === "claude" ? ".claude/skills" : ".agents/skills");
+  let offset = 0;
+  for (const [, , path, name] of files) {
+    const newline = blobs.indexOf(10, offset);
+    const size = Number(blobs.toString("ascii", offset, newline));
+    offset = newline + 1;
+    if (!Number.isSafeInteger(size) || size < 0 || blobs[offset + size] !== 10) throw new Error("Invalid skill blob");
+    const dest = join(dir, path);
+    mkdirSync(dirname(dest), { recursive: true });
+    writeFileSync(dest, blobs.subarray(offset, offset + size), { flag: "wx" });
+    offset += size + 1;
+    if (path === `${name}/SKILL.md`) skills.push(dest);
+  }
+  return skills;
+}
 
 function configure(agent, { port, policy }) {
   const base = { api: "openai-completions", baseUrl: `http://127.0.0.1:${port}/v1`, apiKey: "SRT_INFERENCE_KEY" };
@@ -96,8 +141,10 @@ git config --file .git/config --no-includes -z --get-all remote.origin.url || te
 
 function launch(box, bridge, options) {
   const { client = "omp", prompt, json } = options;
+  const host = client === "antigravity" ? "omp" : client;
+  const skills = stageSkills(box.home, host, bridge.policy?.ignoredSkills);
   if (Object.hasOwn(clients, client)) {
-    return clients[client](box, `http://127.0.0.1:${bridge.port}`, bridge.key, options);
+    return clients[client](box, `http://127.0.0.1:${bridge.port}`, bridge.key, { ...options, skills });
   }
   const { agent, run, extension } = box;
   const model = configure(agent, bridge);
@@ -109,6 +156,7 @@ function launch(box, bridge, options) {
       "--trusted-extension",
       extension,
       "--no-skills",
+      ...skills.flatMap((path) => ["--skill", path]),
       "--no-rules",
       "--no-context-files",
       "--no-prewalk",

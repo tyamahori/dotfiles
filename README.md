@@ -447,6 +447,20 @@ The sandbox does not receive account tokens or live quota information.
 Restart after changing host logins or model settings. The other launchers
 remain pinned to one model.
 
+**Skills in all five launchers.** Each session copies skills from the
+installed dotfiles repository's `HEAD:agents/skills` into its temporary
+home. The committed `agents/skill-policy.json` excludes disabled, retired
+and other clients' skills. Only `SKILL.md` and Markdown under `references/`,
+`templates/` and `assets/` are copied, not local edits, journals or scripts.
+Restart the launcher after updating the installed skills.
+
+`omp-srt` and `antigravity-srt` use OMP's read tool with paths such as
+`skill://skill-router` and `skill://skill-router/references/source-reading.md`.
+Both skip project skill discovery. `omp-srt` also honors the Mac's global
+`skills.ignoredSkills`. Claude Code stays in `--bare` mode and receives a
+list of `~/.claude/skills/<name>/SKILL.md` paths to read. Codex and Grok
+discover skills under `~/.agents/skills/`.
+
 `antigravity-srt` uses Gemini through OMP, **not the agy client**. Even
 `agy --no-server` needs a TCP listener, which stays blocked. This is an
 exception to the [usual direct agy workflow](docs/omp.md). The offline
