@@ -76,12 +76,12 @@ if [[ -f agents/skill ]]; then ln -sfn "$PWD/agents/skill" "$HOME/skill"; fi`,
   git(home, "clone", "-q", upstream, repo);
   const target = publish("nix/flake.lock", "new");
   const run = (fail = "", revision = target) =>
-    Bun.spawnSync(["/bin/bash", "-c", 'exec bash /dev/fd/3 "$1" 3<&0 </dev/null', "_", revision], {
+    Bun.spawnSync(["/bin/bash", "-c", 'exec bash /dev/fd/3 "$@" 3<&0 </dev/null', "_", "up", revision], {
       cwd: home,
       env: { ...env, FAIL: fail },
       stdin: Buffer.from(apply),
     });
-  return { home, repo, profile, git, publish, target, run };
+  return { home, repo, profile, git, publish, target, run, stub, env };
 }
 
 test("a moving remote cannot select a newer commit; a retry and a docs-only release do not rebuild", () => {
@@ -98,6 +98,54 @@ test("a moving remote cannot select a newer commit; a retry and a docs-only rele
   expect(readFileSync(join(home, "jobs"), "utf8")).toBe("build\ndeps\ndeps\nbrowser\nactivate\n");
   expect(run().exitCode).not.toBe(0);
   expect(git(repo, "rev-parse", "HEAD")).toBe(newer);
+});
+
+test("devvm update retries OMP independently of the published revision; up never upgrades it", () => {
+  const { home, git, target, run, stub, env } = guest();
+  const host = join(home, "upstream");
+  git(host, "update-ref", "refs/remotes/origin/main", target);
+  writeFileSync(join(host, "scripts/devvm-apply"), apply);
+  writeFileSync(join(host, "scripts/locked-deps"), "");
+  const jq = Bun.which("jq");
+  if (!jq) throw new Error("devvm requires jq");
+  symlinkSync(jq, join(home, "jq"));
+  stub("herdr", `echo '[]'`);
+  stub(
+    "orb",
+    `if [[ $1 == list ]]; then
+  echo '[{"name":"dev-base","state":"running","config":{"isolated":true,"isolate_network":true}}]'
+  exit
+fi
+[[ $1 == run && $3 == dev-base && $4 == -p=false ]] || exit 1
+shift 4
+exec "$@"`,
+  );
+  stub("zsh", 'shift; exec /bin/bash -c "$@"');
+  mkdirSync(join(home, ".local/bin"), { recursive: true });
+  stub(
+    ".local/bin/omp",
+    `[[ $* == update && $(command -v omp) == "$HOME/.local/bin/omp" ]] || exit 1
+echo attempt >> "$HOME/updates"
+[[ $FAIL != omp ]] || exit 42
+echo current > "$HOME/version"`,
+  );
+  const update = (fail = "") =>
+    Bun.spawnSync([join(import.meta.dir, "devvm"), "update"], {
+      env: { ...env, DOTFILES_ROOT: host, FAIL: fail },
+    });
+  expect(update("build").exitCode).not.toBe(0);
+  expect(existsSync(join(home, "updates"))).toBe(false);
+  const failed = update("omp");
+  expect(failed.exitCode).not.toBe(0);
+  expect(failed.stderr.toString()).toContain("retry devvm update");
+  expect(existsSync(join(home, "version"))).toBe(false);
+  expect(run().exitCode).toBe(0);
+  expect(readFileSync(join(home, "updates"), "utf8")).toBe("attempt\n");
+  const retry = update();
+  expect(retry.exitCode, retry.stderr.toString()).toBe(0);
+  expect(readFileSync(join(home, "version"), "utf8")).toBe("current\n");
+  expect(readFileSync(join(home, "jobs"), "utf8")).toBe("build\ndeps\ndeps\nbrowser\nactivate\n");
+  expect(update("omp").exitCode).not.toBe(0);
 });
 
 test("an existing VM retries a failed Antigravity bootstrap before recording the new release", () => {

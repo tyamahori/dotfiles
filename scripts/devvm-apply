@@ -1,7 +1,8 @@
 #!/bin/bash
 # Sent over stdin by devvm. Only the Mac selects the published commit.
 set -euo pipefail
-revision=$1
+action=$1
+revision=$2
 [[ $revision =~ ^[0-9a-f]{40}$ ]] || exit 1
 cd -P "$HOME/dotfiles"
 [[ -e .git ]] || exit 1
@@ -20,6 +21,16 @@ check_checkout() {
 	fi
 }
 
+# The release marker covers pinned dependencies, not the independently released OMP binary.
+update_omp() {
+	[[ $action == update ]] || return 0
+	cd "$HOME"
+	unset BUN_OPTIONS
+	echo 'Updating OMP'
+	# The updater resolves the installation to replace through PATH.
+	PATH="$HOME/.local/bin:$PATH" "$HOME/.local/bin/omp" update
+}
+
 before=$(git rev-parse HEAD)
 check_checkout "$before"
 active=$(realpath "$profile")
@@ -29,6 +40,7 @@ if [[ -f $state/applied ]]; then
 fi
 if [[ $before == "$revision" && $last == "$revision" && $previous == "$active" && -x $profile/bin/zsh ]]; then
 	echo 'already applied'
+	update_omp
 	exit 0
 fi
 if [[ $before != "$revision" ]]; then
@@ -91,3 +103,4 @@ fi
 printf '%s %s\n' "$revision" "$candidate" >"$state/applied.tmp"
 mv "$state/applied.tmp" "$state/applied"
 echo 'applied'
+update_omp

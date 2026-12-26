@@ -1288,9 +1288,14 @@ global skills. Older releases that lack the Linux MCP wrapper keep the
 guest's existing browser links.
 When a release introduces or changes `scripts/agy-linux`, the VM installs
 the pinned Antigravity CLI if missing. Existing installations are left alone.
-It does not run `update-tools`, publish Git changes or upgrade unpinned
-global CLIs in the guest. A completed revision with the same active profile
-needs no rebuild.
+A completed revision with the same active profile needs no rebuild.
+
+After applying the release, `devvm update` runs `~/.local/bin/omp update`
+in each target VM, even when the revision is unchanged. OMP follows its
+own release channel, not the Nix pins. This does not run the guest's full
+`update-tools`, upgrade other global CLIs or publish Git changes.
+`devvm up` only applies the release. For a stopped VM, run `devvm update`
+after starting it to update OMP.
 
 If a VM fails, the others still run. Save local edits in that VM, reconcile
 its `~/dotfiles` branch without discarding work, fix the reported error and
@@ -1471,7 +1476,7 @@ This command does not schedule updates or upgrade installed tools.
    kiro-cli, copilot, plannotator, openhack, and others) that has a second, different
    copy on PATH: the first one runs and the updated one never does. Remove
    the copy the owning layer does not manage.
-10. On a Mac with OrbStack, [apply published pins to running VMs](#updating-vm-tools).
+10. On a Mac with OrbStack, [apply published pins and update OMP in running VMs](#updating-vm-tools).
     A failed Mac update or skipped Nix publication check reports the targets
     without updating them.
 

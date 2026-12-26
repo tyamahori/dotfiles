@@ -24,7 +24,7 @@ usage() {
 		usage: devvm base   create the golden VM dev-base
 		       devvm up     create/start this repo's VM, register with Herdr and start Playwright Dashboard
 		       devvm allow  re-resolve allowed domains and reload the VM's firewall
-		       devvm update apply the published dotfiles revision to running managed VMs
+		       devvm update apply published dotfiles and update OMP on running managed VMs
 		       devvm doctor [--base]  diagnose a running project VM or dev-base without repairs
 		       devvm snapshot NAME  save this VM's disk state
 		       devvm snapshots      list this VM's snapshots
@@ -150,19 +150,19 @@ running_isolated() {
 }
 
 apply_release() {
-	local name=$1 revision=$2
+	local name=$1 revision=$2 action=$3
 	# Recheck after any earlier builds: orb run would start a stopped VM.
 	if ! running_isolated "$name"; then
 		echo "devvm: $name: not running or not isolated; check orb info, then retry devvm update" >&2
 		return 1
 	fi
 	# Keep the script on a separate descriptor so installers cannot consume it.
-	# shellcheck disable=SC2016 # $1 is the revision in the guest shell.
+	# shellcheck disable=SC2016 # Pass the action and revision through the guest login shell.
 	if cat "$DOTFILES_ROOT/scripts/locked-deps" "$DOTFILES_ROOT/scripts/devvm-apply" |
-		orb run -m "$name" -p=false env -u SSH_AUTH_SOCK zsh -lc 'exec bash /dev/fd/3 "$1" 3<&0 </dev/null' _ "$revision"; then
+		orb run -m "$name" -p=false env -u SSH_AUTH_SOCK zsh -lc 'exec bash /dev/fd/3 "$@" 3<&0 </dev/null' _ "$action" "$revision"; then
 		echo "devvm: $name: OK ${revision:0:12}"
 	else
-		echo "devvm: $name: FAILED; check ~/dotfiles in $name, then retry devvm update (or devvm up from the project)" >&2
+		echo "devvm: $name: FAILED; check the error in $name, then retry devvm $action" >&2
 		return 1
 	fi
 }
@@ -188,7 +188,7 @@ cmd_update() {
 		elif [[ -z $revision ]]; then
 			echo "devvm: $name: skipped; resolve Mac update or publication and retry update-tools"
 		else
-			apply_release "$name" "$revision" || rc=1
+			apply_release "$name" "$revision" update || rc=1
 		fi
 	done <<<"$inventory"
 	return "$rc"
@@ -214,7 +214,7 @@ cmd_up() {
 	cmd_allow
 	local revision
 	revision=$(published_revision)
-	apply_release "$name" "$revision"
+	apply_release "$name" "$revision" up
 
 	# Claude Code's folder-trust prompt ignores --dangerously-skip-permissions
 	# and would block the first herdr agent start, so accept it up front.
