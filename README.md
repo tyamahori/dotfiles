@@ -1288,9 +1288,7 @@ unpublished Mac edits or a newer remote tip. The VM fast-forwards
 `~/dotfiles` on clean `main` only. It builds the locked Linux Nix profile,
 checks its zsh, installs locked Bun, Composer and Playwright dependencies,
 refreshes changed managed links with `scripts/link`, then activates the
-profile. During this refresh the VM reports differences in skill names,
-sources and descriptions without rewriting the shared catalog or installing
-global skills. Older releases that lack the Linux MCP wrapper keep the
+profile. Older releases that lack the Linux MCP wrapper keep the
 guest's existing browser links.
 When a release introduces or changes `scripts/agy-linux`, the VM installs
 the pinned Antigravity CLI if missing. Existing installations are left alone.
@@ -1311,6 +1309,18 @@ install missing or mismatched versions without changing Marketplace or
 unlisted plugins. If plugin sync fails, `devvm up` warns and continues
 provisioning, while `devvm update` reports the VM as failed. Both retry
 on the next run. Restart any running OMP sessions to load changed plugins.
+
+Both commands also install missing global skills declared in `scripts/agent-tools`
+and refresh them from upstream, including new members of the marketing pack.
+The Strix pack, personal installs and skills bundled with other plugins are
+outside this refresh. Unlike pinned OMP plugins, external skills track upstream,
+so the VM may differ from the Mac. The VM reports remaining differences in
+skill names, sources and descriptions without rewriting `docs/skills.md`.
+A failed skill sync warns on `up`, fails `update`, and retries even if the
+published commit has not changed. If an existing skill has no matching source
+in `~/.agents/.skill-lock.json`, save the local copy outside `~/.agents/skills`
+before retrying. A successful Mac `update-tools` uses this same VM update
+path; do not run the full `update-tools` inside a VM to sync skills.
 
 If a VM fails, the others still run. Save local edits in that VM, reconcile
 its `~/dotfiles` branch without discarding work, fix the reported error and

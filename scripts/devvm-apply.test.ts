@@ -254,6 +254,132 @@ test("update reports a failed pin change and retries it without touching local e
   expect(readFileSync(plugin, "utf8")).toBe("1.0.0");
 });
 
+function skillGuest() {
+  const fixture = updateGuest();
+  const { home, stub, publish, git } = fixture;
+  const host = join(home, "upstream");
+  for (const file of ["agent-tools", "devvm-skills"]) {
+    writeFileSync(join(host, "scripts", file), readFileSync(join(import.meta.dir, file)), { mode: 0o755 });
+  }
+  stub(
+    "upstream/scripts/skill-catalog",
+    `[[ $DOTFILES_SKILL_CATALOG_REPORT_ONLY == 1 && $FAIL != catalog ]] || exit 1
+jq -e . "$HOME/.agents/.skill-lock.json" >/dev/null || exit 1
+cat "$HOME/.agents/skills/archify/SKILL.md" > "$HOME/reported"`,
+  );
+  const revision = publish("README.md", "skills release");
+  git(host, "update-ref", "refs/remotes/origin/main", revision);
+  const skills = join(home, ".agents/skills");
+  mkdirSync(join(skills, "personal"), { recursive: true });
+  writeFileSync(join(skills, "personal/SKILL.md"), "mine");
+  const lock = join(home, ".agents/.skill-lock.json");
+  writeFileSync(lock, JSON.stringify({ skills: { personal: { source: "other/repo" } } }));
+  stub(
+    "npx",
+    `set -eu
+[[ $1 == -y && $2 == skills@latest && $PWD == "$HOME" ]] || exit 2
+dir=$HOME/.agents/skills
+lock=$HOME/.agents/.skill-lock.json
+case $3 in
+  add)
+    [[ $5 == -g && $6 == --skill && \${!#} == --yes ]] || exit 3
+    name=$7
+    if [[ $name == '*' ]]; then name=product-marketing; fi
+    if [[ $name == prototype ]]; then [[ $8 == --agent && $9 == claude-code && \${10} == codex ]] || exit 4; fi
+    mkdir -p "$dir/$name"
+    echo installed > "$dir/$name/SKILL.md"
+    jq --arg name "$name" --arg src "$4" '.skills[$name]={source:$src,sourceType:"github",sourceUrl:("https://github.com/"+$src+".git")}' "$lock" > "$lock.tmp"
+    mv "$lock.tmp" "$lock" ;;
+  update)
+    [[ $4 == -g && $5 == -y ]] || exit 5
+    shift 5
+    if [[ $* == "--source coreyhaines31/marketingskills --discover" ]]; then
+      mkdir -p "$dir/new-member"
+      echo discovered > "$dir/new-member/SKILL.md"
+    else
+      [[ $FAIL != skills ]] || exit 42
+      if (( $# == 0 )); then set -- personal; fi
+      for name; do echo refreshed > "$dir/$name/SKILL.md"; done
+    fi ;;
+  *) exit 6 ;;
+esac`,
+  );
+  return { ...fixture, revision, skills, lock };
+}
+
+test("up installs external skills and refreshes only the declared set before reporting drift", () => {
+  const { run, home, repo, git, skills, revision } = skillGuest();
+  const result = run("", revision);
+  expect(result.exitCode, result.stderr.toString()).toBe(0);
+  expect(readFileSync(join(home, "reported"), "utf8")).toBe("refreshed\n");
+  expect(readFileSync(join(skills, "prototype/SKILL.md"), "utf8")).toBe("refreshed\n");
+  expect(readFileSync(join(skills, "new-member/SKILL.md"), "utf8")).toBe("discovered\n");
+  expect(readFileSync(join(skills, "personal/SKILL.md"), "utf8")).toBe("mine");
+  expect(git(repo, "status", "--porcelain")).toBe("");
+  expect(existsSync(join(home, "version"))).toBe(false);
+});
+
+test("skill failures warn on up, fail update, and retry on the same release without touching a dirty checkout", () => {
+  const { run, update, repo, skills, revision } = skillGuest();
+  const failed = run("skills", revision);
+  expect(failed.exitCode).toBe(0);
+  expect(failed.stderr.toString()).toContain("external skill sync failed");
+  const file = join(skills, "archify/SKILL.md");
+  expect(update("skills").exitCode).not.toBe(0);
+  expect(readFileSync(file, "utf8")).toBe("installed\n");
+  expect(update().exitCode).toBe(0);
+  expect(readFileSync(file, "utf8")).toBe("refreshed\n");
+  writeFileSync(file, "old");
+  expect(run("", revision).exitCode).toBe(0);
+  expect(readFileSync(file, "utf8")).toBe("refreshed\n");
+  writeFileSync(file, "keep");
+  writeFileSync(join(repo, "README.md"), "my edit");
+  expect(update().exitCode).not.toBe(0);
+  expect(readFileSync(file, "utf8")).toBe("keep");
+});
+
+test("up tolerates a broken skill lock or catalog while update reports the failure", () => {
+  const { run, update, revision, lock, skills } = skillGuest();
+  writeFileSync(lock, "{");
+  const result = run("", revision);
+  expect(result.exitCode).toBe(0);
+  expect(result.stderr.toString()).toContain("repair ~/.agents/.skill-lock.json");
+  expect(update().exitCode).not.toBe(0);
+  expect(readFileSync(lock, "utf8")).toBe("{");
+  expect(existsSync(join(skills, "archify"))).toBe(false);
+  writeFileSync(lock, '{"skills":{}}');
+  const catalog = run("catalog", revision);
+  expect(catalog.exitCode).toBe(0);
+  expect(catalog.stderr.toString()).toContain("external skill sync failed");
+  expect(update("catalog").exitCode).not.toBe(0);
+  expect(update().exitCode).toBe(0);
+});
+
+test("an untracked copy survives until the owner moves it aside and retries", () => {
+  const { update, skills } = skillGuest();
+  const path = join(skills, "archify/SKILL.md");
+  mkdirSync(join(skills, "archify"));
+  writeFileSync(path, "personal version");
+  expect(update().exitCode).not.toBe(0);
+  expect(readFileSync(path, "utf8")).toBe("personal version");
+  rmSync(path);
+  expect(update().exitCode).toBe(0);
+  expect(readFileSync(path, "utf8")).toBe("refreshed\n");
+});
+
+test("a different skill source cannot receive a named VM update", () => {
+  const { update, skills, lock } = skillGuest();
+  mkdirSync(join(skills, "archify"));
+  const file = join(skills, "archify/SKILL.md");
+  writeFileSync(file, "personal version");
+  const other = { source: "tt-a1i/archify", sourceType: "github", sourceUrl: "https://github.com/other/repo.git" };
+  writeFileSync(lock, JSON.stringify({ skills: { archify: other } }));
+  const result = update();
+  expect(result.exitCode).not.toBe(0);
+  expect(result.stderr.toString()).toContain("unexpected skill source");
+  expect(readFileSync(file, "utf8")).toBe("personal version");
+});
+
 test("an existing VM retries a failed Antigravity bootstrap before recording the new release", () => {
   const { home, run, publish, target } = guest();
   expect(run().exitCode).toBe(0);

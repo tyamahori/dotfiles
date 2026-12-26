@@ -17,74 +17,82 @@ link_gwscli() {
 	ln -s "$source" "$dir/gwscli"
 }
 
-# Package managers update the CLIs, but not their bundled agent skills.
-if [[ $(uname) == Darwin ]]; then
-	profile_bin="$HOME/.local/state/nix/profiles/dotfiles/bin"
-	if [[ -x $profile_bin/sentry ]]; then
-		(cd "$HOME" && "$profile_bin/sentry" cli setup --no-modify-path --no-completions)
+install_global_skills() {
+	local entry skill
+	# The marketing pack shares product-marketing as its foundation.
+	if [[ ! -e $HOME/.agents/skills/product-marketing/SKILL.md ]]; then
+		npx -y skills@latest add coreyhaines31/marketingskills -g --skill '*' --yes
 	fi
-	gwscli="$profile_bin/gwscli"
-	if [[ -x $gwscli ]]; then
-		skills="$HOME/.agents/skills"
-		if [[ -L $skills/gwscli || -L $skills/gwscli/SKILL.md ]]; then
-			echo "agent-tools: refusing to overwrite a linked gwscli skill" >&2
-			exit 1
+	for entry in "$@"; do
+		read -r -a skill <<<"$entry"
+		if [[ ! -e $HOME/.agents/skills/${skill[0]}/SKILL.md ]]; then
+			npx -y skills@latest add "${skill[1]}" -g --skill "${skill[0]}" "${skill[@]:2}" --yes
 		fi
-		"$gwscli" skills install --dir "$skills" --overwrite
-		if command -v claude >/dev/null 2>&1; then
-			link_gwscli "$HOME/.claude/skills"
+	done
+}
+
+bootstrap_tools() {
+	# Package managers update the CLIs, but not their bundled agent skills.
+	if [[ $(uname) == Darwin ]]; then
+		profile_bin="$HOME/.local/state/nix/profiles/dotfiles/bin"
+		if [[ -x $profile_bin/sentry ]]; then
+			(cd "$HOME" && "$profile_bin/sentry" cli setup --no-modify-path --no-completions)
 		fi
-		# VS Code's Copilot harness uses the personal Copilot directory.
-		if command -v copilot >/dev/null 2>&1; then
-			link_gwscli "$HOME/.copilot/skills"
+		gwscli="$profile_bin/gwscli"
+		if [[ -x $gwscli ]]; then
+			skills="$HOME/.agents/skills"
+			if [[ -L $skills/gwscli || -L $skills/gwscli/SKILL.md ]]; then
+				echo "agent-tools: refusing to overwrite a linked gwscli skill" >&2
+				exit 1
+			fi
+			"$gwscli" skills install --dir "$skills" --overwrite
+			if command -v claude >/dev/null 2>&1; then
+				link_gwscli "$HOME/.claude/skills"
+			fi
+			# VS Code's Copilot harness uses the personal Copilot directory.
+			if command -v copilot >/dev/null 2>&1; then
+				link_gwscli "$HOME/.copilot/skills"
+			fi
+			# AI Assistant stores IDE-wide skills per product and version.
+			for ide in "$HOME/Library/Application Support/JetBrains/"*/plugins/ml-llm; do
+				[[ -d $ide ]] || continue
+				product=${ide%/plugins/ml-llm}
+				cache="$HOME/Library/Caches/JetBrains/${product##*/}"
+				[[ -d $cache ]] || continue
+				link_gwscli "$cache/aia/agents/.agents/skills"
+			done
 		fi
-		# AI Assistant stores IDE-wide skills per product and version.
-		for ide in "$HOME/Library/Application Support/JetBrains/"*/plugins/ml-llm; do
-			[[ -d $ide ]] || continue
-			product=${ide%/plugins/ml-llm}
-			cache="$HOME/Library/Caches/JetBrains/${product##*/}"
-			[[ -d $cache ]] || continue
-			link_gwscli "$cache/aia/agents/.agents/skills"
-		done
 	fi
-fi
 
-"${REPO_ROOT}/scripts/playwright-setup"
+	"${REPO_ROOT}/scripts/playwright-setup"
 
-# Machine-wide diagram/review toolchain. Unlike ordinary third-party skills,
-# these are explicit cross-host integrations used from any repository, so keep
-# them global and bootstrap them here when missing.
-# Same verified path as update-tools: the installer runs from a file, and only
-# after its GitHub attestation checks out.
-if ! command -v plannotator >/dev/null 2>&1 || [[ ! -e $HOME/.agents/skills/plannotator-review/SKILL.md ]]; then
-	installer="$(mktemp)"
-	curl -fsSL https://plannotator.ai/install.sh -o "$installer"
-	bash "$installer" --non-interactive --verify-attestation
-	rm -f "$installer"
-fi
+	# Machine-wide diagram/review toolchain. Unlike ordinary third-party skills,
+	# these are explicit cross-host integrations used from any repository, so keep
+	# them global and bootstrap them here when missing.
+	# Same verified path as update-tools: the installer runs from a file, and only
+	# after its GitHub attestation checks out.
+	if ! command -v plannotator >/dev/null 2>&1 || [[ ! -e $HOME/.agents/skills/plannotator-review/SKILL.md ]]; then
+		installer="$(mktemp)"
+		curl -fsSL https://plannotator.ai/install.sh -o "$installer"
+		bash "$installer" --non-interactive --verify-attestation
+		rm -f "$installer"
+	fi
 
-# OpenHack: standalone local AI security scanner and pentest harness (macOS and
-# Linux). Its installer verifies the release SHA-256 and places openhack plus
-# openhack-licenses in ~/.local/bin without modifying shell profiles;
-# update-tools keeps it current via `openhack update` (SHA-256 + Ed25519).
-if ! command -v openhack >/dev/null 2>&1 && [[ ! -x $HOME/.local/bin/openhack ]]; then
-	openhack_tmp="${TMPDIR:-/tmp}"
-	openhack_installer="$(mktemp "${openhack_tmp%/}/openhack-installer.XXXXXX")"
-	trap 'rm -f "${openhack_installer:-}"' EXIT
-	curl -fsSL --proto '=https' --proto-redir '=https' https://install.openhack.com -o "$openhack_installer"
-	sh "$openhack_installer" --install-dir "$HOME/.local/bin"
-	rm -f "$openhack_installer"
-	openhack_installer=""
-	trap - EXIT
-fi
-
-# Marketing skill pack (CRO, copywriting, SEO, growth): the whole repository
-# is meant to be installed together (product-marketing is the shared-context
-# foundation every other skill in the set checks first), so it is bootstrapped
-# as one bulk `--skill '*'` add instead of per-skill global_skills entries.
-if [[ ! -e $HOME/.agents/skills/product-marketing/SKILL.md ]]; then
-	npx -y skills@latest add coreyhaines31/marketingskills -g --skill '*' --yes
-fi
+	# OpenHack: standalone local AI security scanner and pentest harness (macOS and
+	# Linux). Its installer verifies the release SHA-256 and places openhack plus
+	# openhack-licenses in ~/.local/bin without modifying shell profiles;
+	# update-tools keeps it current via `openhack update` (SHA-256 + Ed25519).
+	if ! command -v openhack >/dev/null 2>&1 && [[ ! -x $HOME/.local/bin/openhack ]]; then
+		openhack_tmp="${TMPDIR:-/tmp}"
+		openhack_installer="$(mktemp "${openhack_tmp%/}/openhack-installer.XXXXXX")"
+		trap 'rm -f "${openhack_installer:-}"' EXIT
+		curl -fsSL --proto '=https' --proto-redir '=https' https://install.openhack.com -o "$openhack_installer"
+		sh "$openhack_installer" --install-dir "$HOME/.local/bin"
+		rm -f "$openhack_installer"
+		openhack_installer=""
+		trap - EXIT
+	fi
+}
 
 # Global third-party skills, one per entry: "<skill> <source> [extra add args]".
 # This list is the declaration for new machines; `npx -y skills@latest update -g`
@@ -129,12 +137,13 @@ global_skills=(
 	"oauth vercel-labs/portless"
 	"mole tw93/Mole"
 )
-for entry in "${global_skills[@]}"; do
-	read -r -a skill <<<"$entry"
-	if [[ ! -e $HOME/.agents/skills/${skill[0]}/SKILL.md ]]; then
-		npx -y skills@latest add "${skill[1]}" -g --skill "${skill[0]}" "${skill[@]:2}" --yes
-	fi
-done
+# devvm-skills sources just the declarations and missing-skill installer.
+if [[ ${BASH_SOURCE[0]} != "$0" ]]; then
+	return 0
+fi
+
+bootstrap_tools
+install_global_skills "${global_skills[@]}"
 
 if command -v codex >/dev/null 2>&1; then
 	# ponytail plugin (docs/ponytail.md). Claude Code gets it declaratively via

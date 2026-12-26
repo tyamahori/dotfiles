@@ -1,0 +1,41 @@
+#!/bin/bash
+# Run from the clean published checkout, under devvm-apply's update lock.
+set -euo pipefail
+declare -a global_skills
+source scripts/agent-tools
+cd "$HOME"
+
+entries=() names=()
+for entry in "${global_skills[@]}"; do
+	read -r name source _ <<<"$entry"
+	[[ $source != usestrix/strix ]] || continue
+	entries+=("$entry")
+	names+=("$name")
+done
+((${#entries[@]})) || {
+	echo 'devvm: refusing an unscoped skill update' >&2; exit 1
+}
+lock=$HOME/.agents/.skill-lock.json
+if [[ -e $lock ]] && ! jq -e '.skills | type == "object"' "$lock" >/dev/null; then
+	echo 'devvm: repair ~/.agents/.skill-lock.json before syncing external skills' >&2
+	exit 1
+fi
+install_global_skills "${entries[@]}"
+
+# A name alone can select a personal install from a different repository.
+pack=coreyhaines31/marketingskills
+jq -e --arg pack "$pack" --args '
+	def matches($repo): .source == $repo and .sourceType == "github" and
+		(.sourceUrl == "https://github.com/\($repo).git" or .sourceUrl == "https://github.com/\($repo)");
+	.skills as $skills |
+	all($ARGS.positional[] | split(" "); . as $entry | $skills[$entry[0]] | matches($entry[1])) and
+	($skills["product-marketing"] | matches($pack)) and
+	all($skills[] | select(.source == $pack); matches($pack))
+' "${entries[@]}" <"$lock" >/dev/null || {
+	echo 'devvm: missing or unexpected skill source; compare ~/.agents/skills with ~/.agents/.skill-lock.json and move conflicting copies aside before retrying' >&2
+	exit 1
+}
+
+# Discover siblings only for the pack, never for individually selected skills.
+npx -y skills@latest update -g -y "${names[@]}"
+npx -y skills@latest update -g -y --source "$pack" --discover

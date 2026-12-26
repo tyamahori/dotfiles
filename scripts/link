@@ -530,4 +530,6 @@ else
 	echo "link: skipping launchd agents (macOS only)" >&2
 fi
 
-"$REPO_ROOT/scripts/skill-catalog"
+if [[ ${DOTFILES_DEFER_SKILL_CATALOG:-} != 1 ]]; then
+	"$REPO_ROOT/scripts/skill-catalog"
+fi
