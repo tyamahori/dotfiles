@@ -25,7 +25,7 @@
 // 一度通知/退避した後は、その枠が閾値を下回るまで再発火しない。
 
 import { Database } from "bun:sqlite";
-import { lstatSync, readFileSync, readlinkSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { getAgentDir } from "@oh-my-pi/pi-utils";
 import { type HasUiNotify, safeNotify } from "../lib/ui.ts";
@@ -217,9 +217,11 @@ function latestUsageRows(): UsageRow[] | undefined {
 					   ON lower(u.provider) = m.p AND coalesce(u.account_key, '') = m.a
 					  AND lower(u.limit_id) = m.l AND u.recorded_at = m.r
 					 WHERE (u.resets_at IS NULL OR u.resets_at > ?1)
+					   AND (?2 = 0 OR lower(u.provider) <> 'xai-oauth' OR EXISTS (
+					     SELECT 1 FROM auth_credentials WHERE provider = 'xai-oauth' AND disabled_cause IS NULL))
 					 ORDER BY u.limit_id`,
         )
-        .all(Date.now()) as UsageRow[];
+        .all(Date.now(), Number(existsSync(`${process.env.HOME}/.local/state/devvm/applied`))) as UsageRow[];
     } finally {
       db.close();
     }
@@ -414,6 +416,26 @@ function gatewayReports(path: string): GatewayReport[] {
   }
 }
 
+// A VM with its own Claude/Codex login receives only the Mac's Grok meter.
+function withGrok(rows: UsageRow[]): UsageRow[] {
+  const file = join(getAgentDir(), "devvm-grok.json");
+  if (!lstatSync(file, { throwIfNoEntry: false })?.isFile() || rows.some((row) => row.provider === "xai-oauth"))
+    return rows;
+  const report = gatewayReports(file).find((r) => r.provider === "xai-oauth");
+  const limit = report?.limits.find((item) => item.id === "xai-oauth:credits:1w");
+  if (limit) {
+    rows.push({
+      provider: "xai-oauth",
+      kind: "gateway",
+      accountKey: "gateway",
+      limitId: limit.id,
+      pct: limit.amount.usedFraction * 100,
+      resetsAt: limit.window.resetsAt ?? null,
+    });
+  }
+  return rows;
+}
+
 function gatewayLoad(reports: GatewayReport[], provider: string, required: string): number | undefined {
   const limits = reports.find((report) => report.provider === provider)?.limits;
   if (!limits?.some((limit) => limit.id === required)) return;
@@ -517,8 +539,9 @@ export default function (pi: ExtensionHandlerApi): void {
   async function check(ctx: Ctx | undefined): Promise<void> {
     if (!ctx || (!ctx.hasUI && !ctx.models)) return;
     const rows = latestUsageRows();
-    if (gateway) return updateWidget(ctx, gatewayRows(gateway, rows ?? []));
-    updateWidget(ctx, rows ?? []);
+    const display = withGrok(rows ?? []);
+    if (gateway) return updateWidget(ctx, gatewayRows(gateway, display));
+    updateWidget(ctx, display);
     if (!rows || inflight || !ctx.models) return;
     inflight = true;
     try {

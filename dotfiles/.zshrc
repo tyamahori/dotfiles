@@ -128,6 +128,9 @@ autoload -Uz add-zsh-hook
 typeset -gi _agent_usage_refreshed_at=-60
 _agent_usage_refresh() {
   local db="$HOME/.omp/agent/agent.db"
+  local weekly="$HOME/.omp/agent/devvm-grok.json"
+  local -i devvm=0
+  [[ -f $HOME/.local/state/devvm/applied ]] && devvm=1
   local -a personal team agy parts
   local acct key pct age reset_mins tok reset codex grok
   # Antigravity アプリの内蔵端末では Nerd Font の私用領域が欠字になる。
@@ -136,7 +139,7 @@ _agent_usage_refresh() {
   else
     local claude_icon='' personal_icon='  ' team_icon='  ' codex_icon='' agy_icon=''
   fi
-  if [[ -r $db ]] && command -v sqlite3 >/dev/null 2>&1; then
+  if [[ -f $weekly || ( -r $db && -n $commands[sqlite3] ) ]]; then
     while read -r acct key pct age reset_mins; do
       tok="${pct}%%"
       (( age > 60 )) && tok+="*"
@@ -160,9 +163,11 @@ _agent_usage_refresh() {
         team) team+=("${key}:${tok}") ;;
         codex) codex="%F{cyan}${codex_icon}%f  ${tok}" ;;
         grok) grok="%F{magenta}𝕏%f  ${tok}" ;;
+        mac-grok) [[ -n $grok ]] || grok="%F{magenta}𝕏%f  ${tok}" ;;
         agy) agy+=("${key}:${tok}") ;;
       esac
-    done < <(sqlite3 -separator ' ' "file:$db?mode=ro" "
+    done < <(
+      [[ -r $db ]] && sqlite3 -separator ' ' "file:$db?mode=ro" "
       SELECT CASE lower(u.provider) WHEN 'openai-codex' THEN 'codex' WHEN 'xai-oauth' THEN 'grok'
              WHEN 'antigravity-cli' THEN 'agy'
              WHEN 'anthropic' THEN COALESCE((
@@ -196,6 +201,8 @@ _agent_usage_refresh() {
         ON lower(u.provider)=m.p AND u.account_key=m.a
        AND lower(u.limit_id)=m.l AND u.recorded_at=m.r
       WHERE (u.resets_at IS NULL OR u.resets_at > strftime('%s','now')*1000)
+        AND ($devvm = 0 OR lower(u.provider) <> 'xai-oauth' OR EXISTS (
+          SELECT 1 FROM auth_credentials WHERE provider = 'xai-oauth' AND disabled_cause IS NULL))
         AND lower(u.limit_id) IN
             ('anthropic:7d:fable','anthropic:7d','anthropic:5h','openai-codex:primary',
              'xai-oauth:credits:1w','antigravity-cli:gemini-weekly','antigravity-cli:gemini-5h',
@@ -203,7 +210,19 @@ _agent_usage_refresh() {
       GROUP BY acct, key
       ORDER BY CASE key WHEN 'F' THEN 0 WHEN 'A' THEN 1 WHEN 'S' THEN 2
                         WHEN 'GW' THEN 3 WHEN 'G5' THEN 4 WHEN 'CW' THEN 5 WHEN 'C5' THEN 6
-                        ELSE 7 END;" 2>/dev/null)
+                        ELSE 7 END;" 2>/dev/null
+      if [[ -f $weekly ]]; then
+        jq -r '
+          (now*1000) as $now | .[] | select(.provider == "xai-oauth") |
+          select(.fetchedAt | numbers | . <= $now and . > $now-300000) |
+          .limits[] | select(.id == "xai-oauth:credits:1w") |
+          (.amount.usedFraction | numbers) as $used | .window.resetsAt as $reset |
+          select($used >= 0 and $used <= 1) |
+          select(($reset == null and $used == 0) or ($reset | numbers | . > $now)) |
+          "mac-grok C \(($used*100)|round) 0 \(if $reset == null then -1 else (($reset-$now)/60000|floor) end)"
+        ' "$weekly" 2>/dev/null
+      fi
+    )
     (( $#personal )) && parts+=("%F{208}${claude_icon}%f${personal_icon}  ${(j: :)personal}")
     (( $#team )) && parts+=("%F{208}${claude_icon}%f${team_icon}  ${(j: :)team}")
     [[ -n $codex ]] && parts+=("$codex")

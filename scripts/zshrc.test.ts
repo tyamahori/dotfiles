@@ -148,9 +148,9 @@ test.skipIf(!zsh || !sqlite3)("the prompt shows each pool's newest usage sample,
   db.run(
     "CREATE TABLE usage_history (provider TEXT, account_key TEXT, limit_id TEXT, used_fraction REAL, resets_at INTEGER, recorded_at INTEGER)",
   );
-  db.run("CREATE TABLE auth_credentials (provider TEXT, data TEXT)");
+  db.run("CREATE TABLE auth_credentials (provider TEXT, data TEXT, disabled_cause TEXT)");
   db.run(
-    `INSERT INTO auth_credentials VALUES ('anthropic', '{"orgId":"org-p","orgName":"me@example.com''s Organization"}')`,
+    `INSERT INTO auth_credentials (provider, data) VALUES ('anthropic', '{"orgId":"org-p","orgName":"me@example.com''s Organization"}')`,
   );
   const sample = db.query("INSERT INTO usage_history VALUES (?1, ?2, ?3, ?4, NULL, ?5)");
   const now = Date.now();
@@ -180,6 +180,26 @@ test.skipIf(!zsh || !sqlite3)("the prompt shows each pool's newest usage sample,
   const antigravity = { AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP: "1" };
   expect(prompt(antigravity)).toBe("✳ P  A:10%(-)\n>_  3%(-)\n𝕏  32%(-)\nG  G5:51%(-) CW:0%(-)\n");
   expect(prompt({ ...antigravity, TERM_PROGRAM: "herdr" })).toBe(normal);
+
+  symlinkSync(Bun.which("jq") ?? "jq", join(bin, "jq"));
+  const file = join(home, ".omp/agent/devvm-grok.json");
+  mkdirSync(join(home, ".local/state/devvm"), { recursive: true });
+  writeFileSync(join(home, ".local/state/devvm/applied"), "managed");
+  expect(prompt({})).not.toContain("𝕏");
+  const shared = (fetchedAt: number, resetsAt: number) => {
+    const limits = [{ id: "xai-oauth:credits:1w", amount: { usedFraction: 0.61 }, window: { resetsAt } }];
+    writeFileSync(file, JSON.stringify([{ provider: "xai-oauth", fetchedAt, limits }]));
+    return prompt({})
+      .split("\n")
+      .filter((line) => line.startsWith("𝕏"));
+  };
+  expect(shared(now, now + 86400000)).toEqual(["𝕏  61%(24h)"]);
+  expect(shared(now - 301000, now + 86400000)).toEqual([]);
+  expect(shared(now, now - 1)).toEqual([]);
+  const guest = new Database(join(home, ".omp/agent/agent.db"));
+  guest.run("INSERT INTO auth_credentials (provider) VALUES ('xai-oauth')");
+  guest.close();
+  expect(shared(now, now + 86400000)).toEqual(["𝕏  32%(-)"]);
 });
 
 test.skipIf(process.platform !== "darwin" || process.getuid?.() === 0)(

@@ -13,6 +13,17 @@ cd "$runtime"
 exec 9>lock
 flock -n 9 || exit 1
 managed() { [[ $(readlink "$models") == "$runtime/models.yml" ]]; }
+grok=$agent/devvm-grok.json
+# A killed bridge may have left a snapshot behind, even if this run keeps a local login.
+rm -f "$grok" "$grok.tmp"
+sync_grok() {
+	if grep -qxF xai-oauth <<<"$logins"; then
+		rm -f "$grok"
+	else
+		printf '%s\n' "$1" >"$grok.tmp"
+		mv "$grok.tmp" "$grok"
+	fi
+}
 check_profile() {
 	local file
 	for file in "$models" "$agent/models.yaml" "$agent/models.json"; do
@@ -26,7 +37,6 @@ check_profile() {
 	if [[ -f $agent/agent.db ]]; then
 		logins=$("$bin/sqlite3" -readonly -cmd '.timeout 2000' "$agent/agent.db" "SELECT DISTINCT provider FROM auth_credentials WHERE disabled_cause IS NULL")
 	fi
-	if grep -qxE 'anthropic|openai-codex' <<<"$logins"; then keep_logins; fi
 }
 keep_logins() {
 	if managed; then rm "$models"; fi
@@ -49,13 +59,29 @@ configure() {
 	cmp -s models.tmp models.yml || mv models.tmp models.yml
 }
 check_profile
+if grep -qxE 'anthropic|openai-codex' <<<"$logins"; then
+	# Keep the pipe for display only. No listener, model settings or gateway key.
+	[[ -f $HOME/.local/state/devvm/applied ]] || keep_logins
+	grep -qxF xai-oauth <<<"$logins" && keep_logins
+	if managed; then rm "$models"; fi
+	trap 'rm -f "$grok" "$grok.tmp"' EXIT
+	read -r public
+	echo usage-only
+	while IFS=$'\t' read -r _ weekly; do
+		check_profile
+		grep -qxF xai-oauth <<<"$logins" && keep_logins
+		sync_grok "$weekly"
+		echo synced
+	done
+	exit 0
+fi
 cleanup() {
 	if managed; then rm -f "$models"; fi
 	if [[ -n ${pid:-} ]]; then
 		kill "$pid" 2>/dev/null || :
 		wait "$pid" || :
 	fi
-	rm -f host-key host-key.pub authorized_keys sshd_config sshd.pid models.yml models.tmp usage.json usage.tmp
+	rm -f host-key host-key.pub authorized_keys sshd_config sshd.pid models.yml models.tmp usage.json usage.tmp "$grok" "$grok.tmp"
 }
 trap cleanup EXIT
 cleanup
@@ -108,8 +134,9 @@ providers=$(printf 'header = "Authorization: Bearer %s"\n' "$key" |
 configure
 ln -sT "$runtime/models.yml" "$models"
 echo ready
-while IFS= read -r snapshot; do
+while IFS=$'\t' read -r snapshot weekly; do
 	check_profile
+	if grep -qxE 'anthropic|openai-codex' <<<"$logins"; then keep_logins; fi
 	if ! managed; then
 		echo custom
 		exit 0
@@ -117,5 +144,6 @@ while IFS= read -r snapshot; do
 	configure
 	printf '%s\n' "$snapshot" >usage.tmp
 	mv usage.tmp usage.json
+	sync_grok "$weekly"
 	echo synced
 done

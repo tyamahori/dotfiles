@@ -28,12 +28,21 @@ test("only project quota fields leave the host and windows come from a single us
     { ...report(0, 0), fetchedAt: Date.now() - 3600000 },
     { ...report(0, 0), provider: "private-provider" },
     report(3, 0),
+    {
+      ...report(0, 0),
+      provider: "xai-oauth",
+      limits: [meter("xai-oauth:credits:1w", 0.32), meter("xai-oauth:product:grokbuild:1w", 0.91)],
+    },
+    { ...report(0, 0), provider: "xai-oauth", limits: [meter("openai-codex:primary", 0)] },
   ];
-  const result = Bun.spawnSync(["jq", "-ec", "-f", filter], { stdin: Buffer.from(JSON.stringify({ reports })) });
+  const result = Bun.spawnSync(["jq", "-ec", "--argjson", "grok", "true", "-f", filter], {
+    stdin: Buffer.from(JSON.stringify({ reports })),
+  });
   expect(result.exitCode).toBe(0);
   expect(result.stdout.toString()).not.toContain("private-");
   expect(JSON.parse(result.stdout.toString())).toMatchObject([
     { provider: "anthropic", limits: [{ amount: { usedFraction: 0.4 } }, { amount: { usedFraction: 0.6 } }] },
+    { provider: "xai-oauth", limits: [{ id: "xai-oauth:credits:1w", amount: { usedFraction: 0.32 } }] },
   ]);
 });
 
@@ -48,6 +57,8 @@ test.each(["models.yml", "models.yaml", "models.json", "local-login"])(
       mkdirSync(bin, { recursive: true });
       writeFileSync(join(bin, "flock"), "#!/bin/bash\nexit 0\n", { mode: 0o700 });
       const local = name === "local-login";
+      const previous = join(agent, "devvm-grok.json");
+      writeFileSync(previous, "stale snapshot");
       if (local) {
         const db = new Database(join(agent, "agent.db"));
         db.run("CREATE TABLE auth_credentials (provider TEXT, disabled_cause TEXT)");
@@ -62,6 +73,7 @@ test.each(["models.yml", "models.yaml", "models.json", "local-login"])(
       });
       expect(result.exitCode).toBe(0);
       expect(result.stdout.toString().trim()).toBe(local ? "local-login" : "custom");
+      expect(existsSync(previous)).toBe(false);
       if (!local) expect(readFileSync(join(agent, name), "utf8")).toBe("custom settings");
       if (name !== "models.yml") expect(existsSync(join(agent, "models.yml"))).toBe(false);
     } finally {
@@ -174,6 +186,35 @@ function guestHome(catalog: object, logins: string[]) {
 
 const rows = (...providers: string[]) => ({ data: providers.map((owned_by) => ({ id: `${owned_by}/x`, owned_by })) });
 
+const weekly = JSON.stringify([{ provider: "xai-oauth", limits: [{ id: "xai-oauth:credits:1w" }] }]);
+
+test.each([false, true])("Grok display follows a VM login, with local Claude: %s", async (local) => {
+  const vm = guestHome(rows("openai-codex", "xai-oauth"), local ? ["anthropic"] : []);
+  const file = join(vm.agent, "devvm-grok.json");
+  const state = join(vm.home, ".local/state/devvm");
+  try {
+    mkdirSync(state, { recursive: true });
+    writeFileSync(join(state, "applied"), "managed");
+    const reply = await vm.send("ssh-ed25519 test");
+    if (local) {
+      expect(reply).toBe("usage-only");
+      expect(existsSync(join(vm.home, "devvm-omp/sshd.pid"))).toBe(false);
+      expect(existsSync(join(vm.agent, "models.yml"))).toBe(false);
+    } else {
+      expect(await vm.send(key)).toBe("ready");
+    }
+    expect(await vm.send(`[]\t${weekly}`)).toBe("synced");
+    expect(readFileSync(file, "utf8").trim()).toBe(weekly);
+    vm.login("xai-oauth");
+    expect(await vm.send(`[]\t${weekly}`)).toBe(local ? "local-login" : "synced");
+    if (!local) expect(existsSync(file)).toBe(false);
+  } finally {
+    await vm.close();
+    expect(existsSync(file)).toBe(false);
+    rmSync(vm.home, { recursive: true, force: true });
+  }
+});
+
 test("the guest routes the providers the gateway lists, except one with its own VM login", async () => {
   const vm = guestHome(rows("openai-codex", "xai-oauth", "google-ai-ultra", "openai-codex"), ["xai-oauth"]);
   try {
@@ -187,7 +228,8 @@ test("the guest routes the providers the gateway lists, except one with its own 
     expect(readFileSync(join(vm.home, "curl-argv"), "utf8")).not.toContain(key);
 
     vm.login("google-ai-ultra");
-    expect(await vm.send("[]")).toBe("synced");
+    expect(await vm.send(`[]\t${weekly}`)).toBe("synced");
+    expect(existsSync(join(vm.agent, "devvm-grok.json"))).toBe(false);
     expect(vm.providers().map(([name]) => name)).toEqual(["openai-codex"]);
 
     vm.login("openai-codex");

@@ -24,9 +24,9 @@ db.run(`
   )
 `);
 // Only the logged-in organisations: a usage row whose org has no credential was logged out.
-db.run(`CREATE TABLE auth_credentials (provider TEXT NOT NULL, data TEXT NOT NULL)`);
+db.run(`CREATE TABLE auth_credentials (provider TEXT NOT NULL, data TEXT NOT NULL, disabled_cause TEXT)`);
 db.run(
-  `INSERT INTO auth_credentials VALUES
+  `INSERT INTO auth_credentials (provider, data) VALUES
     ('anthropic', '{"orgId":"org-p","orgName":"me@example.com''s Organization"}'),
     ('anthropic', '{"orgId":"org-t","orgName":"acme"}')`,
 );
@@ -197,6 +197,51 @@ test("gateway checks fresh Mac quota at each prompt and keeps the current model 
   } finally {
     rmSync(config);
     rmSync(runtime, { recursive: true });
+  }
+});
+
+test("a shared Grok week replaces old history without replacing local Codex or hiding a VM login", async () => {
+  const file = join(fixtureDir, "devvm-grok.json");
+  const home = process.env.HOME;
+  mkdirSync(join(fixtureDir, ".local/state/devvm"), { recursive: true });
+  writeFileSync(join(fixtureDir, ".local/state/devvm/applied"), "managed");
+  const id = "xai-oauth:credits:1w";
+  const now = Date.now();
+  const limits = [{ id, amount: { usedFraction: 0.32 }, window: { resetsAt: now + 3600000 } }];
+  seedUsage([
+    { provider: "openai-codex", limitId: "openai-codex:primary", pct: 3 },
+    { provider: "xai-oauth", limitId: id, pct: 90 },
+  ]);
+  const guard = usageHarness(
+    () => ({}),
+    () => undefined,
+  );
+  const lines = async () => {
+    await guard.sessionStart();
+    return guard.widgets.at(-1)?.map(stripVTControlCharacters);
+  };
+  try {
+    const snapshot = (fetchedAt: number) =>
+      writeFileSync(file, JSON.stringify([{ provider: "xai-oauth", fetchedAt, limits }]));
+    process.env.HOME = fixtureDir;
+    snapshot(now);
+    expect(await lines()).toEqual(["\uec81  3%(60m)", "𝕏  32%(60m)"]);
+    snapshot(now - 301000);
+    expect(await lines()).toEqual(["\uec81  3%(60m)"]);
+    rmSync(file);
+    expect(await lines()).toEqual(["\uec81  3%(60m)"]);
+    const guest = new Database(fixtureDb);
+    guest.run("INSERT INTO auth_credentials (provider, data) VALUES ('xai-oauth', '{}')");
+    guest.close();
+    snapshot(now);
+    expect(await lines()).toEqual(["\uec81  3%(60m)", "𝕏  90%(60m)"]);
+  } finally {
+    if (home === undefined) delete process.env.HOME;
+    else process.env.HOME = home;
+    const guest = new Database(fixtureDb);
+    guest.run("DELETE FROM auth_credentials WHERE provider = 'xai-oauth'");
+    guest.close();
+    rmSync(file, { force: true });
   }
 });
 

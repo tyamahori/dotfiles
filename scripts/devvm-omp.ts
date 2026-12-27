@@ -114,6 +114,7 @@ function tunnel(name: string, dir: string, host: string, address: string) {
 
 // OMP client grants cannot read /v1/usage. Send only the allowlisted meters,
 // never identities, unrelated providers or the credential-bearing broker API.
+type Snapshot = { gateway: string; grok: string };
 let nextSnapshot = Date.now() + 120000;
 async function snapshot() {
   const proc = Bun.spawn(["omp", "usage", "--no-extensions", "--json"], {
@@ -123,18 +124,23 @@ async function snapshot() {
     stderr: "ignore",
     stdin: "ignore",
   });
-  const result = Bun.spawn(["jq", "-ec", "-f", join(import.meta.dir, "devvm-usage.jq")], {
+  const result = Bun.spawn(["jq", "-ec", "--argjson", "grok", "true", "-f", join(import.meta.dir, "devvm-usage.jq")], {
     stdin: proc.stdout,
     stderr: "ignore",
     stdout: "pipe",
     timeout: 16000,
   });
   const data = await new Response(result.stdout).text();
-  if ((await result.exited) !== 0 || (await proc.exited) !== 0) return "[]\n";
+  const reports = (await result.exited) === 0 && (await proc.exited) === 0 ? JSON.parse(data) : [];
   // OMP can reuse a cached report. Refresh at its five-minute boundary
   // instead of waiting for the next two-minute tick with expired quotas.
-  for (const report of JSON.parse(data)) nextSnapshot = Math.min(nextSnapshot, report.fetchedAt + 300000);
-  return data;
+  const gateway = [];
+  const grok = [];
+  for (const report of reports) {
+    nextSnapshot = Math.min(nextSnapshot, report.fetchedAt + 300000);
+    (report.provider === "xai-oauth" ? grok : gateway).push(report);
+  }
+  return { gateway: JSON.stringify(gateway), grok: JSON.stringify(grok) };
 }
 
 class Project {
@@ -168,18 +174,26 @@ class Project {
     return line(this.lines);
   }
 
-  async synchronize(data: string) {
-    const status = await this.send(data);
+  usageOnly = false;
+  shareGrok = false;
+
+  async synchronize({ gateway, grok }: Snapshot) {
+    // Two compact JSON fields; never send other pools to a local-login VM.
+    const usage = this.usageOnly ? "[]" : gateway;
+    const weekly = this.shareGrok ? grok : "[]";
+    const status = await this.send(`${usage}\t${weekly}\n`);
     if (status === "custom" || status === "local-login") {
       this.close();
       return `keeping VM settings (${status})`;
     }
     if (status !== "synced") throw Error("sync");
-    return data.trim() === "[]" ? "connected; usage unavailable" : "connected";
+    if (this.usageOnly) return "keeping VM settings (local-login); Grok usage only";
+    return usage === "[]" ? "connected; usage unavailable" : "connected";
   }
 
   async connect() {
     const models = cloudModels(readFileSync(routing, "utf8"));
+    this.shareGrok = models.some((model) => model.startsWith("xai-oauth/"));
     this.stage = "VM profile or SSH listener";
     const gen = Bun.spawnSync(["/usr/bin/ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", "key"], { cwd: this.dir });
     if (gen.exitCode !== 0) throw Error("keygen");
@@ -192,7 +206,12 @@ class Project {
     channel.stdin.on("error", () => this.close());
     this.lines = createInterface({ input: channel.stdout })[Symbol.asyncIterator]();
     const host = await this.send(readFileSync(join(this.dir, "key.pub"), "utf8"));
-    if (host === "custom" || host === "local-login") return host;
+    if (["custom", "local-login"].includes(host)) return host;
+    if (host === "usage-only") {
+      if (!this.shareGrok) return "local-login";
+      this.usageOnly = true;
+      return "connected";
+    }
     this.stage = "Mac broker";
     const upstream = getBroker();
     await upstream.ready();
