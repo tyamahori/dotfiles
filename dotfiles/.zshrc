@@ -118,33 +118,31 @@ unset _fzf_tab
 
 (( $+commands[carapace] )) && source <(carapace _carapace)
 
-# 使用率は OMP の usage snapshot（anthropic-usage-guard と同じ）から取得する。
-# Starship は描画ごとに別プロセスになるため、SQLite の読み取りは Zsh 内で
-# 60秒キャッシュし、ANSI 色付きの値だけ環境変数で渡す。
-# Claude は OMP にログイン済みの組織ごとに個人/チームを分けて出し、その端末に
-# ない側（未ログイン・削除済み）は表示しない。ラベルは OMP widget と同じアイコン
-# （cod-claude / cod-openai / 𝕏 / fa-google、組織は fa-user / fa-users）。Herdr で2セル幅に
-# 描かれるため後ろの空白は2つ。agy の枠は widget と同じく G/C（Gemini / Claude・GPT）と
-# W/5（週次 / 5時間）の組み合わせで出す。
+# OMP の使用率を残量に変換して Starship に渡す。Grok と agy は OMP の
+# 記録がない場合だけ公式 CLI を使い、プロンプトではローカルの値だけ読む。
 autoload -Uz add-zsh-hook
 
 typeset -gi _agent_usage_refreshed_at=-60
+typeset -ga _agent_usage_waiting=()
 _agent_usage_refresh() {
   local db="$HOME/.omp/agent/agent.db"
   local weekly="$HOME/.omp/agent/devvm-grok.json"
   local -i devvm=0
   [[ -f $HOME/.local/state/devvm/applied ]] && devvm=1
-  local -a personal team agy parts
-  local acct key pct age reset_mins tok reset codex grok
-  # Antigravity アプリの内蔵端末では Nerd Font の私用領域が欠字になる。
-  if [[ ${AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP:-} == 1 && -z ${TERM_PROGRAM:-} ]]; then
-    local claude_icon='✳' personal_icon=' P' team_icon=' T' codex_icon='>_' agy_icon='G'
-  else
-    local claude_icon='' personal_icon='  ' team_icon='  ' codex_icon='' agy_icon=''
+  local cache=$HOME/.cache/agent-quota reader=$HOME/dotfiles/scripts/prompt-quota.zsh
+  local -a personal team agy parts cached_agy recent
+  local acct key pct age reset_mins tok reset codex grok cached_grok ultra cli
+  local claude_icon='' codex_icon=' ' agy_icon=''
+  # Ubuntu の Cica と Antigravity 内蔵端末には cod-claude / cod-openai がない。
+  if [[ $OSTYPE == linux* || ( ${AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP:-} == 1 && -z ${TERM_PROGRAM:-} ) ]]; then
+    claude_icon='✳'
+    codex_icon='>_'
+    agy_icon='✦'
   fi
-  if [[ -f $weekly || ( -r $db && -n $commands[sqlite3] ) ]]; then
+  _agent_usage_waiting=()
+  if [[ -f $weekly || -r $db || -d $cache || -f $reader ]]; then
     while read -r acct key pct age reset_mins; do
-      tok="${pct}%%"
+      tok="$(( 100 - pct ))%%"
       (( age > 60 )) && tok+="*"
       if (( reset_mins < 0 )); then
         reset="-"  # 未使用の枠: リセット予定なし
@@ -164,15 +162,19 @@ _agent_usage_refresh() {
       case $acct in
         personal) personal+=("${key}:${tok}") ;;
         team) team+=("${key}:${tok}") ;;
-        codex) codex="%F{cyan}${codex_icon}%f  ${tok}" ;;
-        grok) grok="%F{magenta}𝕏%f  ${tok}" ;;
-        mac-grok) [[ -n $grok ]] || grok="%F{magenta}𝕏%f  ${tok}" ;;
+        codex) codex=$tok ;;
+        grok) grok=$tok ;;
+        mac-grok) [[ -n $grok ]] || grok=$tok ;;
         agy) agy+=("${key}:${tok}") ;;
+        ultra) ultra="Ultra:${tok}" ;;
+        cli-grok) cached_grok=$tok ;;
+        cli-agy) cached_agy+=("${key}:${tok}") ;;
       esac
     done < <(
-      [[ -r $db ]] && sqlite3 -separator ' ' "file:$db?mode=ro" "
+      [[ -r $db && -n $commands[sqlite3] ]] && sqlite3 -separator ' ' "file:$db?mode=ro" "
       SELECT CASE lower(u.provider) WHEN 'openai-codex' THEN 'codex' WHEN 'xai-oauth' THEN 'grok'
              WHEN 'antigravity-cli' THEN 'agy'
+             WHEN 'google-ai-ultra' THEN 'ultra'
              WHEN 'anthropic' THEN COALESCE((
                -- ponytail: 個人組織は Anthropic 既定名 \"<email>'s Organization\" で判定。
                -- 個人組織を改名したら OMP 認証情報に組織種別が載るまで誤判定する。
@@ -203,13 +205,15 @@ _agent_usage_refresh() {
             FROM usage_history GROUP BY p, a, l) m
         ON lower(u.provider)=m.p AND u.account_key=m.a
        AND lower(u.limit_id)=m.l AND u.recorded_at=m.r
-      WHERE (u.resets_at IS NULL OR u.resets_at > strftime('%s','now')*1000)
+      WHERE u.used_fraction BETWEEN 0 AND 1
+        AND (u.resets_at > strftime('%s','now')*1000 OR
+             (u.resets_at IS NULL AND u.recorded_at > (strftime('%s','now')-3600)*1000))
         AND ($devvm = 0 OR lower(u.provider) <> 'xai-oauth' OR EXISTS (
           SELECT 1 FROM auth_credentials WHERE provider = 'xai-oauth' AND disabled_cause IS NULL))
-        AND lower(u.limit_id) IN
+        AND (lower(u.provider) = 'google-ai-ultra' OR lower(u.limit_id) IN
             ('anthropic:7d:fable','anthropic:7d','anthropic:5h','openai-codex:primary',
              'xai-oauth:credits:1w','antigravity-cli:gemini-weekly','antigravity-cli:gemini-5h',
-             'antigravity-cli:3p-weekly','antigravity-cli:3p-5h')
+             'antigravity-cli:3p-weekly','antigravity-cli:3p-5h'))
       GROUP BY acct, key
       ORDER BY CASE key WHEN 'F' THEN 0 WHEN 'A' THEN 1 WHEN 'S' THEN 2
                         WHEN 'GW' THEN 3 WHEN 'G5' THEN 4 WHEN 'CW' THEN 5 WHEN 'C5' THEN 6
@@ -225,16 +229,45 @@ _agent_usage_refresh() {
           "mac-grok C \(($used*100)|round) 0 \(if $reset == null then -1 else (($reset-$now)/60000|floor) end)"
         ' "$weekly" 2>/dev/null
       fi
+      zmodload zsh/datetime
+      local file at
+      for file in "$cache"/(grok|agy)(N.ms-600); do
+        [[ $devvm == 1 && ${file:t} == grok ]] && continue
+        while read -r key pct at; do
+          [[ $key == (C|GW|G5|CW|C5) && $pct == <0-100> && $at == <-> ]] || continue
+          (( at == 0 || at > EPOCHSECONDS )) || continue
+          print -r -- "cli-${file:t} $key $pct 0 $(( at ? (at - EPOCHSECONDS) / 60 : -1 ))"
+        done < "$file"
+      done
     )
-    (( $#personal )) && parts+=("%F{208}${claude_icon}%f${personal_icon}  ${(j: :)personal}")
-    (( $#team )) && parts+=("%F{208}${claude_icon}%f${team_icon}  ${(j: :)team}")
-    [[ -n $codex ]] && parts+=("$codex")
-    [[ -n $grok ]] && parts+=("$grok")
-    (( $#agy )) && parts+=("%F{blue}${agy_icon}%f  ${(j: :)agy}")
+    setopt localoptions nomonitor
+    for cli in grok agy; do
+      [[ $cli == grok && ( -n $grok || $devvm == 1 ) ]] && continue
+      [[ $cli == agy && $#agy != 0 ]] && continue
+      [[ -x $HOME/.local/bin/$cli && -f $reader ]] || continue
+      [[ -f $cache/$cli ]] || _agent_usage_waiting+=("$cache/$cli")
+      recent=( "$cache/$cli.checked"(N.ms-300) )
+      (( $#recent )) && continue
+      "$HOME/.local/state/nix/profiles/dotfiles/bin/zsh" -f "$reader" "$cli" </dev/null &>/dev/null &!
+    done
+    (( $#agy )) || agy=("${cached_agy[@]}")
+    [[ -z $ultra ]] || agy=("$ultra" "${agy[@]}")
+    local unknown='%F{245}--%f'
+    (( $#personal )) && parts+=("%F{208}${claude_icon}  Claude P %f  left: ${(j: :)personal}")
+    (( $#team )) && parts+=("%F{208}${claude_icon}  Claude T %f  left: ${(j: :)team}")
+    (( $#personal + $#team )) || parts+=("%F{208}${claude_icon}  Claude   %f  left: $unknown")
+    parts+=("%F{cyan}${codex_icon} Codex    %f  left: ${codex:-$unknown}")
+    parts+=("%F{magenta}𝕏  Grok     %f  left: ${grok:-${cached_grok:-$unknown}}")
+    parts+=("%F{blue}${agy_icon}  Google AI%f  left: ${(j: :)agy:-$unknown}")
   fi
   export STARSHIP_AGENT_USAGE="$(print -P -- "${(pj:\n:)parts}")"
 }
 _agent_usage_precmd() {
+  # 初回だけは CLI の結果が届いた次のプロンプトで反映する。
+  local file
+  for file in "${_agent_usage_waiting[@]}"; do
+    [[ -f $file ]] && _agent_usage_refreshed_at=-60
+  done
   if (( SECONDS - _agent_usage_refreshed_at >= 60 )); then
     _agent_usage_refresh
     _agent_usage_refreshed_at=$SECONDS
@@ -354,7 +387,7 @@ alias openhack-personal='CLAUDE_CONFIG_DIR="$HOME/.claude-personal" OPENHACK_HOM
 # （`zsh -lc 'cd x && …'` で .envrc は読まれない）、login 対話シェルで二重起動になる。
 (( $+commands[direnv] )) && eval "$(direnv hook zsh)"
 
-# reload 時に ZLE widget のラッパーを重ねず、終了状態の取得を使用率更新より先に行う。
+# reload 時に ZLE widget のラッパーを重ねず、終了状態の取得を残量更新より先に行う。
 add-zsh-hook -d precmd _agent_usage_precmd
 (( $+functions[prompt_starship_precmd] )) || { (( $+commands[starship] )) && eval "$(starship init zsh)"; }
 add-zsh-hook precmd _agent_usage_precmd

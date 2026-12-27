@@ -476,8 +476,8 @@ OMP は Google AI Ultra の全モデルで共有する月間枠の残量を取�
 Anthropic 側はモデル別枠（`anthropic:7d:fable` など）も本体が判定し、現在のモデルに対応する枠の残量で切り替えます。
 両方の pool が同時に 20% を切っていても、本体は `retry.fallbackChains` のとおりに切り替えます。メインを一方の pool に留めて、もう一方の残りを subagent 用に温存する処理はありません。
 `anthropic-usage-guard` extension は、Codex 週次枠 80% 到達の通知を担当します。
-同 extension は各 pool の使用率を editor 下の widget に常時表示します。Claude の personal・team（F=モデル別 7d、A=7d、S=5h）、Codex（週次枠）、Grok（週次クレジット。Sheprd の Weekly と同じ枠）、agy（G=Gemini 枠、C=Claude・GPT 枠、W=週次、5=5時間）を1行ずつ並べ、その端末でログインしていない組織の行は出しません。ラベルは Symbols Nerd Font の cod-claude（U+EC82）・cod-openai（U+EC81）・fa-google（U+F1A0、agy）アイコンで、Claude の組織は cod-claude の後ろの fa-user（U+F007、personal）・fa-users（U+F0C0、team）で区別します。Nerd Font に xAI のグリフが無いため Grok は `𝕏` です。ターミナルのプロンプトも同じアイコンです。
-Antigravity アプリの内蔵端末では Nerd Font のアイコンが表示されないため、widget とプロンプトの両方で Claude の personal は `✳ P`、team は `✳ T`、Codex は `>_`、agy は `G` と表示します。
+同 extension は各 pool の使用率を editor 下の widget に常時表示します。Claude の personal・team（F=モデル別 7d、A=7d、S=5h）、Codex（週次枠）、Grok（週次クレジット。Sheprd の Weekly と同じ枠）、agy（G=Gemini 枠、C=Claude・GPT 枠、W=週次、5=5時間）を1行ずつ並べ、その端末でログインしていない組織の行は出しません。ラベルは Symbols Nerd Font の cod-claude（U+EC82）・cod-openai（U+EC81）・fa-google（U+F1A0、agy）アイコンで、Claude の組織は cod-claude の後ろの fa-user（U+F007、personal）・fa-users（U+F0C0、team）で区別します。Nerd Font に xAI のグリフが無いため Grok は `𝕏` です。
+Antigravity アプリの内蔵端末では Nerd Font のアイコンが表示されないため、widget は Claude の personal を `✳ P`、team を `✳ T`、Codex を `>_`、agy を `G` と表示します。
 OMP 本体には agy（`antigravity-cli`）の usage provider が無いため、同 extension が登録して補います。Google の非公開 API（`daily-cloudcode-pa.googleapis.com` の `retrieveUserQuotaSummary`）を使うので、API の仕様が変わると表示が消えることがあります。`omp usage --provider antigravity-cli` でも同じ値を確認できます。
 表示は Claude Code / Codex の GUI にある Usage 表示と同じ窓で、session_start と5分毎のチェックのたびに更新されます。
 Claude の全モデル共通の週次枠と Codex の週次枠がともに 98% 以上になると、ローカルの ollama で qwen が使える場合だけ退避します。Fable などのモデル別の枠だけを使い切っても、ローカルには退避しません。
@@ -778,7 +778,8 @@ modelRoles:
 同じメールアドレスでも組織ごとに別アカウントとして `~/.omp/agent/agent.db` に保存され、OMP が枠の残量を見て自動で選び分けます。
 Anthropic から Codex への退避も、OMP 本体がアカウントごとの残量を見て判定します。
 使用量の widget とプロンプトには、組織ごとの値が個別に表示されます。
-通常のターミナルでは、Starship プロンプトの使用率行（`dotfiles/.zshrc` の `_agent_usage_refresh`）が同じ記録を組織ごとに読み、Claude の personal・team、Codex、Grok、agy を widget と同じアイコンで1行ずつ並べます。agy の記録は OMP 上の usage provider が書くので、OMP をしばらく起動していないとプロンプトの agy 行は古くなり、リセット時刻を過ぎた枠から消えます。
+通常のターミナルでは、Starship のプロンプトに Claude（P は個人、T はチーム）、Codex、Grok、Google AI の**残量**を表示します。OMP の widget は使用率なので、使用率が 30% ならプロンプトには `left: 70%` と出ます。
+Google AI の月間枠（`Ultra`）と agy の週次・5時間枠は別々に表示します。Grok と agy の記録が OMP にない場合、シェルは各 CLI にバックグラウンドで問い合わせます（[devvm](devvm.md) の Grok を除く）。`--` は残量を取得できていない状態です。
 その端末の OMP にログインしていない組織は表示されません。
 個人とチームは組織名で判定し、Anthropic 既定の `<メール>'s Organization` を個人、それ以外をチームとみなします。
 

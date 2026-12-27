@@ -186,8 +186,8 @@ Kiro desktop app without closing the terminal.
 Run `./scripts/nix-setup` and `./scripts/link`, then `reload` in existing shells
 or open a new pane. `scripts/link` links `starship/starship.toml` to
 `~/.config/starship.toml`. The Git and status segments use plain-text symbols;
-the usage labels use Symbols Nerd Font icons, with plain-text fallbacks in the
-Antigravity app's built-in terminal.
+quota labels pair icons with names. Linux and Antigravity's built-in terminal
+use standard characters instead of relying on Nerd Font glyphs.
 
 The prompt shows three parts:
 
@@ -199,12 +199,19 @@ The prompt shows three parts:
    `.envrc` needs `direnv allow`, and `task` marks a directory with a
    `Taskfile.yml`. In OrbStack VMs, a dim `@hostname` follows these details.
    Root shells keep the full `user@hostname` prefix.
-2. Agent usage from OMP snapshots, cached for 60 seconds, one row per pool
-   that has a snapshot (Claude personal, Claude team, Codex, Grok, agy). Claude's
-   `F`/`A`/`S` are Fable weekly/all-model weekly/session windows; Codex shows
-   its primary window. Parentheses show time until reset, and `*` marks
-   snapshots older than one hour. Usage turns yellow at 50% and red at 80%.
-   Without available snapshots, this part is empty.
+2. Remaining quota (`left:`) for Claude (P: personal, T: team), Codex, Grok and
+   Google AI. Claude's `F`/`A`/`S` mean Fable weekly, all-model weekly and session.
+   Codex shows its primary window and Grok its weekly credits. Google AI shows
+   Ultra separately from Antigravity's Gemini (`GW`/`G5`) and Claude/GPT
+   (`CW`/`C5`) weekly and five-hour windows. Parentheses show time until reset.
+   Remaining quota turns yellow at 50% and red at 20%. `--` means unavailable.
+   The shell reads OMP snapshots once a minute. `*` marks data over an hour old;
+   expired windows and hour-old samples without a reset time are omitted.
+   Without an OMP reading, the shell runs `grok usage --json` or `agy usage --json`
+   in the background at most every five minutes. Open another prompt to see the
+   first result. Only window codes, percentages and reset times are cached in
+   `~/.cache/agent-quota`, and readings expire after ten minutes. Managed guests
+   keep using the shared Grok reading when they lack a local OMP login.
 3. `exit:N` on failure, `pipe:…` for failed pipeline stages, duration for
    commands taking at least two seconds, and the input marker. The current
    time (`HH:MM`) sits at the right edge of this line. Commands running 45

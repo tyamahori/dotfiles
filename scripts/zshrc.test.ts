@@ -150,7 +150,18 @@ test.skipIf(!zsh)(
   30_000,
 );
 
-test.skipIf(!zsh || !sqlite3)("the prompt shows each pool's newest usage sample, not an older higher one", () => {
+const usageFn = /^_agent_usage_refresh\(\) \{\n[\s\S]*?^\}\n/m.exec(readFileSync(zshrc, "utf8"))![0];
+
+function quotaPrompt(home: string, bin: string, extra: Record<string, string> = {}) {
+  const r = Bun.spawnSync([zsh!, "-f", "-c", `${usageFn}_agent_usage_refresh; print -r -- "$STARSHIP_AGENT_USAGE"`], {
+    env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, ...extra },
+  });
+  expect(r.stderr.toString()).toBe("");
+  expect(r.exitCode).toBe(0);
+  return stripVTControlCharacters(r.stdout.toString()).replace(/ +/g, " ");
+}
+
+test.skipIf(!zsh || !sqlite3)("the prompt shows remaining quota from the newest sample in each pool", () => {
   const home = join(dir, "usage-home");
   mkdirSync(join(home, ".omp/agent"), { recursive: true });
   const db = new Database(join(home, ".omp/agent/agent.db"));
@@ -165,6 +176,9 @@ test.skipIf(!zsh || !sqlite3)("the prompt shows each pool's newest usage sample,
   const now = Date.now();
   sample.run("anthropic", "oauth|account:a|org:org-p", "anthropic:7d", 0.9, now - 30 * 60_000);
   sample.run("anthropic", "oauth|account:a|org:org-p", "anthropic:7d", 0.1, now);
+  sample.run("anthropic", "oauth|account:a|org:org-p", "anthropic:5h", 0, now - 7200000);
+  sample.run("anthropic", "oauth|account:a|org:org-p", "anthropic:7d:fable", null, now);
+  sample.run("google-ai-ultra", "ultra", "monthly", 0.44, now);
   sample.run("openai-codex", "codex", "openai-codex:primary", 0.03, now);
   sample.run("xai-oauth", "grok", "xai-oauth:product:grokbuild:1w", 0.27, now);
   sample.run("xai-oauth", "grok", "xai-oauth:credits:1w", 0.32, now);
@@ -176,25 +190,21 @@ test.skipIf(!zsh || !sqlite3)("the prompt shows each pool's newest usage sample,
   mkdirSync(bin);
   symlinkSync(sqlite3!, join(bin, "sqlite3"));
 
-  const fn = /^_agent_usage_refresh\(\) \{\n[\s\S]*?^\}\n/m.exec(readFileSync(zshrc, "utf8"))![0];
-  const prompt = (env: Record<string, string>) => {
-    const r = Bun.spawnSync([zsh!, "-f", "-c", `${fn}_agent_usage_refresh; print -r -- "$STARSHIP_AGENT_USAGE"`], {
-      env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, ...env },
-    });
-    expect(r.exitCode).toBe(0);
-    return stripVTControlCharacters(r.stdout.toString());
-  };
-  const normal = "\uec82  \uf007  A:10%(-)\n\uec81  3%(-)\n𝕏  32%(-)\n\uf1a0  G5:51%(-) CW:0%(-)\n";
-  expect(prompt({})).toBe(normal);
+  const prompt = (extra = {}) => quotaPrompt(home, bin, extra);
+  const portable =
+    "✳ Claude P left: A:90%(-)\n>_ Codex left: 97%(-)\n𝕏 Grok left: 68%(-)\n✦ Google AI left: Ultra:56%(-) G5:49%(-) CW:100%(-)\n";
+  const normal =
+    process.platform === "linux" ? portable : portable.replace("✳", "").replace(">_", "").replace("✦", "");
+  expect(prompt()).toBe(normal);
   const antigravity = { AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP: "1" };
-  expect(prompt(antigravity)).toBe("✳ P  A:10%(-)\n>_  3%(-)\n𝕏  32%(-)\nG  G5:51%(-) CW:0%(-)\n");
+  expect(prompt(antigravity)).toBe(portable);
   expect(prompt({ ...antigravity, TERM_PROGRAM: "herdr" })).toBe(normal);
 
   symlinkSync(Bun.which("jq") ?? "jq", join(bin, "jq"));
   const file = join(home, ".omp/agent/devvm-grok.json");
   mkdirSync(join(home, ".local/state/devvm"), { recursive: true });
   writeFileSync(join(home, ".local/state/devvm/applied"), "managed");
-  expect(prompt({})).not.toContain("𝕏");
+  expect(prompt()).toContain("𝕏 Grok left: --");
   const shared = (fetchedAt: number, resetsAt: number) => {
     const limits = [{ id: "xai-oauth:credits:1w", amount: { usedFraction: 0.61 }, window: { resetsAt } }];
     writeFileSync(file, JSON.stringify([{ provider: "xai-oauth", fetchedAt, limits }]));
@@ -202,13 +212,51 @@ test.skipIf(!zsh || !sqlite3)("the prompt shows each pool's newest usage sample,
       .split("\n")
       .filter((line) => line.startsWith("𝕏"));
   };
-  expect(shared(now, now + 86400000)).toEqual(["𝕏  61%(24h)"]);
-  expect(shared(now - 301000, now + 86400000)).toEqual([]);
-  expect(shared(now, now - 1)).toEqual([]);
+  expect(shared(now, now + 86400000)).toEqual(["𝕏 Grok left: 39%(24h)"]);
+  expect(shared(now - 301000, now + 86400000)).toEqual(["𝕏 Grok left: --"]);
+  expect(shared(now, now - 1)).toEqual(["𝕏 Grok left: --"]);
   const guest = new Database(join(home, ".omp/agent/agent.db"));
   guest.run("INSERT INTO auth_credentials (provider) VALUES ('xai-oauth')");
   guest.close();
-  expect(shared(now, now + 86400000)).toEqual(["𝕏  32%(-)"]);
+  expect(shared(now, now + 86400000)).toEqual(["𝕏 Grok left: 68%(-)"]);
+});
+
+test.skipIf(!zsh || !Bun.which("jq"))("CLI-only quotas are cached without account data and expire", () => {
+  const home = join(dir, "cli-quota");
+  const bin = join(home, ".local/state/nix/profiles/dotfiles/bin");
+  const cache = join(home, ".cache/agent-quota");
+  mkdirSync(bin, { recursive: true });
+  mkdirSync(join(home, ".local/bin"), { recursive: true });
+  symlinkSync(Bun.which("jq")!, join(bin, "jq"));
+  symlinkSync(Bun.which("timeout") ?? Bun.which("gtimeout")!, join(bin, "timeout"));
+  const refresh = (cli: string, report: unknown) => {
+    writeFileSync(join(home, ".local/bin", cli), `#!/bin/sh\necho '${JSON.stringify(report)}'\n`, { mode: 0o755 });
+    return Bun.spawnSync([zsh!, "-f", join(import.meta.dir, "prompt-quota.zsh"), cli], { env: { HOME: home } });
+  };
+  const reset = new Date(Date.now() + 86400000).toISOString();
+  const grok = { status: "ok", period: "weekly", usedPercent: 22.7, resetsAt: reset, plan: "private" };
+  expect(refresh("grok", grok).exitCode).toBe(0);
+  expect(refresh("grok", { ...grok, usedPercent: 100 }).exitCode).toBe(0);
+  expect(readFileSync(join(cache, "grok"), "utf8")).not.toContain("private");
+  const buckets = [
+    { id: "gemini-weekly", remaining_fraction: 0.98, reset_time: reset },
+    { id: "gemini-5h", remaining_fraction: 0, reset_time: reset },
+    { id: "3p-weekly", remaining_fraction: 1 },
+    { id: "3p-5h", remaining_fraction: 0.4, reset_time: "2020-01-01T00:00:00Z" },
+  ];
+  const agy = refresh("agy", { status: "SUCCESS", command: { data: { groups: [{ buckets }] } } });
+  expect(agy.exitCode, agy.stderr.toString()).toBe(0);
+  const text = quotaPrompt(home, bin);
+  expect(text).toContain("Grok left: 77%(24h)");
+  expect(text).toContain("Google AI left: GW:98%(24h) G5:0%(24h) CW:100%(-)\n");
+  utimesSync(join(cache, "grok"), 1, 1);
+  writeFileSync(join(cache, "agy"), "GW 5 1000\nG5 999 0\n");
+  const expired = quotaPrompt(home, bin);
+  expect(expired).toContain("Grok left: --");
+  expect(expired).toContain("Google AI left: --");
+  utimesSync(join(cache, "grok.checked"), 1, 1);
+  expect(refresh("grok", { ...grok, usedPercent: null }).exitCode).not.toBe(0);
+  expect(quotaPrompt(home, bin)).toContain("Grok left: --");
 });
 
 test.skipIf(!Bun.which("/bin/zsh") || process.getuid?.() === 0)(
