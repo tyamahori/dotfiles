@@ -8,13 +8,20 @@ die() {
 	exit 1
 }
 mode=${1-install}
-[[ $# -le 1 && $mode =~ ^(install|update|check)$ ]] || die 'usage: ubuntu-desktop [install|update|check]'
+[[ $# -le 1 && $mode =~ ^(install|update|check|mac)$ ]] || die 'usage: ubuntu-desktop [install|update|check|mac]'
 installed() { [[ $(dpkg-query -W -f='${db:Status-Status}' "$1" 2>/dev/null) == installed ]]; }
 if ! grep -Eq '^ID=(ubuntu|"ubuntu")$' /etc/os-release || [[ $(dpkg --print-architecture) != amd64 ]] || ! installed gnome-shell; then
 	die 'requires an amd64 Ubuntu GNOME desktop'
 fi
 
-packages=(google-chrome-stable 1password ghostty ibus-mozc gnome-shell-extension-manager)
+if [[ $mode == mac ]]; then
+	root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+	profile="$HOME/.local/state/nix/profiles/ubuntu-mac"
+	mkdir -p "$(dirname "$profile")"
+	exec nix build --profile "$profile" --no-link --no-update-lock-file "path:$root/nix#ubuntu-mac"
+fi
+
+packages=(google-chrome-stable 1password ghostty ibus-mozc gnome-shell-extension-manager gnome-sushi)
 snaps=(firefox chromium discord)
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT

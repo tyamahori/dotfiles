@@ -34,7 +34,12 @@
             # On Linux scripts/python installs the wheel instead.
             semgrep = import ./semgrep (pkgs inputs.semgrepPkgs);
           };
-        in transport // groups // {
+        in transport // groups // lib.optionalAttrs (system == "x86_64-linux") {
+          ubuntu-mac = (pkgs inputs.nixpkgs).buildEnv {
+            name = "ubuntu-mac";
+            paths = with pkgs inputs.nixpkgs; [ vicinae whitesur-icon-theme whitesur-cursors ];
+          };
+        } // {
           default = (pkgs inputs.nixpkgs).buildEnv {
             name = "dotfiles";
             paths = (import ./packages.nix inputs system) ++ builtins.attrValues groups;

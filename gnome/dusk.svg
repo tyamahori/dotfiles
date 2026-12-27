@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3840" height="2400" viewBox="0 0 1600 1000">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#162254"/><stop offset=".35" stop-color="#5567a6"/>
+      <stop offset=".61" stop-color="#c499b5"/><stop offset=".72" stop-color="#ffb799"/>
+    </linearGradient>
+    <radialGradient id="sun"><stop stop-color="#ffcf9c"/><stop offset="1" stop-color="#ff9f94" stop-opacity="0"/></radialGradient>
+    <linearGradient id="sea" x2="0" y2="1">
+      <stop stop-color="#e19498"/><stop offset=".28" stop-color="#8e89b3"/><stop offset="1" stop-color="#24497a"/>
+    </linearGradient>
+    <linearGradient id="ridge" x2=".85" y2=".45"><stop stop-color="#3e4a8d"/><stop offset="1" stop-color="#8277ab"/></linearGradient>
+    <linearGradient id="cape" x1=".85" x2=".15" y2=".95"><stop stop-color="#245487"/><stop offset=".6" stop-color="#152c5a"/><stop offset="1" stop-color="#101d3c"/></linearGradient>
+    <linearGradient id="rock" x2=".75" y2=".5"><stop stop-color="#214b69"/><stop offset="1" stop-color="#081a36"/></linearGradient>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1600v1000H0z"/>
+  <ellipse cx="1090" cy="667" rx="650" ry="430" fill="url(#sun)"/>
+  <circle cx="1090" cy="619" r="43" fill="#ffe4bb"/>
+  <path fill="#b182a1" d="M0 670Q480 578 700 648T1100 691L1600 613V800H0Z"/>
+  <path fill="url(#ridge)" d="M0 362C220 390 310 605 516 612S786 706 1010 703L0 740Z"/>
+  <path fill="#716797" d="M1600 515C1332 548 1399 664 1131 693L1012 709H1600Z"/>
+  <path fill="url(#sea)" d="M0 702H1600V1000H0Z"/>
+  <path fill="#ffceb5" opacity=".58" d="M1042 708h106l-83 3zm-26 11 143-2-40 3zm59 8 72 1-107 2zm-59 14 121-3-28 4zm31 15 69-3 59 2zm-44 21 95-2-39 3z"/>
+  <path fill="#384f85" d="M1600 544C1402 530 1349 704 1200 711L1146 718Q1295 740 1600 730Z"/>
+  <path fill="url(#cape)" d="M0 429C281 466 291 657 564 679S745 781 1008 793C811 829 328 856 0 848Z"/>
+  <path fill="#16305a" d="M1600 634C1459 653 1461 757 1283 791S1025 904 912 910L1600 960Z"/>
+  <path fill="url(#rock)" d="M0 593C339 601 260 808 536 818S827 1012 1200 914Q1402 879 1600 770V1000H0Z"/>
+  <path fill="#091832" d="M0 720C210 698 257 890 549 915Q862 928 982 1000H0Z"/>
+</svg>

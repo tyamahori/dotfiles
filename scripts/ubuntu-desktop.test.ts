@@ -79,7 +79,7 @@ test("only setup enables the official 1Password source; checks are read-only and
   expect(run("update", { FAIL: "update" })).toMatchObject({ code: 1, calls: "apt-get update --error-on=any\n" });
   const updated = run("update");
   expect(updated.calls).toBe(
-    "apt-get update --error-on=any\napt-get install --no-remove google-chrome-stable 1password ghostty ibus-mozc gnome-shell-extension-manager\n",
+    "apt-get update --error-on=any\napt-get install --no-remove google-chrome-stable 1password ghostty ibus-mozc gnome-shell-extension-manager gnome-sushi\n",
   );
 });
 

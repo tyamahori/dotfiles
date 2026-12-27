@@ -69,7 +69,7 @@ repository definition instead of replacing it.
 | Owner | Desktop applications | Updates |
 | --- | --- | --- |
 | Vendor apt | Chrome stable, 1Password | `update-tools --ubuntu-desktop` |
-| Ubuntu archive | Ghostty, IBus Mozc, GNOME Extension Manager | `update-tools --ubuntu-desktop` |
+| Ubuntu archive | Ghostty, IBus Mozc, GNOME Extension Manager, Sushi (Space to preview in Files) | `update-tools --ubuntu-desktop` |
 | Snap | Firefox, Chromium, Discord (Snapcrafters) | snapd automatic refresh |
 
 Run `./scripts/ubuntu-desktop check` without sudo to check sources, keys and
@@ -78,9 +78,29 @@ uninstall anything. Keep an existing Home Manager profile intact when it also
 provides IDEs or other apps. Review browser profiles before removing a second
 copy. The desktop installer does not change the default browser or input method.
 
-`scripts/gnome` (opt-in, Ubuntu desktop only) applies the GNOME preferences
-with `gsettings set`, one non-default key per line; find a key with
-`dconf watch /` while changing it in the GUI.
+On Ubuntu GNOME Wayland, choose **one** desktop profile. `./scripts/gnome`
+applies the original Cica, IBus Mozc and Workspace Matrix preferences.
+For the Mac layout, run these as the desktop user instead:
+
+```sh
+./scripts/ubuntu-desktop mac  # install/update Vicinae and WhiteSur in a separate Nix profile
+./scripts/gnome mac           # save the original settings and apply the layout
+```
+
+The Mac layout puts the Dock at the bottom, moves window buttons to the left
+and uses a single row of workspaces. Swipe up with three fingers for the
+overview or sideways to change workspaces. Use Alt+Space for Vicinae,
+Alt+Tab for apps, Super+Tab for windows, Alt+F3 for the window menu and
+Super+Left/Right/Up to tile or maximize. Editing and terminal Ctrl shortcuts
+stay unchanged. With Fcitx5, Ctrl+Space belongs to Fcitx5; otherwise GNOME
+uses it for input sources. The profile does not install a keyboard remapper,
+switch input frameworks or enable clipboard monitoring.
+
+Reapply with `./scripts/gnome mac`. `./scripts/gnome restore` stops the
+managed launcher and restores the affected preferences from the first run
+(`~/.local/state/ubuntu-mac/`). It keeps installed packages, launcher data
+and unrelated extensions and shortcuts. Restore before moving this checkout.
+Neither profile runs during setup or in headless guests.
 
 Versions: Nix packages are pinned by `nix/flake.lock` and the modules'
 JSON files. npm OMP plugins are pinned

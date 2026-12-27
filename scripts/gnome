@@ -13,6 +13,23 @@ if [ "$(uname)" = Darwin ] || ! command -v gsettings >/dev/null; then
 	exit 1
 fi
 
+case ${1-} in
+mac | restore)
+	if [[ $# != 1 || ${XDG_CURRENT_DESKTOP-} != ubuntu:GNOME || ${XDG_SESSION_TYPE-} != wayland || -z ${WAYLAND_DISPLAY-} ]]; then
+		echo "gnome: run from an Ubuntu GNOME Wayland desktop" >&2
+		exit 1
+	fi
+	exec bash "$(dirname -- "$0")/../gnome/mac.sh" "$1"
+	;;
+'')
+	if [[ $# != 0 || -e $HOME/.local/state/ubuntu-mac/settings.json ]]; then
+		echo "gnome: use scripts/gnome mac or scripts/gnome restore" >&2
+		exit 1
+	fi
+	;;
+*) echo "usage: gnome [mac|restore]" >&2; exit 1 ;;
+esac
+
 s() { gsettings set "$@"; }
 
 # Appearance. Cica is not installed by any script; GNOME falls back without it.

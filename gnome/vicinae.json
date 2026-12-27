@@ -1,0 +1,10 @@
+{
+  "input_server": { "enabled": false },
+  "providers": { "clipboard": { "preferences": { "monitoring": false } } },
+  "favorites": ["files:search"],
+  "search_files_in_root": true,
+  "close_on_focus_loss": true,
+  "pop_to_root_on_close": true,
+  "favicon_service": "none",
+  "telemetry": { "system_info": false }
+}

@@ -1,0 +1,18 @@
+[Unit]
+Description=Vicinae for the Ubuntu Mac desktop
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionEnvironment=XDG_SESSION_TYPE=wayland
+ConditionEnvironment=XDG_CURRENT_DESKTOP=ubuntu:GNOME
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=simple
+# Nix Qt cannot rely on the host's EGL drivers on Ubuntu.
+Environment=QT_QUICK_BACKEND=software
+ExecStart=%h/.local/state/nix/profiles/ubuntu-mac/bin/vicinae server --config %h/.local/state/ubuntu-mac/vicinae.json
+Restart=on-failure
+
+[Install]
+WantedBy=graphical-session.target
