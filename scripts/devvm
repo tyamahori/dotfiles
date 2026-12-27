@@ -25,7 +25,7 @@ usage() {
 		       devvm up     create/start this repo's VM, register with Herdr and start OMP Gateway and Dashboard
 		       devvm allow  re-resolve allowed domains and reload the VM's firewall
 		       devvm secrets  share approved 1Password fields until Ctrl+C (Mac)
-		       devvm update apply published dotfiles and update OMP on running managed VMs
+		       devvm update apply published dotfiles and update OMP and Claude Code on running managed VMs
 		       devvm doctor [--base]  diagnose a running project VM or dev-base without repairs
 		       devvm snapshot NAME  save this VM's disk state
 		       devvm snapshots      list this VM's snapshots

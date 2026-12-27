@@ -19,12 +19,12 @@ import { join, resolve } from "node:path";
 const sandboxRoot = mkdtempSync(join(tmpdir(), "update-tools-"));
 afterAll(() => rmSync(sandboxRoot, { recursive: true, force: true }));
 
-// Hide the host's apt-installed claude and its slow apt-cache on Linux so their steps skip there too.
+// Never use the host's Claude installation in tests.
 const systemPath = process.platform === "linux" ? join(sandboxRoot, "system") : "/usr/bin:/bin";
 if (process.platform === "linux") {
   mkdirSync(systemPath);
   for (const name of readdirSync("/usr/bin"))
-    if (name !== "claude" && name !== "apt-cache") symlinkSync(join("/usr/bin", name), join(systemPath, name));
+    if (name !== "claude") symlinkSync(join("/usr/bin", name), join(systemPath, name));
 }
 
 const stub = (path: string, body: string) => writeFileSync(path, `#!/bin/bash\n${body}\n`, { mode: 0o755 });
@@ -55,6 +55,7 @@ function sandbox() {
   stub(join(scripts, "tool-restart"), '[ "$FAIL" = tool-restart ] && exit 1; exit 0');
   stub(join(scripts, "python"), '[ "$FAIL" = python ] && exit 3; exit 0');
   stub(join(scripts, "cli-setup"), '[ "$FAIL" = cli-setup ] && exit 4; exit 0');
+  stub(join(scripts, "claude-linux"), '[ "$FAIL" = claude-linux ] && exit 7; exit 0');
   stub(join(scripts, "blood-tools-setup"), '[ "$FAIL" = blood-tools ] && exit 5; exit 0');
   stub(join(bin, "omp"), '[ "$FAIL" = omp ] && exit 3; exit 0');
   stub(
@@ -81,6 +82,8 @@ test.each([
   ["Darwin", "python", 3, true],
   ["Darwin", "cli-setup", 4, true],
   ["Linux", "cli-setup", 0, false],
+  ["Linux", "claude-linux", 7, false],
+  ["Darwin", "claude-linux", 0, true],
   ["Darwin", "blood-tools", 5, true],
   ["Linux", "blood-tools", 0, false],
   ["Darwin", "bun", 3, true],

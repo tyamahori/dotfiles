@@ -1,6 +1,6 @@
 #!/bin/bash
 # update-tools: move every machine-global tool forward in one pass: Homebrew
-# (or the Linux OMP binary), Nix, agent tooling and AI plugins,
+# (or Linux OMP, ax and Claude Code), Nix, agent tooling and AI plugins,
 # skills, and installer-managed CLIs, Bun/uv/npm globals, then restart
 # sessions still on old executables and clean up. scripts/link installs it in
 # ~/.local/bin.
@@ -75,14 +75,6 @@ elif ! $macos; then
 		fi
 		record_time ax "$((SECONDS - ax_start))"
 	fi
-	if has apt-cache && has dpkg && dpkg -s claude-code >/dev/null 2>&1; then
-		claude_policy=$(apt-cache policy claude-code 2>/dev/null || true)
-		claude_inst=$(awk '/Installed:/ { print $2 }' <<<"$claude_policy")
-		claude_cand=$(awk '/Candidate:/ { print $2 }' <<<"$claude_policy")
-		if [ -n "$claude_inst" ] && [ -n "$claude_cand" ] && [ "$claude_cand" != "(none)" ] && [ "$claude_inst" != "$claude_cand" ]; then
-			echo "update-tools: claude-code apt update available ($claude_inst -> $claude_cand); run: sudo apt-get update && sudo apt-get install --only-upgrade claude-code" >&2
-		fi
-	fi
 fi
 
 # Toolchain updates need the profile's binaries, and nix-releases needs a
@@ -100,6 +92,11 @@ if has nix; then
 	if [[ -d $profile/bin && :$PATH: != *":$profile/bin:"* ]]; then
 		export PATH="$profile/bin:$PATH"
 	fi
+fi
+
+# The release manifest check uses jq from the profile.
+if ! $macos; then
+	run "$here/claude-linux"
 fi
 
 # Run global CLI updates outside any project's pinned runtime.

@@ -36,6 +36,12 @@ update_omp() (
 	PATH="$HOME/.local/bin:$PATH" "$HOME/.local/bin/omp" update
 )
 
+sync_claude() {
+	if [[ -x scripts/claude-linux && ($action == update || ! -x $HOME/.local/bin/claude) ]]; then
+		./scripts/claude-linux 9>&-
+	fi
+}
+
 sync_agents() {
 	update_omp
 	unset BUN_OPTIONS
@@ -63,8 +69,10 @@ if [[ -f $state/applied ]]; then
 fi
 if [[ $before == "$revision" && $last == "$revision" && $previous == "$active" && -x $profile/bin/zsh ]]; then
 	echo 'already applied'
+	claude_status=0
+	sync_claude || claude_status=$?
 	sync_agents
-	exit 0
+	exit "$claude_status"
 fi
 if [[ $before != "$revision" ]]; then
 	GIT_TERMINAL_PROMPT=0 git fetch --quiet --no-tags origin refs/heads/main
@@ -97,6 +105,7 @@ fi
 check_checkout "$revision"
 export PATH="$HOME/.bun/bin:$candidate/bin:$PATH"
 unset BUN_OPTIONS
+sync_claude
 for installer in scripts/agy-linux scripts/grok-linux; do
 	if [[ -f $installer ]] && changed "$installer"; then
 		"./$installer"

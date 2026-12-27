@@ -33,7 +33,7 @@ for (const [name, body] of Object.entries(stubs)) {
 // A copy whose apt source lists already exist, as on a rerun after a failed `apt-get update`.
 const lists = join(dir, "sources.list.d");
 mkdirSync(lists);
-writeFileSync(join(lists, "claude-code.list"), "");
+writeFileSync(join(dir, "claude-linux"), `#!/bin/sh\necho native >>"${log}"\n`, { mode: 0o755 });
 writeFileSync(join(lists, "docker.sources"), "");
 const script = join(dir, "apps");
 symlinkSync(join(import.meta.dir, "agy-linux"), join(dir, "agy-linux"));
@@ -52,7 +52,9 @@ function run(env: Record<string, string>) {
 test("a rerun after a failed apt-get update refreshes the lists before installing", () => {
   const r = run({ USER: "me" });
   expect(r.status).toBe(0);
-  expect(r.calls).toMatch(/^sudo apt-get update\nsudo apt-get install -y claude-code /m);
+  expect(r.calls).toContain("native\n");
+  expect(r.calls).toMatch(/^sudo apt-get update\nsudo apt-get install -y docker-ce /m);
+  expect(r.calls).not.toContain("claude-code");
 });
 
 test("nothing missing means no apt-get update", () => {

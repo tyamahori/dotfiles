@@ -3,9 +3,8 @@ set -euo pipefail
 
 # OS application layer, after Nix and Node setup.
 # macOS: the Brewfile (including OMP); scripts/cli-setup owns upstream CLIs.
-# Linux: those CLIs have no Brewfile, so Claude Code and Docker CE come from
-# their apt repos and the rest are installed per user; Copilot CLI comes from
-# Nix on both OSes. The agy and grok bootstraps are pinned for existing VMs too.
+# Linux: install upstream CLIs per user and Docker CE from its apt repo.
+# Copilot CLI comes from Nix on both OSes.
 SCRIPT_DIR="$(cd -P "$(dirname "$0")" && pwd)"
 
 if [ "$(uname)" = Darwin ]; then
@@ -16,26 +15,7 @@ fi
 npm install -g @openai/codex
 "${SCRIPT_DIR}/agy-linux"
 "${SCRIPT_DIR}/grok-linux"
-
-# Claude Code from Anthropic's signed apt repo, latest channel to match the
-# claude-code@latest cask. nixpkgs trails releases and the read-only store
-# blocks self-update; apt verifies the repo signature on every upgrade
-# (`sudo apt-get install --only-upgrade claude-code`). The key is checked against the fingerprint
-# published at code.claude.com/docs/en/setup before apt trusts it.
-claude_list=/etc/apt/sources.list.d/claude-code.list
-if [ ! -f "$claude_list" ]; then
-	claude_key=/etc/apt/keyrings/claude-code.asc
-	sudo install -d -m 0755 /etc/apt/keyrings
-	sudo curl -fsSL https://downloads.claude.ai/keys/claude-code.asc -o "$claude_key"
-	claude_fpr="$(gpg --show-keys --with-colons "$claude_key" || true)"
-	if ! grep -q '^fpr:.*:31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE:$' <<<"$claude_fpr"; then
-		sudo rm -f "$claude_key"
-		echo "apps: Claude Code signing key fingerprint mismatch" >&2
-		exit 1
-	fi
-	echo "deb [signed-by=$claude_key] https://downloads.claude.ai/claude-code/apt/latest latest main" |
-		sudo tee "$claude_list" >/dev/null
-fi
+"${SCRIPT_DIR}/claude-linux"
 
 # Docker CE from Docker's signed apt repo, not the snap: the snap's AppArmor
 # profile blocked dockerd's DNS lookups to systemd-resolved (127.0.0.53), so
@@ -72,7 +52,7 @@ fi
 # every shell and broke nix binaries once nixpkgs' glibc outran the host's).
 # The archive ships it from 26.04; older releases such as the 24.04 OrbStack
 # VM (headless anyway) have no candidate, which would fail the whole install.
-pkgs=(claude-code docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin)
+pkgs=(docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin)
 if [ -n "$(apt-cache search --names-only '^ghostty$')" ]; then
 	pkgs+=(ghostty)
 fi

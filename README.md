@@ -47,7 +47,7 @@ rebuild prompt on Ubuntu.
 
 1. `scripts/init` — install Homebrew (macOS) or missing base packages with apt (Ubuntu), then Nix
 2. `scripts/nix-setup` — build `nix#default` into `~/.local/state/nix/profiles/dotfiles`, install Bun from its official distribution, and install lockfile-pinned dependencies for scripts and local hooks. `scripts/setup` then uses pnpm to install Node.js and sets up npm and npx in `~/.npm-global`
-3. `scripts/apps` — macOS: install the repository Brewfile; Linux: install Claude Code from Anthropic's signed apt repository (latest channel), Docker CE from Docker's signed apt repository (adding you to the `docker` group), and Ghostty from the Ubuntu archive when the release ships it (26.04 and later; skipped on the 24.04 VM) (asks for sudo), Codex with npm, Antigravity CLI (`agy`) and Grok CLI (`grok`) from checksum-pinned Linux releases, OMP with its upstream installer, and `ax` from its upstream release binary. It stops if the Docker snap is installed: remove it first with `sudo snap remove --purge docker` (this deletes the snap's images and volumes), because its AppArmor profile can block dockerd's DNS lookups so every pull fails
+3. `scripts/apps` — macOS: install the repository Brewfile; Linux: install Claude Code from Anthropic's signed native release manifest (latest channel), Docker CE from Docker's signed apt repository (adding you to the `docker` group), and Ghostty from the Ubuntu archive when the release ships it (26.04 and later; skipped on the 24.04 VM) (asks for sudo), Codex with npm, Antigravity CLI (`agy`) and Grok CLI (`grok`) from checksum-pinned Linux releases, OMP with its upstream installer, and `ax` from its upstream release binary. It stops if the Docker snap is installed: remove it first with `sudo snap remove --purge docker` (this deletes the snap's images and volumes), because its AppArmor profile can block dockerd's DNS lookups so every pull fails
 4. `scripts/cli-setup`, `scripts/blood-tools-setup` and [`scripts/blood-setup`](#blood-macos) (macOS) — install the [upstream CLIs](#package-layering), standalone Blood tools and the Blood compiler; `scripts/pi-setup` (both platforms) — install Pi with Bun
 5. `scripts/python` — install the latest CPython via `uv`, register it as the global `python` / `python3`, and install or upgrade the debugpy and Strix CLI tools
 6. `scripts/link` — local placement only: create the stable `~/dotfiles` alias, symlink dotfiles, shared instructions, runtime adapters, and OMP configuration, set this repo's `core.hooksPath`, and load launchd jobs (macOS). It also writes files derived from what is installed: the herdr skill and agent-state hook scripts (from the `herdr` binary), and the Codex `skills.config` entries; on Linux it removes the Ghostty GL wrapper and desktop entry that older links generated. It never touches the network, so it is safe to rerun after any pull
@@ -67,7 +67,7 @@ JSON files. npm OMP plugins are pinned
 in `omp/plugins.txt`. `scripts/omp-plugins` reinstalls the declared version
 on drift, so it can downgrade. Blood pins the initial install only.
 Everything else setup installs
-(Homebrew formulae and casks, Claude Code (apt) and Codex (npm) on Linux, OMP marketplace plugins, OMP and other
+(Homebrew formulae and casks, native Claude Code, Codex (npm) on Linux, OMP marketplace plugins, OMP and other
 upstream installers, `skills@latest`) tracks latest by design, so a rerun
 months apart can produce newer tools than the last machine. Pin one only after
 a release breaks it, and record why next to the pin.
@@ -1380,6 +1380,10 @@ the VM installs the corresponding pinned CLI if missing. Existing installations
 are left alone. The Grok installer adds only `grok`, not `agent` or `cursor-agent`.
 A completed revision with the same active profile needs no rebuild.
 
+On a clean checkout, `devvm up` installs native Claude Code if missing and
+`devvm update` checks for a new verified release even on the same revision.
+For older VMs, follow the one-time apt removal steps below inside the guest.
+
 `devvm update` runs `~/.local/bin/omp update` after applying the release,
 even when the revision is unchanged. If local edits in the VM's `~/dotfiles`
 block the sync, it leaves the edits intact and still updates OMP. The command
@@ -1535,11 +1539,14 @@ This command does not schedule updates or upgrade installed tools.
 `scripts/link`) updates machine-global tools in one pass.
 
 1. Homebrew formulae and casks (`--greedy`) with install cleanup deferred, or
-   `omp update`, verified `ax` binary update, and an apt `claude-code` upgrade
-   notice on Linux.
+   `omp update` and a verified native update for `ax` on Linux.
 2. If Nix is installed but the `dotfiles` profile is missing, `update-tools`
    runs `scripts/nix-setup` first. The new tools are available to the rest of
    the update. Open a new shell afterwards to pick them up.
+   On Linux, `scripts/claude-linux` checks the [Anthropic signing fingerprint](https://code.claude.com/docs/en/setup#binary-integrity-and-code-signing),
+   manifest signature and binary SHA-256 before activating a release. The Linux
+   launcher disables self-updates. Use `update-tools` or `~/dotfiles/scripts/claude-linux`
+   instead of `claude update`; neither Claude Code step needs `sudo`.
    `update-tools` sets the global Node.js runtime to the latest stable release with pnpm.
    `scripts/update-toolchains` updates npm and npx, uv-managed Python
    patch releases, .NET global tools, and existing Go installs of `git-wt`
@@ -1589,7 +1596,7 @@ This command does not schedule updates or upgrade installed tools.
    kiro-cli, copilot, plannotator, openhack, and others) that has a second, different
    copy on PATH: the first one runs and the updated one never does. Remove
    the copy the owning layer does not manage.
-10. On a Mac with OrbStack, [apply published pins and update OMP in running VMs](#updating-vm-tools).
+10. On a Mac with OrbStack, [apply published pins and update OMP and Claude Code in running VMs](#updating-vm-tools).
     A failed Mac update or skipped Nix publication check reports the targets
     without updating them.
 
@@ -1850,10 +1857,13 @@ duplicate silently shadows the brew copy and forks behavior.
   for GNU sed. The unprefixed `diff`, `date`, `sed` and `ls` stay native.
   Never `--zap` SonarQube CLI.
 - **Linux** — Nix supplies herdr on Linux only. apt
-  owns only the base packages, Docker CE (`scripts/apps`; not the snap), Ghostty (the distro
-  build links the host GPU drivers), and Claude Code (its
-  signed repository ships releases ahead of nixpkgs; upgrade with
-  `sudo apt-get update && sudo apt-get install --only-upgrade claude-code`). x86_64 Linux keeps
+  owns only the base packages, Docker CE (`scripts/apps`; not the snap) and Ghostty (the distro
+  build links the host GPU drivers). To migrate an older dotfiles Claude Code installation,
+  run `~/dotfiles/scripts/claude-linux` and check `~/.local/bin/claude --version`.
+  Only after that succeeds, remove the old package with `sudo dpkg --remove claude-code`
+  and its dedicated source and key with
+  `sudo rm -f /etc/apt/sources.list.d/claude-code.list /etc/apt/keyrings/claude-code.asc`.
+  Open a new shell so it forgets `/usr/bin/claude`. x86_64 Linux keeps
   the regular nixpkgs packages for ast-grep and FFmpeg. The OS still provides
   coreutils, sed and `awk`; casks and macOS-only tools (terminal-notifier,
   sleepwatcher, mole, pam-reattach) have no Linux counterpart here.

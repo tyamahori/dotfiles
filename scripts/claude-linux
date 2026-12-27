@@ -1,0 +1,91 @@
+#!/bin/bash
+# Linux binaries have no individual signature. Verify the signed release manifest
+# on every install and update: https://code.claude.com/docs/en/setup
+set -euo pipefail
+
+die() {
+	echo "claude-linux: $*" >&2
+	exit 1
+}
+case $(uname -m) in
+x86_64) platform=linux-x64 ;;
+aarch64 | arm64) platform=linux-arm64 ;;
+*) die 'unsupported architecture' ;;
+esac
+
+root=$HOME/.local/share/claude/verified
+launcher=$HOME/.local/bin/claude
+mkdir -p "$root" "${launcher%/*}"
+exec 8>"$root/.lock"
+flock -n 8 || die 'another installation is running'
+stage=$(mktemp -d "$root/.stage.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+cd "$stage"
+
+# Keep the built-in updater from replacing a verified release outside this path.
+cat >launch <<'EOF'
+#!/bin/sh
+export DISABLE_UPDATES=1
+exec "$HOME/.local/share/claude/verified/current" "$@"
+EOF
+if [[ -e $launcher || -L $launcher ]]; then
+	if [[ ! -f $launcher || -L $launcher ]] || ! cmp -s launch "$launcher"; then
+		die "refusing to overwrite $launcher"
+	fi
+fi
+
+fetch() {
+	curl -q -fsSL --proto '=https' --proto-redir '=https' --max-time 300 --max-filesize "${3:-1048576}" -o "$2" "$1"
+}
+repo=https://downloads.claude.ai/claude-code-releases
+fetch "$repo/latest" latest
+version=$(<latest)
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'invalid release version'
+previous=''
+if [[ -L $root/current ]]; then
+	previous=$(readlink "$root/current")
+	[[ $previous =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'unexpected current version'
+	printf '%s\n' "$previous" "$version" | sort -VC || die "refusing downgrade from $previous to $version"
+fi
+
+fingerprint=31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE
+fetch https://downloads.claude.ai/keys/claude-code.asc key.asc
+fetch "$repo/$version/manifest.json" manifest.json
+fetch "$repo/$version/manifest.json.sig" manifest.json.sig
+gpg=(gpg --no-options --batch --homedir "$stage" --no-autostart)
+"${gpg[@]}" --dearmor -o release.gpg key.asc
+"${gpg[@]}" --no-default-keyring --keyring "$stage/release.gpg" --no-auto-key-retrieve \
+	--status-fd=1 --verify manifest.json.sig manifest.json |
+	awk -v pin="$fingerprint" '
+		$2 == "GOODSIG" { good=1 }
+		$2 == "VALIDSIG" && $NF == pin && good { ok=1 }
+		$2 == "NEWSIG" { good=0 }
+		END { exit !ok }
+	' || die 'invalid manifest signature or signer'
+sha=$(jq -er --arg v "$version" --arg p "$platform" 'select(.version == $v) | .platforms[$p].checksum' manifest.json)
+[[ $sha =~ ^[a-f0-9]{64}$ ]] || die 'invalid release checksum'
+
+matches() { printf '%s  %s\n' "$sha" "$1" | sha256sum -c --status -; }
+if [[ ! -x $root/$version ]] || ! matches "$root/$version"; then
+	# APT may already have shipped these exact bytes. Verify the copy before running it.
+	if [[ -z $previous && -f /usr/bin/claude ]] && matches /usr/bin/claude; then
+		cp /usr/bin/claude claude
+	else
+		fetch "$repo/$version/$platform/claude" claude 536870912
+	fi
+	matches claude || die 'binary checksum mismatch'
+	chmod 755 claude
+	reported=$(DISABLE_UPDATES=1 timeout 15 ./claude --version </dev/null)
+	[[ ${reported%% *} == "$version" ]] || die "expected $version, got $reported"
+	mv -fT claude "$root/$version"
+fi
+if [[ $previous != "$version" ]]; then
+	ln -s "$version" current
+	mv -fT current "$root/current"
+	if [[ -n $previous ]]; then rm -f -- "$root/$previous"; fi
+fi
+if [[ ! -e $launcher ]]; then
+	chmod 755 launch
+	ln -T launch "$launcher"
+fi
+echo "Claude Code $version ($platform) verified"

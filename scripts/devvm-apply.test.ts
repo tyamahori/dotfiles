@@ -394,6 +394,27 @@ test("an existing VM retries a failed Antigravity bootstrap before recording the
   expect(readFileSync(marker, "utf8").split(" ")[0]).toBe(next);
 });
 
+test("devvm up migrates Claude once; update retries on the same revision", () => {
+  const { home, git, stub, publish, run, update } = updateGuest();
+  expect(update().exitCode).toBe(0);
+  stub(
+    "upstream/scripts/claude-linux",
+    `echo attempt >>"$HOME/claude-log"
+[[ $FAIL != claude ]] || exit 1
+touch "$HOME/.local/bin/claude"
+chmod +x "$HOME/.local/bin/claude"`,
+  );
+  const next = publish("README.md", "Claude Code");
+  git(join(home, "upstream"), "update-ref", "refs/remotes/origin/main", next);
+  expect(run("claude", next).exitCode).not.toBe(0);
+  expect(run("", next).exitCode).toBe(0);
+  expect(run("claude", next).exitCode).toBe(0);
+  expect(update("claude").exitCode).not.toBe(0);
+  expect(readFileSync(join(home, "updates"), "utf8")).toBe("attempt\nattempt\n");
+  expect(update().exitCode).toBe(0);
+  expect(readFileSync(join(home, "claude-log"), "utf8")).toBe("attempt\n".repeat(4));
+});
+
 test("devvm update retries Grok after a failed download without marking the release applied", () => {
   const { home, git, stub, publish, target, update } = updateGuest();
   expect(update().exitCode).toBe(0);

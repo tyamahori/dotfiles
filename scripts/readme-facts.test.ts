@@ -165,11 +165,6 @@ test("README states how many scheduled and manual readings mac-clean keeps", () 
   expect(manualSlice).toBe(manualKept);
 });
 
-test("README quotes the Claude Code apt upgrade as update-tools prints it", () => {
-  const quoted = capture(read("README.md").replace(/\s+/g, " "), /upgrade with `(sudo apt[^`]+claude-code)`/, "README");
-  expect(read("scripts/update-tools")).toContain(`run: ${quoted}"`);
-});
-
 test("README counts the Strix skills agent-tools installs and the policy lists", () => {
   const stated = number(capture(readme(), /all (\w+) skills from `usestrix\/strix`/, "README"));
   const installed = [...read("scripts/agent-tools").matchAll(/^\s*"[\w-]+ usestrix\/strix"$/gm)].length;

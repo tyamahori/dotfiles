@@ -108,6 +108,7 @@ VM 内でアプリを起動したあと、Mac で `orb -m example example-auto` 
 
 - 起動中の VM に公開済みの変更を適用するには `devvm update` を実行します。対象は稼働中の `dev-base` と Herdr に登録した管理対象の VM です。プロジェクトを一つだけ指定する操作ではありません。
 - Mac の `update-tools` は、Mac 側の更新と Nix の公開確認が成功すると `devvm update` を実行します。各 VM では、dotfiles に更新がない場合も `~/.local/bin/omp update` で OMP 本体を更新します。
+- `devvm up` は VM にネイティブ版の Claude Code がなければインストールします。`devvm update` は dotfiles に変更がなくても、署名と SHA-256 を照合して Claude Code を更新します。旧環境では VM 内で `~/.local/bin/claude --version` を確認してから、[README](../README.md) の手順で APT 版を削除してください。
 - VM の `~/dotfiles` に未コミットの変更がある場合は、変更を残して OMP 本体だけを更新します。OMP の更新に成功しても、dotfiles を同期できなかったため、Mac 側には `FAILED` と表示されます。VM 側の変更を退避してから、Mac で `devvm update` を再実行してください。
 - `devvm up` と `devvm update` は、dotfiles の同期に成功すると、公開済みの `omp/plugins.txt` にある npm プラグインを指定のバージョンにそろえます。未導入かバージョンが違うものだけをインストールします。Marketplace のプラグインは対象外です。起動中の OMP には再起動後に反映されます。
 - プラグインの同期に失敗しても、`devvm up` は警告を出して起動を続けます。`devvm update` は該当の VM に `FAILED` と表示します。どちらも再実行すると同期をやり直します。
