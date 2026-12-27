@@ -57,6 +57,9 @@ unfunction _cache_completion
 
 _plugin_share="$HOME/.local/state/nix/profiles/dotfiles/share"
 _fzf_tab="$_plugin_share/fzf-tab/fzf-tab.zsh"
+if [[ $OSTYPE == linux* && $module_path[1] != /nix/store/* ]]; then
+  _fzf_tab="$_plugin_share/fzf-tab-pure/fzf-tab.zsh"
+fi
 
 typeset -U fpath FPATH
 fpath=(

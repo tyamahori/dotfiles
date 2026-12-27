@@ -1,0 +1,111 @@
+import { afterAll, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const root = mkdtempSync(join(tmpdir(), "ubuntu-desktop-"));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+const policyHash = createHash("sha256").update("policy").digest("hex");
+
+function desktop() {
+  const home = mkdtempSync(join(root, "host-"));
+  const file = (name: string) => join(home, name);
+  for (const path of ["etc/apt/sources.list.d", "usr/share/keyrings", ".nix-profile/bin"]) {
+    mkdirSync(file(path), { recursive: true });
+  }
+  writeFileSync(file("etc/os-release"), "ID=ubuntu\n");
+  const script = readFileSync(join(import.meta.dir, "ubuntu-desktop"), "utf8")
+    .replaceAll("/etc/", `${home}/etc/`)
+    .replaceAll("/usr/share/", `${home}/usr/share/`)
+    .replace("c0c148807d8dc588750a9cc512c7243ed10a9cfd5519a5a6f0a038ad66a19c39", policyHash);
+  writeFileSync(file("desktop"), script);
+  const stubs = {
+    dpkg: "echo amd64",
+    ...(process.platform === "darwin" ? { sha256sum: 'exec shasum -a 256 "$@"' } : {}),
+    "dpkg-query": '[[ $3 != "$MISSING" ]] && echo installed',
+    curl: 'while [[ $1 != -o ]]; do shift || exit 1; done; printf policy >"$2"',
+    gpg: `case "$*" in
+  *--export*) echo "\${!#}" ;;
+  *--show-keys*) printf 'pub::::::::::\nfpr:::::::::%s:\n' "$(<"\${!#}")" ;;
+esac`,
+    sudo: `echo "$*" >>"$HOME/log"
+case $1 in
+  apt-get) [[ $2 != "$FAIL" ]] ;;
+  install) mkdir -p "$(dirname "\${!#}")"; cp "\${@: -2}" ;;
+  sed) sed "$3" "$4" >"$4.new" && mv "$4.new" "$4" ;;
+  snap) exit 0 ;;
+  *) exit 99 ;;
+esac`,
+    snap: 'printf "firefox 1\\nchromium 1\\n"; if [[ $MISSING != discord ]]; then echo "discord 1"; fi',
+    flatpak: "echo com.google.Chrome",
+  };
+  for (const [name, command] of Object.entries(stubs)) {
+    writeFileSync(file(name), `#!/bin/bash\n${command}\n`, { mode: 0o755 });
+  }
+  const run = (mode: string, extra: Record<string, string> = {}) => {
+    writeFileSync(file("log"), "");
+    const r = Bun.spawnSync(["/bin/bash", file("desktop"), mode], {
+      env: { PATH: `${home}:${process.env.PATH}`, HOME: home, ...extra },
+    });
+    return { code: r.exitCode, err: r.stderr.toString(), calls: readFileSync(file("log"), "utf8") };
+  };
+  const source = file("etc/apt/sources.list.d/1password.sources");
+  return { run, file, source };
+}
+
+test("only setup enables the official 1Password source; checks are read-only and report retained apps", () => {
+  const { run, source, file } = desktop();
+  const first = run("install", { MISSING: "discord" });
+  expect(first.code, first.err).toBe(0);
+  expect(readFileSync(file("usr/share/keyrings/google-chrome.gpg"), "utf8").trim()).toBe(
+    "EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796",
+  );
+  expect(readFileSync(file("usr/share/keyrings/1password-archive-keyring.gpg"), "utf8").trim()).toBe(
+    "3FEF9748469ADBE15DA7CA80AC2D62742012EA22",
+  );
+  expect(first.calls).toContain("snap install discord");
+  writeFileSync(source, "Enabled: no\n", { flag: "a" });
+  for (const mode of ["check", "update"]) {
+    expect(run(mode)).toMatchObject({ code: 1, calls: "" });
+  }
+  const repair = run("install");
+  expect(repair.code, repair.err).toBe(0);
+  expect(readFileSync(source, "utf8")).toContain("Enabled: yes");
+  expect(repair.calls).not.toContain("snap install");
+  const check = run("check");
+  expect(check).toMatchObject({ code: 0, calls: "" });
+  expect(check.err).toContain("Chrome also installed via Flatpak");
+  expect(run("update", { FAIL: "update" })).toMatchObject({ code: 1, calls: "apt-get update --error-on=any\n" });
+  const updated = run("update");
+  expect(updated.calls).toBe(
+    "apt-get update --error-on=any\napt-get install --no-remove google-chrome-stable 1password ghostty ibus-mozc gnome-shell-extension-manager\n",
+  );
+});
+
+test("foreign signing keys and customized repositories stop setup before sudo", () => {
+  const { run, source, file } = desktop();
+  expect(run("install").code).toBe(0);
+  const key = file("usr/share/keyrings/1password-archive-keyring.gpg");
+  const original = readFileSync(key);
+  writeFileSync(key, "other");
+  expect(run("install")).toMatchObject({ code: 1, calls: "" });
+  writeFileSync(key, original);
+  writeFileSync(source, "URIs: https://example.invalid/\nEnabled: no\n", { flag: "a" });
+  expect(run("install")).toMatchObject({ code: 1, calls: "" });
+  expect(readFileSync(source, "utf8")).toContain("Enabled: no");
+});
+
+test("a non-Ubuntu host cannot install or update Ubuntu desktop packages", () => {
+  const { run, file } = desktop();
+  writeFileSync(file("etc/os-release"), "ID=darwin\n");
+  for (const mode of ["install", "update"]) {
+    expect(run(mode)).toMatchObject({ code: 1, calls: "" });
+  }
+});
+
+test("a headless guest cannot bootstrap desktop packages", () => {
+  const { run, source } = desktop();
+  expect(run("install", { MISSING: "gnome-shell" })).toMatchObject({ code: 1, calls: "" });
+  expect(existsSync(source)).toBe(false);
+});

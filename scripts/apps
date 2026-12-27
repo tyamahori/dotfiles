@@ -15,6 +15,7 @@ fi
 npm install -g @openai/codex
 "${SCRIPT_DIR}/agy-linux"
 "${SCRIPT_DIR}/grok-linux"
+"${SCRIPT_DIR}/kiro-linux"
 "${SCRIPT_DIR}/claude-linux"
 
 # Docker CE from Docker's signed apt repo, not the snap: the snap's AppArmor
@@ -47,15 +48,8 @@ Components: stable
 Signed-By: $docker_key
 EOF
 fi
-# ghostty from the Ubuntu archive: it links the host mesa, so it renders
-# without the LD_LIBRARY_PATH wrapper nixpkgs' build needed (which leaked into
-# every shell and broke nix binaries once nixpkgs' glibc outran the host's).
-# The archive ships it from 26.04; older releases such as the 24.04 OrbStack
-# VM (headless anyway) have no candidate, which would fail the whole install.
+# Desktop packages belong to scripts/ubuntu-desktop, never to headless guests.
 pkgs=(docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin)
-if [ -n "$(apt-cache search --names-only '^ghostty$')" ]; then
-	pkgs+=(ghostty)
-fi
 missing=()
 for pkg in "${pkgs[@]}"; do
 	dpkg -s "$pkg" >/dev/null 2>&1 || missing+=("$pkg")

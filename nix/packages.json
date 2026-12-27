@@ -10,9 +10,12 @@
   ],
   "darwin": ["mas"],
   "linux": [
-    "_1password-cli", "ctx7", "devbox", "docker-compose", "git-wt",
+    "_1password-cli", "act", "clang", "ctx7", "cursor-cli", "devbox", "docker-compose", "gemini-cli", "git-wt",
     "intelephense", "kubectl", "node-gyp", "opensrc",
-    "runn", "socat", "sonarqube-cli", "sqlite", "trafilatura", "typescript-language-server", "unzip"
+    "runn", "socat", "sonarqube-cli", "sqlite", "trafilatura", "typescript-language-server", "unzip", "vim"
   ],
-  "x86_64-linux": ["ast-grep", "ffmpeg"]
+  "x86_64-linux": [
+    "ast-grep", "dotnet-sdk_11", "duckdb", "ffmpeg", "gawk", "harfbuzz", "poppler-utils",
+    "ssm-session-manager-plugin"
+  ]
 }

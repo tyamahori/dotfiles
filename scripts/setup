@@ -26,9 +26,9 @@ setup_node
 if [ "$OS" = Darwin ]; then
 	export PATH="$HOME/.local/bin:$HOME/.bun/bin:$PATH"
 	"${SCRIPT_DIR}/cli-setup"
-	"${SCRIPT_DIR}/blood-tools-setup"
-	"${SCRIPT_DIR}/blood-setup"
 fi
+"${SCRIPT_DIR}/blood-tools-setup"
+"${SCRIPT_DIR}/blood-setup"
 "${SCRIPT_DIR}/pi-setup"
 "${SCRIPT_DIR}/python"
 "${SCRIPT_DIR}/link"

@@ -85,6 +85,29 @@ function parseBrewfile(text: string): { formulae: Set<string>; casks: Set<string
   return { formulae, casks };
 }
 
+test("Mac-only tools stay out of both Ubuntu profiles", () => {
+  const packages: Record<string, string[]> = JSON.parse(readFileSync(resolve(root, "nix/packages.json"), "utf8"));
+  const macOnly = ["mas", "terminal-notifier", "sleepwatcher", "pam-reattach"];
+  for (const system of ["aarch64-linux", "x86_64-linux"]) {
+    const ubuntu = [...packages.common, ...packages.linux, ...(packages[system] ?? [])];
+    expect(ubuntu.filter((name) => macOnly.includes(name))).toEqual([]);
+  }
+});
+
+test("Ubuntu desktop packages stay out of macOS Nix and Homebrew", () => {
+  const packages: Record<string, string[]> = JSON.parse(readFileSync(resolve(root, "nix/packages.json"), "utf8"));
+  const brew = parseBrewfile(readFileSync(resolve(root, "dotfiles/.Brewfile"), "utf8"));
+  const mac = [
+    ...packages.common,
+    ...packages.darwin,
+    ...(packages["aarch64-darwin"] ?? []),
+    ...brew.formulae,
+    ...brew.casks,
+  ];
+  const ubuntuOnly = ["ibus-mozc", "ibus-engines.mozc", "gnome-shell-extension-manager", "gnome-extension-manager"];
+  expect(mac.filter((name) => ubuntuOnly.includes(name))).toEqual([]);
+});
+
 test("every macOS Nix package is forbidden in homebrew/brew.env unless explicitly allowed", () => {
   const packages = JSON.parse(readFileSync(resolve(root, "nix/packages.json"), "utf8")) as NixPackages;
   const forbidden = parseBrewEnv(readFileSync(resolve(root, "homebrew/brew.env"), "utf8"));

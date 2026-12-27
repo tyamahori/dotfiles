@@ -2,7 +2,16 @@ import { afterAll, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -237,6 +246,46 @@ test.skipIf(!Bun.which("/bin/zsh") || process.getuid?.() === 0)(
     env.ZDOTDIR = injected;
     expect(await start("-il")).toBe("integration");
   },
+);
+
+const nixProfile = join(process.env.HOME!, ".local/state/nix/profiles/dotfiles");
+test.skipIf(
+  process.platform !== "linux" ||
+    !existsSync("/usr/bin/zsh") ||
+    !existsSync(join(nixProfile, "share/fzf-tab/modules/Src/aloxaf/fzftab.so")) ||
+    !existsSync(join(nixProfile, "bin/zsh")) ||
+    !existsSync(join(nixProfile, "bin/fzf")),
+)(
+  "system and Nix Zsh load fzf-tab without an incompatible native module",
+  () => {
+    for (const [shell, native] of [
+      ["/usr/bin/zsh", "no"],
+      [join(nixProfile, "bin/zsh"), "yes"],
+    ]) {
+      const home = join(dir, `fzf-${native}`);
+      const profile = join(home, ".local/state/nix/profiles/dotfiles");
+      mkdirSync(join(home, ".local/state/nix/profiles"), { recursive: true });
+      symlinkSync(nixProfile, profile);
+      symlinkSync(zshrc, join(home, ".zshrc"));
+      writeFileSync(join(home, ".zprofile"), "zstyle ':fzf-tab:*' fzf-flags --height=35%\n");
+      const r = Bun.spawnSync(
+        [
+          shell,
+          "--no-globalrcs",
+          "-lic",
+          'zmodload -e aloxaf/fzftab && native=yes || native=no; zstyle -s ":fzf-tab:*" fzf-flags flags; print -r -- "$native:$widgets[fzf-tab-complete]:$flags"',
+        ],
+        {
+          env: { HOME: home, PATH: `${profile}/bin:/usr/bin:/bin`, TERM: "dumb" },
+          stdin: "ignore",
+        },
+      );
+      expect(r.exitCode).toBe(0);
+      expect(r.stderr.toString()).not.toMatch(/failed to load module|needs to be rebuild/);
+      expect(r.stdout.toString()).toContain(`${native}:user:fzf-tab-complete:--height=35%`);
+    }
+  },
+  30_000,
 );
 
 const canRunPhp = zsh && Bun.which("php") && process.getuid?.() !== 0;

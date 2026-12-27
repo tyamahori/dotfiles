@@ -18,13 +18,14 @@ const stubs: Record<string, string> = {
   sudo: `echo "sudo $*" >>"${log}"`,
   npm: '[ "$1" != ls ]',
   snap: "exit 1",
-  "apt-cache": ":",
+  "apt-cache": 'echo "ghostty - terminal emulator"',
   dpkg: '[ -n "$INSTALLED" ]',
   systemctl: ":",
   id: '[ "$1" = -un ] && echo me || echo docker',
   ax: ":",
   agy: ":",
   grok: ":",
+  "kiro-cli": ":",
 };
 for (const [name, body] of Object.entries(stubs)) {
   writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
@@ -38,6 +39,7 @@ writeFileSync(join(lists, "docker.sources"), "");
 const script = join(dir, "apps");
 symlinkSync(join(import.meta.dir, "agy-linux"), join(dir, "agy-linux"));
 symlinkSync(join(import.meta.dir, "grok-linux"), join(dir, "grok-linux"));
+symlinkSync(join(import.meta.dir, "kiro-linux"), join(dir, "kiro-linux"));
 writeFileSync(
   script,
   readFileSync(resolve(import.meta.dir, "apps"), "utf8").replaceAll("/etc/apt/sources.list.d", lists),
@@ -55,6 +57,7 @@ test("a rerun after a failed apt-get update refreshes the lists before installin
   expect(r.calls).toContain("native\n");
   expect(r.calls).toMatch(/^sudo apt-get update\nsudo apt-get install -y docker-ce /m);
   expect(r.calls).not.toContain("claude-code");
+  expect(r.calls).not.toContain("ghostty");
 });
 
 test("nothing missing means no apt-get update", () => {
@@ -65,6 +68,27 @@ test("an unset USER (cron, env -i) still reaches the docker group check", () => 
   const r = run({});
   expect(r.err).not.toContain("unbound variable");
   expect(r.status).toBe(0);
+});
+
+test("Kiro rejects a changed Linux archive and respects an existing installation", () => {
+  const guest = mkdtempSync(join(dir, "kiro-"));
+  const installed = join(guest, ".local/bin/kiro-cli");
+  for (const [name, body] of Object.entries({
+    uname: "echo x86_64",
+    curl: "echo changed >cli.tar.gz",
+    tar: 'touch "$HOME/extracted"',
+    sha256sum: 'exec shasum -a 256 "$@"',
+  })) {
+    writeFileSync(join(guest, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  }
+  const install = () =>
+    Bun.spawnSync([join(dir, "kiro-linux")], { env: { PATH: `${guest}:/usr/bin:/bin`, HOME: guest } });
+  expect(install().exitCode).not.toBe(0);
+  expect(existsSync(join(guest, "extracted"))).toBe(false);
+  expect(existsSync(installed)).toBe(false);
+  writeFileSync(installed, "#!/bin/sh\nexit 7\n", { mode: 0o755 });
+  expect(install().exitCode).toBe(0);
+  expect(Bun.spawnSync([installed]).exitCode).toBe(7);
 });
 
 test("Linux publishes the verified agy binary only after it runs successfully", () => {
@@ -170,6 +194,7 @@ test("Linux ax installation verifies checksums.txt and refuses a tampered binary
   writeFileSync(join(axHome, ".local/bin/omp"), "", { mode: 0o755 });
   writeFileSync(join(axHome, ".local/bin/agy"), "", { mode: 0o755 });
   writeFileSync(join(axHome, ".local/bin/grok"), "", { mode: 0o755 });
+  writeFileSync(join(axHome, ".local/bin/kiro-cli"), "", { mode: 0o755 });
 
   const binaryBody = "#!/bin/sh\necho 0.1.25\n";
   const fixture = join(axDir, "ax-fixture");

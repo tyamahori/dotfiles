@@ -52,6 +52,20 @@ test.each([{ draft: true }, { prerelease: true }, { tag_name: "v2.1.0-rc1" }, { 
   },
 );
 
+test("amd64 Workspace updates require Google's exact x64 binary and CPU", async () => {
+  const download = { url: "https://dl.google.com/workspace-cli/linux/gwscli", sha256: "11".repeat(32) };
+  const target = { os: "linux", cpu: "x64", download };
+  const targets = { "linux-x64-gnu": target };
+  await withRelease({ version: "1.0.24.1047115588", targets }, async () => {
+    expect(await developerRelease("gwscli", linux, current)).toEqual({ version: "1.0.24.1047115588", hash });
+    target.cpu = "arm64";
+    await expect(developerRelease("gwscli", linux, current)).rejects.toThrow("target");
+    target.cpu = "x64";
+    download.url = "https://dl.google.com/workspace-cli/linux_arm64/gwscli";
+    await expect(developerRelease("gwscli", linux, current)).rejects.toThrow("target");
+  });
+});
+
 test("Herdr only selects native Linux executables", async () => {
   await withRelease({ ...gh, assets: [{ name: "herdr-linux-aarch64", digest }] }, async () => {
     await expect(developerRelease("herdr", mac, current)).rejects.toThrow("Unsupported");

@@ -1,0 +1,19 @@
+#!/bin/bash
+# update-tools redirects this job's output to bun.err and bun.out.
+set -eu
+job_dir=${1:?missing update scratch directory}
+# OMP's preload is not a package name for bun upgrade.
+unset BUN_OPTIONS
+bun=$HOME/.bun/bin/bun
+"$bun" upgrade || {
+	rc=$?
+	# The public release redirect doesn't consume GitHub REST quota.
+	# Keep the original failure unless the exact stable tag matches.
+	[[ -z ${GITHUB_API_DOMAIN:-} ]] &&
+		grep -qF HTTPForbidden "$job_dir/bun.err" "$job_dir/bun.out" &&
+		version=$("$bun" --version) && [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] &&
+		latest=$(curl -q -fsSI --max-time 20 -o /dev/null -w '%{redirect_url}' https://github.com/oven-sh/bun/releases/latest) &&
+		[[ $latest == "https://github.com/oven-sh/bun/releases/tag/bun-v$version" ]] ||
+		exit "$rc"
+	echo "Bun $version is current (GitHub API forbidden; verified public release tag)"
+}

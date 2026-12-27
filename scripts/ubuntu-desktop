@@ -1,0 +1,114 @@
+#!/bin/bash
+# Opt in from an Ubuntu workstation, never scripts/setup or devvm.
+set -euo pipefail
+export LC_ALL=C
+
+die() {
+	echo "ubuntu-desktop: $*" >&2
+	exit 1
+}
+mode=${1-install}
+[[ $# -le 1 && $mode =~ ^(install|update|check)$ ]] || die 'usage: ubuntu-desktop [install|update|check]'
+installed() { [[ $(dpkg-query -W -f='${db:Status-Status}' "$1" 2>/dev/null) == installed ]]; }
+if ! grep -Eq '^ID=(ubuntu|"ubuntu")$' /etc/os-release || [[ $(dpkg --print-architecture) != amd64 ]] || ! installed gnome-shell; then
+	die 'requires an amd64 Ubuntu GNOME desktop'
+fi
+
+packages=(google-chrome-stable 1password ghostty ibus-mozc gnome-shell-extension-manager)
+snaps=(firefox chromium discord)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+keys=/usr/share/keyrings
+sources=/etc/apt/sources.list.d
+gpg=(gpg --no-options --homedir "$work" --batch --no-autostart)
+fetch() { curl -q -fsSL --proto '=https' --proto-redir '=https' --max-time 60 --max-filesize 1048576 -o "$2" "$1"; }
+
+# Only accept a single pinned primary key. Google also publishes a retired key.
+check_key() {
+	local fingerprints
+	fingerprints=$("${gpg[@]}" --with-colons --show-keys "$1" | awk -F: '$1=="pub" {primary=1} primary && $1=="fpr" {print $10; primary=0}')
+	[[ $fingerprints == "$2" ]] || die "unexpected signing key: $1"
+}
+repository() {
+	local name=$1 uri=$2 key=$3 fingerprint=$4 url=$5 file=$sources/$1.sources
+	local expected=$work/$name.sources
+	printf 'Types: deb\nURIs: %s\nSuites: stable\nComponents: main\nArchitectures: amd64\nSigned-By: %s\n' "$uri" "$key" >"$expected"
+	[[ ! -e $sources/$name.list ]] || die "review legacy $name.list before configuring $file"
+	if [[ -e $file ]]; then
+		# Keep vendor comments, but never activate a different suite, URL or trust policy.
+		sed -E '/^(#|X-Repolib-Name: |Enabled: (yes|no)$)/d' "$file" | cmp -s "$expected" - || die "review custom source: $file"
+	fi
+	if [[ ! -e $key ]]; then
+		[[ $mode == install ]] || die "missing $key; run scripts/ubuntu-desktop"
+		fetch "$url" "$work/key.asc"
+		"${gpg[@]}" --import "$work/key.asc"
+		"${gpg[@]}" --export "$fingerprint" >"$work/$name.gpg"
+		check_key "$work/$name.gpg" "$fingerprint"
+		sudo install -m 0644 "$work/$name.gpg" "$key"
+	fi
+	check_key "$key" "$fingerprint"
+	if [[ ! -e $file ]]; then
+		[[ $mode == install ]] || die "missing $file; run scripts/ubuntu-desktop"
+		sudo install -m 0644 "$expected" "$file"
+	elif grep -qx 'Enabled: no' "$file"; then
+		[[ $mode == install && $name == 1password ]] || die "disabled: $file"
+		sudo sed -i 's/^Enabled: no$/Enabled: yes/' "$file"
+	fi
+}
+
+# https://www.google.com/linuxrepositories/ and https://support.1password.com/install-linux/
+repository google-chrome https://dl.google.com/linux/chrome-stable/deb/ "$keys/google-chrome.gpg" \
+	EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796 https://dl.google.com/linux/linux_signing_key.pub
+onepass=3FEF9748469ADBE15DA7CA80AC2D62742012EA22
+repository 1password https://downloads.1password.com/linux/debian/amd64 "$keys/1password-archive-keyring.gpg" \
+	"$onepass" https://downloads.1password.com/linux/keys/1password.asc
+policy=/etc/debsig/policies/AC2D62742012EA22/1password.pol
+sigkey=/usr/share/debsig/keyrings/AC2D62742012EA22/debsig.gpg
+if [[ ! -e $policy && $mode == install ]]; then
+	fetch https://downloads.1password.com/linux/debian/debsig/1password.pol "$work/1password.pol"
+	printf '%s  %s\n' c0c148807d8dc588750a9cc512c7243ed10a9cfd5519a5a6f0a038ad66a19c39 "$work/1password.pol" | sha256sum -c -
+	sudo install -Dm644 "$work/1password.pol" "$policy"
+fi
+[[ -s $policy ]] || die "missing $policy"
+if [[ ! -e $sigkey && $mode == install ]]; then
+	sudo install -Dm644 "$keys/1password-archive-keyring.gpg" "$sigkey"
+fi
+check_key "$sigkey" "$onepass"
+
+if [[ $mode != check ]]; then
+	sudo apt-get update --error-on=any
+	sudo apt-get install --no-remove "${packages[@]}"
+fi
+for pkg in "${packages[@]}"; do
+	installed "$pkg" || die "not installed: $pkg"
+done
+
+# Snap handles refreshes. A missing app is installed only by explicit setup.
+snap_list=$(snap list)
+for app in "${snaps[@]}"; do
+	if ! grep -q "^${app}[[:space:]]" <<<"$snap_list"; then
+		[[ $mode == install ]] || die "missing Snap: $app"
+		[[ ! -x $HOME/.nix-profile/bin/$app ]] || die "review existing Nix $app before installing Snap"
+		sudo snap install "$app"
+	elif [[ -x $HOME/.nix-profile/bin/$app ]]; then
+		echo "ubuntu-desktop: $app also installed via Nix; kept both" >&2
+	fi
+done
+
+# Never remove a personal profile entry or a second browser automatically.
+if command -v flatpak >/dev/null; then
+	apps=$(flatpak list --app --columns=application)
+	if grep -Fxq com.google.Chrome <<<"$apps"; then
+		echo 'ubuntu-desktop: Chrome also installed via Flatpak' >&2
+	fi
+fi
+if [[ -x $HOME/.nix-profile/bin/extension-manager ]]; then
+	echo 'ubuntu-desktop: Extension Manager also installed via Nix' >&2
+fi
+profile=$HOME/.local/state/nix/profiles/dotfiles/bin
+for cli in act devbox direnv gh git task php vim; do
+	if [[ -x $profile/$cli && -x $HOME/.nix-profile/bin/$cli ]]; then
+		echo "ubuntu-desktop: $cli also installed in the personal Nix profile" >&2
+	fi
+done
+echo "Ubuntu desktop: APT (${packages[*]}); Snap (${snaps[*]})"

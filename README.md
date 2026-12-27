@@ -38,17 +38,16 @@ your login shell on a standalone machine.
 
 On both systems, interactive system Zsh switches to the Nix Zsh that matches
 the fzf-tab module when it loads `.zshenv` directly. If a terminal integration
-such as Ghostty sources `.zshenv` itself, the switch is skipped. Set that
-terminal's shell to the absolute path printed by
-`echo "$HOME/.local/state/nix/profiles/dotfiles/bin/zsh"` to avoid a module
-rebuild prompt on Ubuntu.
+such as Ghostty sources `.zshenv` itself, the switch is skipped. Ubuntu's
+system Zsh uses fzf-tab's shell implementation instead of loading the
+native module linked against Nix glibc.
 
 `scripts/setup` runs the following in order:
 
 1. `scripts/init` — install Homebrew (macOS) or missing base packages with apt (Ubuntu), then Nix
 2. `scripts/nix-setup` — build `nix#default` into `~/.local/state/nix/profiles/dotfiles`, install Bun from its official distribution, and install lockfile-pinned dependencies for scripts and local hooks. `scripts/setup` then uses pnpm to install Node.js and sets up npm and npx in `~/.npm-global`
-3. `scripts/apps` — macOS: install the repository Brewfile; Linux: install Claude Code from Anthropic's signed native release manifest (latest channel), Docker CE from Docker's signed apt repository (adding you to the `docker` group), and Ghostty from the Ubuntu archive when the release ships it (26.04 and later; skipped on the 24.04 VM) (asks for sudo), Codex with npm, Antigravity CLI (`agy`) and Grok CLI (`grok`) from checksum-pinned Linux releases, OMP with its upstream installer, and `ax` from its upstream release binary. It stops if the Docker snap is installed: remove it first with `sudo snap remove --purge docker` (this deletes the snap's images and volumes), because its AppArmor profile can block dockerd's DNS lookups so every pull fails
-4. `scripts/cli-setup`, `scripts/blood-tools-setup` and [`scripts/blood-setup`](#blood-macos) (macOS) — install the [upstream CLIs](#package-layering), standalone Blood tools and the Blood compiler; `scripts/pi-setup` (both platforms) — install Pi with Bun
+3. `scripts/apps` — macOS: install the repository Brewfile; Linux: install Claude Code from Anthropic's signed native release manifest (latest channel), Docker CE from Docker's signed apt repository (asks for sudo and adds you to the `docker` group), Codex with npm, Antigravity CLI (`agy`), Grok CLI (`grok`) and Kiro CLI (`kiro-cli`) from checksum-pinned Linux releases, OMP with its upstream installer, and `ax` from its upstream release binary. It stops if the Docker snap is installed: remove it first with `sudo snap remove --purge docker` (this deletes the snap's images and volumes), because its AppArmor profile can block dockerd's DNS lookups so every pull fails
+4. `scripts/cli-setup` installs the [upstream CLIs](#package-layering) on macOS. On both platforms, `scripts/blood-tools-setup` installs standalone Blood tools, [`scripts/blood-setup`](#blood) installs the compiler and builds ctxdu, and `scripts/pi-setup` installs Pi with Bun
 5. `scripts/python` — install the latest CPython via `uv`, register it as the global `python` / `python3`, and install or upgrade the debugpy and Strix CLI tools
 6. `scripts/link` — local placement only: create the stable `~/dotfiles` alias, symlink dotfiles, shared instructions, runtime adapters, and OMP configuration, set this repo's `core.hooksPath`, and load launchd jobs (macOS). It also writes files derived from what is installed: the herdr skill and agent-state hook scripts (from the `herdr` binary), and the Codex `skills.config` entries; on Linux it removes the Ghostty GL wrapper and desktop entry that older links generated. It never touches the network, so it is safe to rerun after any pull
 7. `scripts/agent-tools` — refresh the bundled [Sentry CLI](#sentry-cli-macos) and Google Workspace CLI skills on macOS and install missing Playwright tooling, Plannotator, OpenHack, the `global_skills` set, and the Codex ponytail plugin
@@ -58,6 +57,27 @@ Spotlight indexing is no longer disabled by setup; run `scripts/disable-spotligh
 to opt in (undo with `sudo mdutil -a -i on`).
 `scripts/touchid-sudo` (also opt-in) lets sudo accept Touch ID, including inside
 tmux/herdr; undo with `sudo rm /etc/pam.d/sudo_local`.
+
+On an **Ubuntu 26.04 amd64 GNOME workstation**, run `./scripts/ubuntu-desktop`
+after setup. Neither setup nor devvm installs these desktop packages. This
+command uses sudo to refresh apt and install or update only the listed apps
+and their dependencies. It checks the [Google](https://www.google.com/linuxrepositories/)
+and [1Password](https://support.1password.com/install-linux/) signing keys and
+can re-enable the standard disabled `1password.sources`. It stops for a custom
+repository definition instead of replacing it.
+
+| Owner | Desktop applications | Updates |
+| --- | --- | --- |
+| Vendor apt | Chrome stable, 1Password | `update-tools --ubuntu-desktop` |
+| Ubuntu archive | Ghostty, IBus Mozc, GNOME Extension Manager | `update-tools --ubuntu-desktop` |
+| Snap | Firefox, Chromium, Discord (Snapcrafters) | snapd automatic refresh |
+
+Run `./scripts/ubuntu-desktop check` without sudo to check sources, keys and
+installed apps, and report overlapping Nix and Flatpak copies. It does not
+uninstall anything. Keep an existing Home Manager profile intact when it also
+provides IDEs or other apps. Review browser profiles before removing a second
+copy. The desktop installer does not change the default browser or input method.
+
 `scripts/gnome` (opt-in, Ubuntu desktop only) applies the GNOME preferences
 with `gsettings set`, one non-default key per line; find a key with
 `dconf watch /` while changing it in the GUI.
@@ -555,12 +575,13 @@ This is an agent-runtime check, not a git hook. The Codex hooks feature is
 enabled in `codex/config.toml`. After `codex/hooks.json` changes, open `/hooks`
 in Codex and trust the updated definition before relying on it.
 
-### Blood (macOS)
+### Blood
 
-On Apple Silicon with macOS 15+ and Xcode Command Line Tools, run
-`./scripts/blood-setup` to install [Blood](https://github.com/anomalyco/blood)
-and its official skill without running the full setup. The first install uses
-the version and SHA-256 in `scripts/blood-version`. Rerunning setup
+Run `./scripts/blood-setup` to install [Blood](https://github.com/anomalyco/blood)
+and its official skill without running the full setup. Use Xcode Command Line
+Tools on Apple Silicon (macOS 15+) or the Nix profile's Clang on Ubuntu.
+The first install checks the version and SHA-256 in `scripts/blood-version`
+on macOS or `scripts/blood-version-linux-{x86_64,arm64}` on Ubuntu. Rerunning setup
 keeps the current default and restores missing links. An existing personal
 `blood` skill is left in place with a warning. A conflicting `~/.local/bin/blood`
 stops setup so the command cannot silently run a different compiler.
@@ -578,7 +599,7 @@ also stops setup rather than being overwritten.
 `update-tools` checks for a stable Blood release only if Blood is installed.
 Unlike `blood update`, it tests the candidate before switching the default:
 the archive digest, bundled skill, ctxdu tests, release build and CLI tests
-must all pass. It updates `scripts/blood-version` locally only if both fields
+must all pass. It updates the platform's pin locally only if both fields
 still match the previous default. Review that change separately; the updater
 does not commit or push it.
 
@@ -1228,10 +1249,7 @@ orb -m dev   # default user inherits from the macOS host
 cloud-init installs zsh and build tools, clones this repo, and runs
 `./scripts/setup` as the default user, so the VM gets the same steps as macOS
 minus the Brewfile; `scripts/apps` adds Docker CE and the `docker` group.
-After setup the login shell becomes the Nix profile's zsh: fzf-tab's compiled module
-links against nixpkgs' glibc, which Ubuntu's zsh cannot load, and
-fzf-tab's rebuild prompt would then swallow the first character typed into a
-new shell, including commands that Herdr sends.
+After setup the login shell becomes the Nix profile's Zsh for native fzf-tab support.
 The unattended VM bootstrap needs passwordless sudo. On a standalone Ubuntu
 machine, follow [Setup](#setup) instead and enter your password when prompted.
 
@@ -1537,6 +1555,9 @@ This command does not schedule updates or upgrade installed tools.
 
 `update-tools` (`scripts/update-tools`, linked into `~/.local/bin` by
 `scripts/link`) updates machine-global tools in one pass.
+`update-tools --ubuntu-desktop` runs only the workstation apt update and
+desktop checks. It never publishes Nix changes. Ordinary runs do not request
+sudo for desktop apps.
 
 1. Homebrew formulae and casks (`--greedy`) with install cleanup deferred, or
    `omp update` and a verified native update for `ax` on Linux.
@@ -1547,6 +1568,8 @@ This command does not schedule updates or upgrade installed tools.
    manifest signature and binary SHA-256 before activating a release. The Linux
    launcher disables self-updates. Use `update-tools` or `~/dotfiles/scripts/claude-linux`
    instead of `claude update`; neither Claude Code step needs `sudo`.
+   On Ubuntu, setup and `update-tools` install missing `agy`, `grok` and
+   `kiro-cli` from checksum-pinned releases. They leave existing installs alone.
    `update-tools` sets the global Node.js runtime to the latest stable release with pnpm.
    `scripts/update-toolchains` updates npm and npx, uv-managed Python
    patch releases, .NET global tools, and existing Go installs of `git-wt`
@@ -1566,7 +1589,7 @@ This command does not schedule updates or upgrade installed tools.
    `scripts/cli-setup` then updates the upstream CLIs on macOS before their plugins.
    It runs up to four installers at once, keeping the Bun installs together
    and updating Cursor before Grok so Grok doesn't take the `cursor-agent` name.
-   On Apple Silicon it then checks [Blood](#blood-macos) against ctxdu and
+   On both platforms it then checks [Blood](#blood) against ctxdu and
    installs or updates the standalone Blood CLIs under their own names.
 4. AI plugins and skills: Claude Code marketplaces and every user-scope plugin
    (`claude plugin update`, which shows a changed install command for
@@ -1617,7 +1640,18 @@ These are not run automatically. Copy & paste as needed.
 
 ### Package layering
 
-Every global tool has exactly one owning layer; never install the same tool
+Install tools on **both macOS and Ubuntu** by default. For cross-platform
+CLIs, cover setup and updates on Apple Silicon, Ubuntu amd64 and Ubuntu arm64.
+Prefer `common` in `nix/packages.json` when one package works everywhere.
+If the provider differs, check that each platform exposes the same command.
+
+Install OS-specific tools only on the OS that supports them. Keep Mac-only
+tools such as `mas`, `terminal-notifier`, `sleepwatcher` and `pam-reattach`
+out of Ubuntu. Keep Ubuntu desktop packages such as `ibus-mozc` and
+`gnome-shell-extension-manager` in `scripts/ubuntu-desktop`, out of macOS
+and headless setup. Apply the same exclusions to updates.
+
+Every global tool has exactly one owning layer per platform; never install the same tool
 in two layers. The dedicated Nix profile precedes `/opt/homebrew/bin` in PATH, so a
 duplicate silently shadows the brew copy and forks behavior.
 
@@ -1641,10 +1675,16 @@ duplicate silently shadows the brew copy and forks behavior.
   revision. Sign in only in a project VM, never in the template.
   Both platforms get `aws2-wrap`, `rclone`, LazySQL (`lazysql`), GnuPG 2.5, NSS tools (`certutil`),
   OpenSSL 4.1, WebP, LZ4, XZ, Zstandard and JDK 27.
-  On Linux the profile also supplies `git-wt`, `runn`, `devbox`, `kubectl`, `docker-compose`,
+  On Linux the profile also supplies `act`, `vim`, `git-wt`, `runn`, `devbox`, `kubectl`, `docker-compose`,
   `ctx7`, `opensrc`, `intelephense`, `socat`, `typescript-language-server`, `trafilatura`
-  and `sonar`. Only 1Password CLI, Intelephense and SonarQube CLI are opted
+  and `sonar`. It also supplies Clang, `gemini` and `cursor-agent`. Cursor's
+  launcher disables background updates so it cannot overwrite `agent`.
+  Only 1Password CLI, Cursor CLI, Intelephense and SonarQube CLI are opted
   into nixpkgs' unfree packages. No account or license is configured.
+  On Ubuntu amd64, nixpkgs supplies the same CLIs as the ARM64 group
+  below except `gwscli`. `update-tools` checks its official provenance
+  and updates the pin in `nix/developer/x86_64-linux.json`. The profile
+  exposes `clang` without replacing Ubuntu's `cc`, `c++`, `cpp` or `ld`.
   `code-tunnel`, `intent-cli`, `jbcontext`, `terminal-browser` and `tode` use fixed versions
   in `nix/linux-tools.nix`. The last two need a compatible terminal and a
   working Chromium sandbox. Installing the commands does not install Herdr
@@ -1814,10 +1854,12 @@ duplicate silently shadows the brew copy and forks behavior.
   so global CLIs are shared across versions. Run `exec zsh -l` after migration.
 - **Official Bun** (`scripts/nix-setup`) — install to `~/.bun/bin` from
   `https://bun.com/install` so security updates do not wait for nixpkgs.
-  `update-tools` updates it with `bun upgrade`. Do not add Bun back
-  to Nix or Homebrew.
+  `update-tools` runs `bun upgrade`. If GitHub returns `HTTPForbidden`,
+  the step succeeds only when the public latest release tag confirms the
+  installed stable version. Otherwise it reports the original failure.
+  Do not add Bun back to Nix or Homebrew.
 - **Bun global** (`scripts/pi-setup`) — install and update the [Pi CLI](#pi) directly from npm on macOS and Linux.
-- **[Blood on macOS](#blood-macos)** (`scripts/blood-setup`) — the official
+- **[Blood](#blood)** (`scripts/blood-setup`) — the official
   toolchain supplies both the compiler and the agent skill.
 - **Upstream CLIs on macOS** (`scripts/cli-setup`) — Bun installs `portless`,
   `@google/gemini-cli`, `opensrc` and `ctx7` globally. The shared `opensrc` skill
@@ -1856,14 +1898,14 @@ duplicate silently shadows the brew copy and forks behavior.
   to ignore trailing whitespace, `gdate -d` for GNU date parsing and `gsed`
   for GNU sed. The unprefixed `diff`, `date`, `sed` and `ls` stay native.
   Never `--zap` SonarQube CLI.
-- **Linux** — Nix supplies herdr on Linux only. apt
-  owns only the base packages, Docker CE (`scripts/apps`; not the snap) and Ghostty (the distro
-  build links the host GPU drivers). To migrate an older dotfiles Claude Code installation,
+- **Linux** — Nix supplies herdr on Linux only. apt owns the base packages,
+  Docker CE (`scripts/apps`; not the snap) and the opt-in desktop packages
+  (`scripts/ubuntu-desktop`). To migrate an older dotfiles Claude Code installation,
   run `~/dotfiles/scripts/claude-linux` and check `~/.local/bin/claude --version`.
   Only after that succeeds, remove the old package with `sudo dpkg --remove claude-code`
   and its dedicated source and key with
   `sudo rm -f /etc/apt/sources.list.d/claude-code.list /etc/apt/keyrings/claude-code.asc`.
-  Open a new shell so it forgets `/usr/bin/claude`. x86_64 Linux keeps
-  the regular nixpkgs packages for ast-grep and FFmpeg. The OS still provides
-  coreutils, sed and `awk`; casks and macOS-only tools (terminal-notifier,
-  sleepwatcher, mole, pam-reattach) have no Linux counterpart here.
+  Open a new shell so it forgets `/usr/bin/claude`. The OS provides coreutils,
+  sed and `awk`; Nix adds `gawk` without replacing `awk`. The Homebrew
+  version of Mole is Mac-only. Install the separate [Linux edition](https://github.com/tw93/Mole/tree/linux#install)
+  manually if needed.

@@ -15,6 +15,12 @@
 # release review), but the first failure's status becomes the exit status.
 
 here=$(dirname "$(realpath "$0")")
+# Desktop updates are a separate, explicitly privileged operation. Never run
+# the global toolchain update or publish Nix pins in this mode.
+if [[ ${1:-} == --ubuntu-desktop ]]; then
+	[[ $# == 1 ]] || exit 2
+	exec "$here/ubuntu-desktop" update
+fi
 repo=$(dirname "$here")
 # shellcheck source=scripts/update-jobs.sh
 source "$here/update-jobs.sh" || exit 1
@@ -96,6 +102,9 @@ fi
 
 # The release manifest check uses jq from the profile.
 if ! $macos; then
+	run "$here/agy-linux"
+	run "$here/grok-linux"
+	run "$here/kiro-linux"
 	run "$here/claude-linux"
 fi
 
@@ -134,9 +143,9 @@ run "$here/agent-tools"
 
 if $macos; then
 	run "$here/cli-setup"
-	[[ ! -x $HOME/.blood/bin/blood ]] || run "$here/blood-update"
-	run "$here/blood-tools-setup"
 fi
+[[ ! -x $HOME/.blood/bin/blood ]] || run "$here/blood-update"
+run "$here/blood-tools-setup"
 
 # Only Claude may prompt. The drift check reads vendored skills, not the
 # global ones managed by npx. It remains advisory, even on a lookup failure.
@@ -221,10 +230,9 @@ set -m
 (
 	set +m
 	if [ -x "$HOME/.bun/bin/bun" ]; then
-		# OMP's preload is not a package name for bun upgrade.
 		(
 			job bun
-			env -u BUN_OPTIONS "$HOME/.bun/bin/bun" upgrade
+			"$here/bun-update" "$job_dir"
 		)
 	fi
 	(

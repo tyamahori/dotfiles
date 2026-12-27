@@ -60,8 +60,9 @@ case "$*" in
   *) exit 13 ;;
 esac`;
 
-function sandbox(fail = "", pin = original) {
-  const home = mkdtempSync(join(root, "mac-"));
+const mac = { platform: "Darwin arm64", target: "macos-arm64", suffix: "" };
+function sandbox(fail = "", pin = original, { platform, target, suffix } = mac) {
+  const home = mkdtempSync(join(root, "blood-"));
   const path = (name: string) => join(home, name);
   const old = ".blood/toolchains/v0.0.24";
   const share = ".local/share/dotfiles/ctxdu";
@@ -79,7 +80,8 @@ function sandbox(fail = "", pin = original) {
     mkdirSync(path(dir), { recursive: true });
   }
   copyFileSync(join(import.meta.dir, "blood-update"), path("scripts/blood-update"));
-  writeFileSync(path("scripts/blood-version"), pin);
+  writeFileSync(path(`scripts/blood-version${suffix}`), pin);
+  if (suffix) writeFileSync(path("scripts/blood-version"), "mac pin\n");
   writeFileSync(path(`${old}/.archive-sha256`), `${oldSha}\n`);
   writeFileSync(path(`${old}/share/skill/SKILL.md`), "old skill");
   writeFileSync(path("candidate/.archive-sha256"), fail === "digest" ? oldSha : sha);
@@ -92,12 +94,12 @@ function sandbox(fail = "", pin = original) {
   stub(path(share), "echo previous");
   stub(path(`${old}/blood`), current);
   stub(path("candidate/blood"), candidate);
-  stub(path(".local/bin/uname"), "echo 'Darwin arm64'");
+  stub(path(".local/bin/uname"), `echo '${platform}'`);
   symlinkSync(Bun.which("jq")!, path(".local/bin/jq"));
   const manifest = {
     app: "blood",
     channel: "stable",
-    release: { version: "0.0.25", targets: { "macos-arm64": { sha256: sha } } },
+    release: { version: "0.0.25", targets: { [target]: { sha256: sha } } },
   };
   stub(
     path(".local/bin/curl"),
@@ -131,7 +133,7 @@ exec /bin/mv "$@"`,
     ctxdu: Bun.spawnSync([path(".local/bin/ctxdu")])
       .stdout.toString()
       .trim(),
-    pin: read(path("scripts/blood-version")),
+    pin: read(path(`scripts/blood-version${suffix}`)),
   });
   return { run, path, state };
 }
@@ -189,6 +191,27 @@ test.each([`0.0.23 ${oldSha}\n`, `0.0.24 ${sha}\n`, "edited\n"])(
     expect(state()).toEqual({ ...next, pin });
   },
 );
+
+test.each([
+  ["Linux x86_64", "linux-x64", "-linux-x86_64"],
+  ["Linux aarch64", "linux-arm64", "-linux-arm64"],
+])("updates the matching architecture pin on %s without changing the macOS pin", (platform, target, suffix) => {
+  const { run, state, path } = sandbox("", original, { platform, target, suffix });
+  const result = run();
+  expect(result.exitCode, result.stderr.toString()).toBe(0);
+  expect(state()).toEqual(next);
+  expect(read(path("scripts/blood-version"))).toBe("mac pin\n");
+});
+
+test("does not switch Linux binaries when publication fails", () => {
+  const { run, state } = sandbox("publish", original, {
+    platform: "Linux x86_64",
+    target: "linux-x64",
+    suffix: "-linux-x86_64",
+  });
+  expect(run().exitCode).not.toBe(0);
+  expect(state()).toEqual(previous);
+});
 
 test("does not switch when ctxdu is a personal command", () => {
   const { run, state, path } = sandbox();

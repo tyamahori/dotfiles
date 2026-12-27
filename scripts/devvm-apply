@@ -106,7 +106,7 @@ check_checkout "$revision"
 export PATH="$HOME/.bun/bin:$candidate/bin:$PATH"
 unset BUN_OPTIONS
 sync_claude
-for installer in scripts/agy-linux scripts/grok-linux; do
+for installer in scripts/agy-linux scripts/grok-linux scripts/kiro-linux; do
 	if [[ -f $installer ]] && changed "$installer"; then
 		"./$installer"
 	fi

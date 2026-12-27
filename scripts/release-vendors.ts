@@ -61,17 +61,22 @@ async function temporary<T>(fn: (dir: string) => Promise<T>): Promise<T> {
   }
 }
 
-async function google(platform: Platform, current: Pin): Promise<Pin> {
+function googleDirectory(platform: Platform, arch: string): string {
+  if (platform === "darwin") return "macos_silicon";
+  return arch === "x64" ? "linux" : "linux_arm64";
+}
+
+export async function google(platform: Platform, current: Pin, arch = "arm64"): Promise<Pin> {
   const manifest = object(
     await json<unknown>(
       "https://raw.githubusercontent.com/we-the-rebel-alliance/gws-plugin/master/native/provenance.json",
     ),
   );
   const ver = version(manifest.version);
-  const target = object(object(manifest.targets)[platform === "darwin" ? "darwin-arm64" : "linux-arm64-gnu"]);
+  const target = object(object(manifest.targets)[platform === "darwin" ? "darwin-arm64" : `linux-${arch}-gnu`]);
   const download = object(target.download);
-  const url = `https://dl.google.com/workspace-cli/${platform === "darwin" ? "macos_silicon" : "linux_arm64"}/gwscli`;
-  if (target.os !== platform || target.cpu !== "arm64" || download.url !== url)
+  const url = `https://dl.google.com/workspace-cli/${googleDirectory(platform, arch)}/gwscli`;
+  if (target.os !== platform || target.cpu !== arch || download.url !== url)
     throw new Error("Unexpected Google provenance target");
   const hash = sha256(download.sha256);
   if (platform === "darwin" && versions.compare(ver, current.version) > 0) {

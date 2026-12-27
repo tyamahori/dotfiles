@@ -1,7 +1,12 @@
 #!/bin/bash
 # Bootstrap only: pre-alpha releases break compatibility. Keep the user's chosen default.
 set -euo pipefail
-[[ $(uname -sm) == 'Darwin arm64' ]] || exit 0
+case $(uname -sm) in
+'Darwin arm64') platform=macos-arm64 ;;
+'Linux x86_64') platform=linux-x86_64 ;;
+'Linux aarch64') platform=linux-arm64 ;;
+*) exit 0 ;;
+esac
 
 here="$(cd -P "$(dirname "$0")" && pwd)"
 ctxdu_src="$here/../tools/ctxdu"
@@ -9,6 +14,7 @@ root="$HOME/.blood"
 skill="$root/default/share/skill"
 if [[ ! -x $root/bin/blood ]]; then
 	pin=$here/blood-version
+	[[ $platform == macos-arm64 ]] || pin=$pin-$platform
 	if ! read -r version archive_sha <"$pin" ||
 		[[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || ! $archive_sha =~ ^[0-9a-f]{64}$ ]] ||
 		! cmp -s "$pin" <(printf '%s %s\n' "$version" "$archive_sha"); then
@@ -24,13 +30,17 @@ if [[ ! -x $root/bin/blood ]]; then
 	done
 	revision=41b020de0f8213cccfbd1d538d937ca0eb4b9c1a
 	installer_sha=274a4dcb8b763c0f565110f77aa764f26b1d46dd071cbed569ecf195ede8adb3
-	archive="blood-$version-macos-arm64.tar.gz"
+	archive="blood-$version-$platform.tar.gz"
 	stage=$(mktemp -d)
 	trap 'rm -rf "$stage"' EXIT
 	cd "$stage"
 	fetch=(curl -q -fsSL --proto '=https' --connect-timeout 30)
 	"${fetch[@]}" --max-time 120 --max-filesize 1048576 "https://raw.githubusercontent.com/anomalyco/blood/$revision/tools/install/install.sh" -o install.sh
-	printf '%s  install.sh\n' "$installer_sha" | shasum -a 256 -c -
+	if command -v sha256sum >/dev/null 2>&1; then
+		printf '%s  install.sh\n' "$installer_sha" | sha256sum -c -
+	else
+		printf '%s  install.sh\n' "$installer_sha" | shasum -a 256 -c -
+	fi
 	"${fetch[@]}" --max-time 900 --max-filesize 536870912 "https://github.com/anomalyco/blood/releases/download/v$version/$archive" -o "$archive"
 	printf '%s  %s\n' "$archive_sha" "$archive" >SHA256SUMS.txt
 	PATH=/usr/bin:/bin:/usr/sbin:/sbin /bin/sh install.sh --root "$root" --version "$version" \

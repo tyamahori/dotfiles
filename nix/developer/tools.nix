@@ -72,6 +72,8 @@ in {
   '';
   zizmor = binary "zizmor" "zizmor";
   gitleaks = binary "gitleaks" "gitleaks";
+} // p.lib.optionalAttrs (pins ? gwscli) {
+  inherit (import ../cli/cloud.nix p pins) gwscli;
 } // p.lib.optionalAttrs linux {
   portless = p.stdenvNoCC.mkDerivation {
     pname = "portless";

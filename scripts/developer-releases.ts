@@ -1,5 +1,6 @@
 import { linuxSentryRelease } from "./release-feeds";
 import { json, type Pin, type Platform, sri, stable, versions } from "./release-http";
+import { google } from "./release-vendors";
 
 type Archive = Pin & { url: string };
 type Release = { tag_name: string; draft: boolean; prerelease: boolean; assets: { name: string; digest: string }[] };
@@ -80,8 +81,11 @@ export async function developerRelease(name: string, target: Target, current: Pi
   const { platform, arch } = target;
   if (!supportedHosts.includes(`${platform}-${arch}`)) throw new Error("Unsupported developer host");
   if (name === "ccusage") return npm(`@ccusage/ccusage-${platform}-${arch}`);
-  if (platform === "linux" && name === "portless") return npm(name);
-  if (platform === "linux" && name === "sentry") return linuxSentryRelease(arch);
+  if (platform === "linux") {
+    if (name === "portless") return npm(name);
+    if (name === "sentry") return linuxSentryRelease(arch);
+    if (name === "gwscli") return google(platform, current, arch);
+  }
   if (name === "pyright") return pyright(current);
   if (name === "tsc") return typescript(target);
   const specs = githubAssets(target);

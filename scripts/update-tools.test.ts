@@ -40,6 +40,7 @@ function sandbox() {
   mkdirSync(bin, { recursive: true });
   mkdirSync(join(home, ".bun/bin"), { recursive: true });
   copyFileSync(resolve(import.meta.dir, "update-tools"), join(scripts, "update-tools"));
+  copyFileSync(resolve(import.meta.dir, "bun-update"), join(scripts, "bun-update"));
   copyFileSync(resolve(import.meta.dir, "nix-setup"), join(scripts, "nix-setup"));
   copyFileSync(resolve(import.meta.dir, "locked-deps"), join(scripts, "locked-deps"));
   mkdirSync(join(home, "tools/php/laravel"), { recursive: true });
@@ -55,7 +56,8 @@ function sandbox() {
   stub(join(scripts, "tool-restart"), '[ "$FAIL" = tool-restart ] && exit 1; exit 0');
   stub(join(scripts, "python"), '[ "$FAIL" = python ] && exit 3; exit 0');
   stub(join(scripts, "cli-setup"), '[ "$FAIL" = cli-setup ] && exit 4; exit 0');
-  stub(join(scripts, "claude-linux"), '[ "$FAIL" = claude-linux ] && exit 7; exit 0');
+  for (const name of ["agy-linux", "grok-linux", "kiro-linux", "claude-linux"])
+    stub(join(scripts, name), `[ "$FAIL" = ${name} ] && exit 7; exit 0`);
   stub(join(scripts, "blood-tools-setup"), '[ "$FAIL" = blood-tools ] && exit 5; exit 0');
   stub(join(bin, "omp"), '[ "$FAIL" = omp ] && exit 3; exit 0');
   stub(
@@ -82,10 +84,16 @@ test.each([
   ["Darwin", "python", 3, true],
   ["Darwin", "cli-setup", 4, true],
   ["Linux", "cli-setup", 0, false],
+  ["Linux", "agy-linux", 7, false],
+  ["Linux", "grok-linux", 7, false],
+  ["Linux", "kiro-linux", 7, false],
+  ["Darwin", "kiro-linux", 0, true],
+  ["Darwin", "agy-linux", 0, true],
+  ["Darwin", "grok-linux", 0, true],
   ["Linux", "claude-linux", 7, false],
   ["Darwin", "claude-linux", 0, true],
   ["Darwin", "blood-tools", 5, true],
-  ["Linux", "blood-tools", 0, false],
+  ["Linux", "blood-tools", 5, false],
   ["Darwin", "bun", 3, true],
   // tool-restart --cleanup-check reports a process still on an old keg.
   ["Darwin", "tool-restart", 0, false],
@@ -104,7 +112,8 @@ test.each([
 test.each([
   ["Darwin", true, 6],
   ["Darwin", false, 0],
-  ["Linux", true, 0],
+  ["Linux", true, 6],
+  ["Linux", false, 0],
 ])("Blood on %s (installed: %p) reports failures without skipping later steps", (os, installed, status) => {
   const { home, run } = sandbox();
   if (installed) {
@@ -322,6 +331,17 @@ if [[ $1 == */nix-releases.ts ]]; then command -v go >>"$HOME/releases"; fi`,
   );
   return { home, profile, run };
 }
+
+test("desktop updates return their own failure without starting a global update", () => {
+  const { home, bin } = sandbox();
+  stub(join(home, "scripts/ubuntu-desktop"), "[[ $* == update ]] && exit 8; exit 2");
+  stub(join(bin, "omp"), 'touch "$HOME/global"');
+  const result = Bun.spawnSync(["/bin/bash", join(home, "scripts/update-tools"), "--ubuntu-desktop"], {
+    env: { HOME: home, PATH: `${bin}:${systemPath}`, OS: "Linux" },
+  });
+  expect(result.exitCode).toBe(8);
+  expect(existsSync(join(home, "global"))).toBe(false);
+});
 
 test("the first update makes Go available before toolchain updates and reuses the profile on rerun", () => {
   const { home, profile, run } = firstNixUpdate();
@@ -660,6 +680,29 @@ test("Bun and Pi both update without the caller's BUN_OPTIONS", () => {
     "upgrade",
     "add --global --ignore-scripts --no-cache @earendil-works/pi-coding-agent@latest",
   ]);
+});
+
+test.each([
+  ["https://github.com/oven-sh/bun/releases/tag/bun-v1.5.0", "", 0],
+  ["https://github.com/oven-sh/bun/releases/tag/bun-v1.5.1", "", 9],
+  ["https://example.org/bun-v1.5.0", "", 9],
+  ["", "", 9],
+  ["https://github.com/oven-sh/bun/releases/tag/bun-v1.5.0", "internal.example.org", 9],
+])("Bun HTTPForbidden with latest %s and API domain %s exits %i", (redirect, domain, expected) => {
+  const { home, bin, run } = sandbox();
+  stub(
+    join(home, ".bun/bin/bun"),
+    `case $1 in
+upgrade) echo HTTPForbidden >&2; exit 9 ;;
+--version) echo 1.5.0 ;;
+add) touch "$HOME/pi-done" ;;
+esac`,
+  );
+  stub(join(bin, "curl"), '[[ $REDIRECT ]] || exit 22; echo "$REDIRECT"');
+  const result = run("Linux", "none", [], { REDIRECT: redirect, GITHUB_API_DOMAIN: domain });
+  expect(result.exitCode, result.stderr.toString()).toBe(expected);
+  expect(result.stdout.toString().includes("verified public release tag")).toBe(expected === 0);
+  expect(existsSync(join(home, "pi-done"))).toBe(true);
 });
 
 test("a failed Pi update sets the exit status even when Bun itself upgraded", () => {

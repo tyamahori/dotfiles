@@ -3,7 +3,22 @@
 set -euo pipefail
 root=$HOME/.blood
 current=$root/bin/blood
-[[ $(uname -sm) == 'Darwin arm64' && -x $current ]] || exit 0
+case $(uname -sm) in
+'Darwin arm64')
+	target=macos-arm64
+	pin_suffix=
+	;;
+'Linux x86_64')
+	target=linux-x64
+	pin_suffix=-linux-x86_64
+	;;
+'Linux aarch64')
+	target=linux-arm64
+	pin_suffix=-linux-arm64
+	;;
+*) exit 0 ;;
+esac
+[[ -x $current ]] || exit 0
 here=$(cd -P "$(dirname "$0")" && pwd)
 cd "$HOME"
 unset BLOOD_HOME BLOOD_RELEASE_URL BLOOD_RELEASE_REPO BLOOD_TOOLCHAIN_REPO BUN_OPTIONS
@@ -27,15 +42,15 @@ next=${BASH_REMATCH[2]}
 old=$root/toolchains/v$prev
 candidate=$root/toolchains/v$next
 share=$HOME/.local/share/dotfiles
-pin=$here/blood-version
+pin=$here/blood-version$pin_suffix
 launcher=$HOME/.local/bin/ctxdu
 [[ $(readlink "$current") == ../default/blood && $root/default -ef $old && $next != "$prev" ]] || die 'unexpected Blood default'
 [[ $(readlink "$launcher") == "$share/ctxdu" && -f $share/ctxdu && -x $share/ctxdu && ! -L $share/ctxdu ]] || die 'run scripts/blood-setup first'
 
 # toolchain install checks the GitHub release checksums; also require the stable channel digest.
 sha=$(curl -q -fsS --proto '=https' --max-filesize 1048576 --max-time 30 https://anoma.ly/release/blood/cli/stable.json |
-	jq -ser --arg version "$next" 'select(length == 1) | .[0] | select(.app == "blood" and .channel == "stable")
-	| .release | select(.version == $version) | .targets["macos-arm64"].sha256 | select(length == 64 and test("^[0-9a-f]+$"))') ||
+	jq -ser --arg version "$next" --arg target "$target" 'select(length == 1) | .[0] | select(.app == "blood" and .channel == "stable")
+	| .release | select(.version == $version) | .targets[$target].sha256 | select(length == 64 and test("^[0-9a-f]+$"))') ||
 	die "invalid stable release for $next"
 "$current" toolchain install "$next"
 [[ $(<"$candidate/.archive-sha256") == "$sha" ]] || die "archive digest mismatch for $next"

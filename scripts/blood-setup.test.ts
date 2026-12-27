@@ -17,11 +17,11 @@ import { join } from "node:path";
 const root = mkdtempSync(join(tmpdir(), "blood-setup-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-function sandbox() {
+function sandbox(platform = "Darwin arm64") {
   const home = mkdtempSync(join(root, "mac-"));
   const bin = join(home, ".local/bin");
   mkdirSync(bin, { recursive: true });
-  writeFileSync(join(bin, "uname"), '#!/bin/sh\necho "Darwin arm64"\n', { mode: 0o755 });
+  writeFileSync(join(bin, "uname"), `#!/bin/sh\necho "${platform}"\n`, { mode: 0o755 });
   writeFileSync(join(bin, "curl"), '#!/bin/bash\necho \'touch "$HOME/executed"\' > "${@: -1}"\n', { mode: 0o755 });
   const run = () =>
     Bun.spawnSync(["/bin/bash", join(import.meta.dir, "blood-setup")], {
@@ -48,18 +48,28 @@ chmod +x "$4"
   return { home, bin, skill, compiler, installed, run };
 }
 
-test("an existing compiler exposes its complete bundled skill on repeated offline setup", () => {
-  const { home, bin, compiler, skill, installed, run } = sandbox();
-  installed();
-  for (let i = 0; i < 2; i++) {
-    const result = run();
-    expect(result.exitCode, result.stderr.toString()).toBe(0);
-    expect(realpathSync(join(bin, "blood"))).toBe(realpathSync(compiler));
-    expect(Bun.spawnSync([join(bin, "ctxdu")]).stdout.toString()).toBe("built\n");
-    for (const host of [".agents", ".claude", ".codex", ".copilot"]) {
-      expect(realpathSync(join(home, host, "skills/blood"))).toBe(realpathSync(skill));
+test.each(["Darwin arm64", "Linux x86_64", "Linux aarch64"])(
+  "an existing compiler exposes its bundled skill on repeated offline setup on %s",
+  (platform) => {
+    const { home, bin, compiler, skill, installed, run } = sandbox(platform);
+    installed();
+    for (let i = 0; i < 2; i++) {
+      const result = run();
+      expect(result.exitCode, result.stderr.toString()).toBe(0);
+      expect(realpathSync(join(bin, "blood"))).toBe(realpathSync(compiler));
+      expect(Bun.spawnSync([join(bin, "ctxdu")]).stdout.toString()).toBe("built\n");
+      for (const host of [".agents", ".claude", ".codex", ".copilot"]) {
+        expect(realpathSync(join(home, host, "skills/blood"))).toBe(realpathSync(skill));
+      }
     }
-  }
+  },
+);
+
+test("an unsupported platform leaves the home untouched", () => {
+  const { home, run } = sandbox("Linux riscv64");
+  expect(run().exitCode).toBe(0);
+  expect(existsSync(join(home, ".blood"))).toBe(false);
+  expect(existsSync(join(home, ".local/share"))).toBe(false);
 });
 
 test("a failed ctxdu rebuild leaves the last working executable intact", () => {
@@ -144,6 +154,24 @@ test.each([
   });
   expect(result.exitCode).not.toBe(0);
   expect(result.stderr.toString()).toContain("blood-version");
+  expect(existsSync(join(home, "fetched"))).toBe(false);
+});
+
+test.each([
+  ["Linux x86_64", "linux-x86_64"],
+  ["Linux aarch64", "linux-arm64"],
+])("rejects an invalid architecture pin before fetching on %s", (platform, suffix) => {
+  const { home, bin } = sandbox(platform);
+  mkdirSync(join(home, "scripts"));
+  const script = join(home, "scripts/blood-setup");
+  copyFileSync(join(import.meta.dir, "blood-setup"), script);
+  writeFileSync(join(home, `scripts/blood-version-${suffix}`), "invalid\n");
+  writeFileSync(join(home, "scripts/blood-version"), `1.2.3 ${"a".repeat(64)}\n`);
+  writeFileSync(join(bin, "curl"), '#!/bin/sh\ntouch "$HOME/fetched"\n');
+  const result = Bun.spawnSync(["/bin/bash", script], {
+    env: { HOME: home, TMPDIR: home, PATH: `${bin}:/usr/bin:/bin` },
+  });
+  expect(result.exitCode).not.toBe(0);
   expect(existsSync(join(home, "fetched"))).toBe(false);
 });
 

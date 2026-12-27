@@ -1,0 +1,31 @@
+#!/bin/bash
+# Keep existing upstream installs. Download only the CLI, not shell integration.
+set -euo pipefail
+bin=$HOME/.local/bin
+if [[ -x $bin/kiro-cli ]] || command -v kiro-cli >/dev/null 2>&1; then
+	exit 0
+fi
+
+# Official release archives and hashes from nixpkgs' kiro-cli-unwrapped.
+version=3.13.0
+arch=$(uname -m)
+case $arch in
+x86_64) sha=d7a4507e621ed295be888c23b51107d1d2f1ec8e5e1b221a59fad7c3e987ac15 ;;
+aarch64) sha=8884b2a6ce99021deb5572ffcb9308e20684977f50fa78dd81fb191cbdf5c738 ;;
+*)
+	echo "kiro-cli: unsupported Linux architecture: $arch" >&2
+	exit 1
+	;;
+esac
+
+mkdir -p "$bin"
+stage=$(mktemp -d "$bin/.kiro.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+cd "$stage"
+curl -q -fsSL --proto '=https' --max-time 180 \
+	"https://desktop-release.q.us-east-1.amazonaws.com/$version/kirocli-$arch-linux.tar.gz" -o cli.tar.gz
+printf '%s  cli.tar.gz\n' "$sha" | sha256sum -c -
+tar -xOzf cli.tar.gz kirocli/bin/kiro-cli >kiro-cli
+chmod 755 kiro-cli
+timeout 15 ./kiro-cli --version </dev/null
+ln -T kiro-cli "$bin/kiro-cli"

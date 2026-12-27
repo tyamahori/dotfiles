@@ -1,7 +1,12 @@
 #!/bin/bash
 # Standalone releases, not compiler components. Keep the standard Unix names untouched.
 set -uo pipefail
-[[ $(uname -sm) == 'Darwin arm64' ]] || exit 0
+case $(uname -sm) in
+'Darwin arm64') target=macos-arm64 ;;
+'Linux x86_64') target=linux-x64-baseline ;;
+'Linux aarch64') target=linux-arm64 ;;
+*) exit 0 ;;
+esac
 # shellcheck source=scripts/update-jobs.sh
 source "$(dirname "$0")/update-jobs.sh" || exit 1
 bin=$HOME/.local/bin
@@ -27,23 +32,27 @@ install_tool() {
 	fi
 	local base=https://anoma.ly/release/$name
 	release=$(curl -q -fsS --proto '=https' --max-time 30 --max-filesize 1048576 "$base/cli/stable.json" |
-		jq -ser --arg name "$name" --arg current "$current" '
+		jq -ser --arg name "$name" --arg current "$current" --arg target "$target" '
 		def valid: type == "string" and test("^[0-9]{1,9}\\.[0-9]{1,9}\\.[0-9]{1,9}\\z");
 		def parts: split(".") | map(tonumber);
 		select(length == 1) | .[0] | select(.app == $name and .channel == "stable" and .artifact == "cli")
 		| .release | select(.rollout_percent == 100 and (.version | valid))
 		| select($current == "" or (($current | valid) and (($current | parts) <= (.version | parts))))
-		| .version as $v | .targets["macos-arm64"]
+		| .version as $v | .targets[$target]
 		| select(.sha256 | test("^[0-9a-f]{64}\\z"))
-		| select(.url == "/release/\($name)/files/\(.sha256)/\($name)-\($v)-macos-arm64.tar.gz")
+		| select(.url == "/release/\($name)/files/\(.sha256)/\($name)-\($v)-\($target).tar.gz")
 		| "\($v) \(.sha256)"') || {
 			echo "no valid stable release for $name" >&2; return 1
 		}
 	read -r version sha <<<"$release"
 	if [[ $current != "$version" ]]; then
 		curl -q -fsSL --proto '=https' --max-time 120 --max-filesize 33554432 \
-			"$base/files/$sha/$name-$version-macos-arm64.tar.gz" -o "$name.tgz"
-		printf '%s  %s.tgz\n' "$sha" "$name" | shasum -a 256 -c -
+			"$base/files/$sha/$name-$version-$target.tar.gz" -o "$name.tgz"
+		if command -v sha256sum >/dev/null 2>&1; then
+			printf '%s  %s.tgz\n' "$sha" "$name" | sha256sum -c -
+		else
+			printf '%s  %s.tgz\n' "$sha" "$name" | shasum -a 256 -c -
+		fi
 		# Stream only the named member; the archive never chooses a destination.
 		(ulimit -f 65536 && tar -xzOf "$name.tgz" "$name") >"$name.new"
 		chmod 755 "$name.new"
@@ -63,6 +72,7 @@ set -m
 for tool in "${tools[@]}"; do
 	(
 		set +m
+		set -e
 		job "$tool"
 		install_tool "$tool"
 	) &

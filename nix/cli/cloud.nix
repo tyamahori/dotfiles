@@ -1,8 +1,9 @@
 pkgs: pins: let
   mac = pkgs.stdenv.hostPlatform.isDarwin;
   aws = pins.session-manager-plugin;
+  gwsPlatform = if mac then "macos_silicon" else if pkgs.stdenv.hostPlatform.isAarch64 then "linux_arm64" else "linux";
   gwsSrc = pkgs.fetchurl {
-    url = "https://dl.google.com/workspace-cli/${if mac then "macos_silicon" else "linux_arm64"}/gwscli";
+    url = "https://dl.google.com/workspace-cli/${gwsPlatform}/gwscli";
     inherit (pins.gwscli) hash;
   };
   awsSrc = pkgs.fetchurl {
