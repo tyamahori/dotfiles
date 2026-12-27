@@ -660,7 +660,15 @@ classifier. Anything they run (for example `make exec ARGS='-- cat .env'` or
 `docker compose exec api env`) is not covered.
 `Bash(op *)` is denied so agents never drive the 1Password CLI. Sandboxed
 commands also lose direct network access; see the Codex section for the
-matching `.env` deny there. Antigravity CLI shares the same `auto` execution mode (`agentMode: "auto"`
+matching `.env` deny there. On macOS, sandboxed Claude Code zsh commands
+use a per-session uv cache under Claude's writable `$TMPDIR` unless
+`UV_CACHE_DIR` is already set. A fresh cache cannot fetch packages from
+PyPI under the network restriction. For local wheels, use
+`uv run --offline --no-index --find-links ./wheels --script script.py`.
+Run authenticated `gh` as a standalone command so the exclusion can match;
+use `--jq` instead of a shell pipeline.
+
+Antigravity CLI shares the same `auto` execution mode (`agentMode: "auto"`
 with `enableTerminalSandbox: true`, `toolPermission: "proceed-in-sandbox"`,
 `notifications: true`, and `usageIndicators` for context/quota/reset,
 approving workspace file edits automatically while keeping outside-workspace

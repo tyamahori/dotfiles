@@ -294,7 +294,7 @@ test.skipIf(!canRunPhp)("Mac and devvm PHP servers use distinct ports and leave 
   );
 });
 
-test.skipIf(!zsh)("Codex shells share a temporary uv cache within a thread without changing the host cache", () => {
+test.skipIf(!zsh)("sandbox shells share a temporary uv cache only within the same thread or session", () => {
   const home = join(dir, "codex-home");
   mkdirSync(home);
   symlinkSync(resolve(import.meta.dir, "../dotfiles/.zshenv"), join(home, ".zshenv"));
@@ -313,6 +313,19 @@ test.skipIf(!zsh)("Codex shells share a temporary uv cache within a thread witho
   expect(cache({ CODEX_SANDBOX: "seatbelt" }).startsWith(`${dir}/`)).toBe(true);
   expect(cache({ ...sandbox, TMPDIR: "" })).toBe("");
   expect(cache({ ...sandbox, UV_CACHE_DIR: "/custom" })).toBe("/custom");
+  const claude = { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "one" };
+  expect(cache(claude)).toBe("");
+  expect(cache({ SANDBOX_RUNTIME: "1" })).toBe("");
+  if (process.platform === "darwin") {
+    const inside = { ...claude, SANDBOX_RUNTIME: "1" };
+    const session = cache(inside, "-c");
+    expect(session.startsWith(`${dir}/`)).toBe(true);
+    expect(session).not.toBe(first);
+    expect(cache(inside)).toBe(session);
+    expect(cache({ ...inside, CLAUDE_CODE_SESSION_ID: "two" })).not.toBe(session);
+    expect(cache({ ...inside, UV_CACHE_DIR: "/custom" })).toBe("/custom");
+    expect(cache({ ...inside, TMPDIR: "relative" })).toBe("");
+  }
   expect(cache({})).toBe("");
 });
 

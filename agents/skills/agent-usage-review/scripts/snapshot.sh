@@ -823,12 +823,12 @@ omp_failure_records() {
 	[ -d "$OMP_SESSIONS" ] && [ -f "$rules" ] || return
 	find "$OMP_SESSIONS" -name '*.jsonl' -newermt "$CUTOFF" -print0 2>/dev/null |
 		while IFS= read -r -d '' file; do
-			jq -r --arg session "$file" --argjson cutoff_epoch "$CUTOFF_EPOCH" --arg commit_msg "$COMMIT_MSG_REJECT" --slurpfile table "$rules" '
-				def epoch: sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601;
+			jq -nr -L "$SCRIPT_DIR" --arg session "$file" --argjson cutoff_epoch "$CUTOFF_EPOCH" --arg commit_msg "$COMMIT_MSG_REJECT" --slurpfile table "$rules" '
+				include "sandbox";
 				# 拒否理由の先頭 50 字で照合し、文面の後半を直しても過去分を数え続ける
 				($table[0].rules | map({id, prefix: ((.reasons.omp // .reason // "")[0:50])}) | map(select(.prefix != ""))) as $denials
-				| select((try (.timestamp | epoch) catch 0) >= $cutoff_epoch)
-				| select(.type == "message")
+				| failure_signals("OMP"; $cutoff_epoch;
+				  select(.type == "message")
 				| .message as $m
 				| ($m.content | if type == "array" then map(.text? // "") | join(" ") else (. // "" | tostring) end) as $text
 				| (
@@ -844,9 +844,9 @@ omp_failure_records() {
 					elif $m.role == "developer" and ($text | test("You stopped with [0-9]+ incomplete todo")) then "incomplete-todo"
 					else empty
 					end
-				)
+				))
 				| [., $session] | @tsv
-			' "$file" 2>/dev/null
+			' "$file" 2>/dev/null || printf 'records-incomplete\t%s\n' "${file//$'\n'/ }"
 		done
 }
 
@@ -856,11 +856,11 @@ claude_failure_records() {
 	[ "${#CLAUDE_PROJECT_DIRS[@]}" -gt 0 ] && [ -f "$rules" ] || return
 	find "${CLAUDE_PROJECT_DIRS[@]}" -name '*.jsonl' -newermt "$CUTOFF" -print0 2>/dev/null |
 		while IFS= read -r -d '' file; do
-			jq -r --arg session "$file" --argjson cutoff_epoch "$CUTOFF_EPOCH" --arg commit_msg "$COMMIT_MSG_REJECT" --slurpfile table "$rules" '
-				def epoch: sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601;
+			jq -nr -L "$SCRIPT_DIR" --arg session "$file" --argjson cutoff_epoch "$CUTOFF_EPOCH" --arg commit_msg "$COMMIT_MSG_REJECT" --slurpfile table "$rules" '
+				include "sandbox";
 				($table[0].rules | map({id, prefix: ((.reasons.claude // .reason // "")[0:50])}) | map(select(.prefix != ""))) as $denials
-				| select(.type == "user")
-				| select((try (.timestamp | epoch) catch 0) >= $cutoff_epoch)
+				| failure_signals("Claude"; $cutoff_epoch;
+				  select(.type == "user")
 				| .message.content | arrays | .[]
 				| select(.type? == "tool_result" and .is_error == true)
 				| (.content | if type == "array" then map(.text? // "") | join(" ") else (. // "" | tostring) end) as $text
@@ -870,9 +870,9 @@ claude_failure_records() {
 					elif ($text | startswith("<tool_use_error>File has been modified since read")) then "stale-read"
 					else first($denials[] | .prefix as $p | select($text | contains($p)) | "deny:" + .id) // empty
 					end
-				)
+				))
 				| [., $session] | @tsv
-			' "$file" 2>/dev/null
+			' "$file" 2>/dev/null || printf 'records-incomplete\t%s\n' "${file//$'\n'/ }"
 		done
 }
 
@@ -883,11 +883,11 @@ codex_failure_records() {
 	[ -d "$HOME/.codex/sessions" ] && [ -f "$rules" ] || return
 	find "$HOME/.codex/sessions" -name '*.jsonl' -newermt "$CUTOFF" -print0 2>/dev/null |
 		while IFS= read -r -d '' file; do
-			jq -r --arg session "$file" --argjson cutoff_epoch "$CUTOFF_EPOCH" --arg commit_msg "$COMMIT_MSG_REJECT" --slurpfile table "$rules" '
-				def epoch: sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601;
+			jq -nr -L "$SCRIPT_DIR" --arg session "$file" --argjson cutoff_epoch "$CUTOFF_EPOCH" --arg commit_msg "$COMMIT_MSG_REJECT" --slurpfile table "$rules" '
+				include "sandbox";
 				($table[0].rules | map({id, prefix: ((.reasons.codex // .reason // "")[0:50])}) | map(select(.prefix != ""))) as $denials
-				| select((try (.timestamp | epoch) catch 0) >= $cutoff_epoch)
-				| .payload as $p
+				| failure_signals("Codex"; $cutoff_epoch;
+				  .payload as $p
 				| (
 					if $p.type? == "item_completed" and $p.item.type? == "HookPrompt" then "stop-hook"
 					elif $p.type? == "custom_tool_call_output" or $p.type? == "function_call_output" then
@@ -899,9 +899,9 @@ codex_failure_records() {
 						end
 					else empty
 					end
-				)
+				))
 				| [., $session] | @tsv
-			' "$file" 2>/dev/null
+			' "$file" 2>/dev/null || printf 'records-incomplete\t%s\n' "${file//$'\n'/ }"
 		done
 }
 
@@ -909,6 +909,8 @@ echo
 echo "### 繰り返し失敗"
 echo
 echo '> OMP は拒否 hook（ルール id 別）、lint-on-edit（linter と shellcheck code 別）、fail-fast、bash の service mode 拒否、commit-msg の本文なし拒否、未完了 todo の差し戻し。Claude Code は tool_result のエラーのうち拒否 hook、commit-msg 拒否、Read 前の Edit（edit-before-read）、読込後の変更衝突（stale-read）。Codex は PreToolUse 拒否、commit-msg 拒否、Stop hook の差し戻し。指定期間全体で数え、7 日の期間で sessions が 2 以上の class は機械化の候補として扱う（docs/software-engineering.md「形式化のサイクルを回す」）。'
+echo
+echo '> sandbox:permission-error は権限エラーで失敗したシェル操作の候補。sandbox が原因とは限らない。同一セッションで10分未満に同じコマンドを再実行すると retry、成功はその内数（-ok）。Claude が明示的に sandbox 外を求めた場合は retry-outside、対応する失敗がなければ outside-unmatched。records-incomplete は読み取りに失敗した履歴。'
 echo
 echo 'client	class	events	sessions'
 FAILURES="$(

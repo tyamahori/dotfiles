@@ -98,6 +98,113 @@ test("snapshot counts repeated failures per client, class, and session from all 
   }
 }, 60_000);
 
+test("sandbox counts pair permission failures and retries without leaking commands or inferring approval", () => {
+  const scratch = resolve(root, ".agent-msgs/scratch");
+  mkdirSync(scratch, { recursive: true });
+  const home = mkdtempSync(resolve(scratch, "usage-sandbox-"));
+  const timestamp = new Date(Date.now() - 900_000).toISOString();
+  const later = new Date(Date.parse(timestamp) + 600_000).toISOString();
+  const command = "uv run private-argument";
+  const log = (path: string, rows: unknown[]) => {
+    mkdirSync(dirname(resolve(home, path)), { recursive: true });
+    writeFileSync(resolve(home, path), rows.map((row) => JSON.stringify(row)).join("\n"));
+  };
+  const call = (id: string, outside = false, time = timestamp) => ({
+    type: "assistant",
+    timestamp: time,
+    message: {
+      content: [{ type: "tool_use", name: "Bash", id, input: { command, dangerouslyDisableSandbox: outside } }],
+    },
+  });
+  const result = (id: string, error: boolean) => ({
+    type: "user",
+    timestamp,
+    message: {
+      content: [
+        { type: "tool_result", tool_use_id: id, is_error: error, content: "Operation not permitted: private-path" },
+      ],
+    },
+  });
+  const execution = (id: string, cwd: string, exitCode: number) => ({
+    timestamp,
+    payload: {
+      type: "item_completed",
+      item: { type: "CommandExecution", id, cwd, command: [command], exit_code: exitCode, aggregated_output: "EPERM" },
+    },
+  });
+  try {
+    log(".claude-personal/projects/a/a.jsonl", [
+      call("a"),
+      result("a", true),
+      call("b", true),
+      result("b", false),
+      call("c", true),
+      result("c", false),
+      call("d"),
+      result("d", true),
+      call("e", true, later),
+    ]);
+    log(".claude/projects/b/b.jsonl", [
+      call("f", true),
+      result("f", true),
+      call("g"),
+      result("g", true),
+      call("h", true),
+      { ...result("h", false), toolUseResult: { backgroundTaskId: "task" } },
+    ]);
+    log(".codex/sessions/a.jsonl", [execution("a", "x", 1), execution("b", "y", 0), execution("c", "x", 0)]);
+    const omp = (id: string, isError: boolean) => [
+      {
+        type: "message",
+        timestamp,
+        message: { role: "assistant", content: [{ type: "toolCall", name: "bash", id, arguments: { command } }] },
+      },
+      {
+        type: "message",
+        timestamp,
+        message: { role: "toolResult", toolName: "bash", toolCallId: id, isError, content: [{ text: "EACCES" }] },
+      },
+    ];
+    const running = omp("d", false);
+    log(".omp/agent/sessions/a.jsonl", [
+      ...omp("a", true),
+      ...omp("b", false),
+      ...omp("c", true),
+      running[0],
+      { ...running[1], message: { ...running[1].message, details: { async: { state: "running" } } } },
+    ]);
+    const bin = resolve(home, "bin");
+    mkdirSync(bin);
+    symlinkSync(Bun.which("jq")!, resolve(bin, "jq"));
+    const run = spawnSync(Bun.which("bash")!, [snapshot], {
+      env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, LC_ALL: "C" },
+      encoding: "utf8",
+    });
+    expect(run.status).toBe(0);
+    const table = run.stdout.split("### 繰り返し失敗")[1].split("###")[0];
+    expect(table).not.toMatch(/private-|records-incomplete\t/);
+    expect(
+      table
+        .split("\n")
+        .filter((line) => line.includes("\tsandbox:"))
+        .sort(),
+    ).toEqual([
+      "Claude\tsandbox:outside-unmatched\t3\t2",
+      "Claude\tsandbox:permission-error\t3\t2",
+      "Claude\tsandbox:retry-outside\t2\t2",
+      "Claude\tsandbox:retry-outside-ok\t1\t1",
+      "Codex\tsandbox:permission-error\t1\t1",
+      "Codex\tsandbox:retry\t1\t1",
+      "Codex\tsandbox:retry-ok\t1\t1",
+      "OMP\tsandbox:permission-error\t2\t1",
+      "OMP\tsandbox:retry\t2\t1",
+      "OMP\tsandbox:retry-ok\t1\t1",
+    ]);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+}, 60_000);
+
 test("snapshot counts days spanned by human input in local time, not UTC", () => {
   const scratch = resolve(root, ".agent-msgs/scratch");
   mkdirSync(scratch, { recursive: true });

@@ -128,9 +128,9 @@ then end the turn (measured).
 
 ## Context and tool output
 
+- Run authenticated `gh` alone (measured).
 - Filter at source before parsing display text: paths, ranges, `gh --json`/`--jq`,
-  JSON projection, native Git views or `git status -sb` and
-  `git log -n 5 --oneline -- <path>`. For completeness remove limits or paginate.
+  JSON projection, native Git views. Paginate for completeness.
 - Prefer native read/search/glob, else bounded reads and scoped `rg`/`fd`.
   On denial switch tools, never bypass.
 - Keep simple filters and builtins. On macOS use explicit Nix names for GNU

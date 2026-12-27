@@ -46,9 +46,14 @@ xdg_data_dirs=("$HOME/.local/state/nix/profiles/dotfiles/share" "${(@s.:.)${XDG_
 export XDG_DATA_DIRS="${(j.:.)xdg_data_dirs}"
 unset xdg_data_dirs
 
-# Codex can write to the user's temporary directory, not the host's uv cache.
-if [[ $CODEX_SANDBOX == seatbelt && -z $UV_CACHE_DIR && $TMPDIR == /* && -O $TMPDIR && -w $TMPDIR ]]; then
-  export UV_CACHE_DIR="${TMPDIR%/}/codex-uv-${${CODEX_THREAD_ID:-sandbox}:t}"
+# Keep sandbox writes out of the host's uv cache.
+if [[ ( $CODEX_SANDBOX == seatbelt || $SANDBOX_RUNTIME == 1 ) &&
+      -z $UV_CACHE_DIR && $TMPDIR == /* && -O $TMPDIR && -w $TMPDIR ]]; then
+  if [[ $CODEX_SANDBOX == seatbelt ]]; then
+    export UV_CACHE_DIR="${TMPDIR%/}/codex-uv-${${CODEX_THREAD_ID:-sandbox}:t}"
+  elif [[ $OSTYPE == darwin* && $CLAUDECODE == 1 && $SANDBOX_RUNTIME == 1 && -n $CLAUDE_CODE_SESSION_ID ]]; then
+    export UV_CACHE_DIR="${TMPDIR%/}/claude-uv-${CLAUDE_CODE_SESSION_ID:t}"
+  fi
 fi
 
 # pnpm's project-aware node shim lives in its platform-specific global bin.

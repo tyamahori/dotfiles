@@ -9,6 +9,17 @@ the rest resists mechanization (a judgment call, a one-time decision, no
 structural signal to key on). `scripts/measured-notes.test.ts` checks the
 rest of the `Mechanized:` format.
 
+## Run authenticated gh separately
+
+2026-12-27: Claude Code denied access to the GitHub CLI credential file
+in compound commands starting with `cd` or `date`, despite the `gh *`
+sandbox exclusion. In a temporary home with an empty `hosts.yml` and no
+credentials, `gh api user --jq .login` reached the login prompt. Both
+`cd . && gh api user --jq .login` and `gh api user | jq .login` failed
+to read `hosts.yml` with "Operation not permitted".
+
+Mechanized: partially — `claude/settings.json` excludes `gh *`; the agent chooses how to compose the command.
+
 ## Commits and PRs — branch from an up-to-date base
 
 2026-08-24: two sessions needed `rebase --onto` and a force-push after a

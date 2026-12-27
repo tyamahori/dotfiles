@@ -94,6 +94,12 @@ Codex と OMP の `skill_file_read` だけでは、読込の成功や手順の�
 「繰り返し失敗」は client（OMP・Claude・Codex）と class ごとに数える。OMP は拒否 hook のルール id、lint-on-edit の linter と shellcheck code、fail-fast、bash の service mode 拒否、commit-msg の本文なし拒否、未完了 todo の差し戻し。Claude Code は tool_result のエラーのうち拒否 hook、commit-msg 拒否、Read 前の Edit、読込後の変更衝突。Codex は PreToolUse 拒否、commit-msg 拒否、Stop hook の差し戻し。
 数は指定期間全体の合計である。7 日の期間で 2 セッション以上に出た class は、規則の文面を足す前に機械化（自動補正、除外、ルールの範囲変更）を検討する。手順は `docs/software-engineering.md` の「形式化のサイクルを回す」に従う。
 
+「繰り返し失敗」の `sandbox:` は、Claude Code と OMP の Bash、Codex の `CommandExecution` が対象。
+`permission-error` は権限エラーを伴う失敗で、sandbox が原因とは限らない。
+同じ履歴で失敗から10分未満に同一コマンドを再実行すると `retry`、そのうち成功したものを `retry-ok` に数える。Codex は作業ディレクトリも照合し、完了時刻で比べる。
+Claude Code が明示的に sandbox 外での実行を求めた場合は、通常の再試行とは別に `retry-outside` と `retry-outside-ok` に数える。対応する失敗がない要求は `outside-unmatched` で、無駄な再試行には含めない。
+バックグラウンドでの起動や実行中の応答は成功に含めない。コマンドを変更した再試行や暗黙の除外は判別できない。`records-incomplete` が出た期間は集計漏れがある。
+
 ## 診断の読込経路
 
 週次の全体レビューでは以下の全分野を確認する。対象を限定した診断では概要と関連分野だけを読む。
