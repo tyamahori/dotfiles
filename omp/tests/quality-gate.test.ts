@@ -972,6 +972,31 @@ test("the stop hook reuses the agent_end review but blocks if the artifact chang
   expect(calls).toBe(2);
 });
 
+test.each([
+  ["read", "looked up"],
+  ["edit", "value.txt:\\nsecond"],
+  ["request", "more work"],
+])("work resumed after an interim answer is judged afresh (%s)", async (change: string, expected: string) => {
+  const packets: Packet[] = [];
+  const { emit, edit, answer, audit } = session(async (packet) => {
+    packets.push(packet);
+    return { ...pass, verdict: packet.answer === "interim" ? "FAIL" : "PASS", items: [] };
+  });
+  emit("before_agent_start", { prompt: "[要検証] set value" });
+  edit("first");
+  answer("interim");
+  await emit("agent_end");
+  if (change === "read") emit("tool_result", { toolName: "read", content: [{ type: "text", text: "looked up" }] });
+  if (change === "edit") edit("second");
+  if (change === "request") emit("before_agent_start", { prompt: "more work" });
+  answer("final");
+  await emit("agent_end");
+  expect(await emit("session_stop")).toBeUndefined();
+  expect(packets.map((packet) => packet.answer)).toEqual(["interim", "final"]);
+  expect(JSON.stringify(packets[1])).toContain(expected);
+  expect(audit).toMatchObject([{ verdict: "PASS", attempt: 1 }]);
+});
+
 test("changes during judgment invalidate approval", async () => {
   const { emit, edit, answer } = session(async () => {
     writeFileSync(join(cwd, "value.txt"), "unexpected");

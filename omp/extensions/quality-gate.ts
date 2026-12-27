@@ -311,9 +311,22 @@ async function waitForJudge(result: Promise<Judgment | QualityFailure>) {
   }
 }
 
+function stillCurrent(task: Task, prior: Inspection) {
+  try {
+    currentEvidence(task, prior, true);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function prepare(task: Task, judge: typeof review) {
   // OMP can emit agent_end after a blocked session_stop, before the correction.
-  if (task.retryPrompt || task.inspection || task.contract?.parked || task.answer === incomplete) return;
+  if (task.retryPrompt || task.contract?.parked || task.answer === incomplete) return;
+  const prior = task.inspection;
+  if (prior instanceof QualityFailure || (prior && stillCurrent(task, prior))) return;
+  // Work resumed after an interim answer; judge the state this turn ended with.
+  task.inspection = undefined;
   try {
     const records = evidence(task);
     if (!records) return;
