@@ -30,7 +30,17 @@ function sandbox() {
   const skill = join(home, ".blood/default/share/skill");
   function installed() {
     mkdirSync(join(home, ".blood/bin"), { recursive: true });
-    writeFileSync(compiler, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    writeFileSync(
+      compiler,
+      `#!/bin/sh
+set -eu
+test -f package.blood && test -f main.blood && test -f report.blood || exit 1
+test "$1 $2 $3" = "build --release -o"
+printf '#!/bin/sh\\necho built\\n' > "$4"
+chmod +x "$4"
+`,
+      { mode: 0o755 },
+    );
     mkdirSync(skill, { recursive: true });
     writeFileSync(join(skill, "SKILL.md"), "bundled");
   }
@@ -44,10 +54,43 @@ test("an existing compiler exposes its complete bundled skill on repeated offlin
     const result = run();
     expect(result.exitCode, result.stderr.toString()).toBe(0);
     expect(realpathSync(join(bin, "blood"))).toBe(realpathSync(compiler));
+    expect(Bun.spawnSync([join(bin, "ctxdu")]).stdout.toString()).toBe("built\n");
     for (const host of [".agents", ".claude", ".codex", ".copilot"]) {
       expect(realpathSync(join(home, host, "skills/blood"))).toBe(realpathSync(skill));
     }
   }
+});
+
+test("a failed ctxdu rebuild leaves the last working executable intact", () => {
+  const { bin, compiler, installed, run } = sandbox();
+  installed();
+  expect(run().exitCode).toBe(0);
+  writeFileSync(compiler, '#!/bin/sh\necho partial > "$4"\nexit 1\n');
+  expect(run().exitCode).not.toBe(0);
+  expect(Bun.spawnSync([join(bin, "ctxdu")]).stdout.toString()).toBe("built\n");
+});
+
+test("setup never moves the executable into a conflicting directory", () => {
+  const { home, bin, installed, run } = sandbox();
+  installed();
+  const destination = join(home, ".local/share/dotfiles/ctxdu");
+  mkdirSync(destination, { recursive: true });
+  const result = run();
+  expect(result.exitCode).not.toBe(0);
+  expect(result.stderr.toString()).toContain(destination);
+  expect(existsSync(join(destination, "ctxdu"))).toBe(false);
+  expect(existsSync(join(bin, "ctxdu"))).toBe(false);
+});
+
+test("setup does not overwrite an unrelated ctxdu command", () => {
+  const { bin, installed, run } = sandbox();
+  installed();
+  const command = join(bin, "ctxdu");
+  writeFileSync(command, "personal");
+  const result = run();
+  expect(result.exitCode).not.toBe(0);
+  expect(result.stderr.toString()).toContain(command);
+  expect(readFileSync(command, "utf8")).toBe("personal");
 });
 
 test("setup preserves a personal skill and continues installing the other hosts", () => {

@@ -569,6 +569,25 @@ stops setup so the command cannot silently run a different compiler.
 Codex and Copilot use the skill bundled with the default toolchain. Restart
 open sessions to pick it up. Use `blood update` to upgrade both manually.
 
+The same setup builds [ctxdu](tools/ctxdu) from source and links it into
+`~/.local/bin`. Rerun `./scripts/blood-setup` after pulling changes to ctxdu
+or updating Blood. If the build fails, setup stops before the remaining steps
+and leaves the previous executable in place. An unrelated `~/.local/bin/ctxdu`
+also stops setup rather than being overwritten.
+
+```sh
+ctxdu                         # last seven days of local OMP sessions
+ctxdu --today                 # local calendar day
+ctxdu --session latest        # most recently modified session file
+ctxdu --days 30 --json        # machine-readable report
+```
+
+`ctxdu` reads `~/.omp/agent/sessions` without modifying the logs. It counts
+completed tool results (including errors) and UTF-8 text bytes, not tokens.
+It lists the ten largest outputs and the ten most frequently reread paths.
+Reports omit commands and result bodies but include file paths and session
+filenames. Check them before sharing.
+
 ### Sentry CLI (macOS)
 
 Nix installs the pinned upstream `sentry` binary. `scripts/agent-tools`

@@ -1,0 +1,152 @@
+namespace ctxdu
+
+@derive(std.Json)
+struct Tool { name: str, calls: u64 = 0, bytes: u64 = 0 }
+@derive(std.Json)
+struct Output { tool: str, bytes: u64, file: str, line: u64, path: str }
+@derive(std.Json)
+struct ReadCount { path: str, calls: u64 }
+@derive(std.Json)
+struct Report {
+    sessions: u64 = 0, calls: u64 = 0, bytes: u64 = 0, skipped: u64 = 0,
+    tools: Vec<Tool> = [], largest: Vec<Output> = [], repeated: Vec<ReadCount> = []
+}
+struct Counts { report: Report, tools: Map<str, Tool>, reads: Map<str, u64> }
+struct Session { file: str, cwd: str, pending: Map<str, str> }
+
+// Never open a path from a message. Group OMP range selectors by the underlying file.
+fn read_path(raw: str, cwd: str) -> str {
+    if raw.is_empty() || (raw.contains("://") && !raw.starts_with("skill://")) { return "" }
+    let end = raw.len()
+    if raw.ends_with(":raw") { end -= 4 }
+    let i = end
+    while i > 0 {
+        let b = raw.byte(i - 1)
+        if !std.text.is_ascii_digit(b) && b != '-' && b != '+' && b != ',' { break }
+        i -= 1
+    }
+    if i > 0 && i < end && raw.byte(i - 1) == ':' { end = i - 1 }
+    if end >= 4 && raw.matches_at(end - 4, ":raw") { end -= 4 }
+    let path = raw[0..end].clone()
+    if path.starts_with("skill://") { return path.clone() }
+    if std.path.is_abs(path) { return std.path.normalize(path) }
+    std.path.normalize(std.path.join(cwd, path))
+}
+
+fn track_reads(msg: std.json.Cursor, mut session: Session) fails { std.json.Bad } {
+    let .Some(parts) = msg.opt_field("content")? else { return }
+    if !(parts.kind()? is .Array) { return }
+    while parts.next_elem()? is .Some(p) {
+        if p.str_or("type", "")? == "toolCall" && p.str_or("name", "")? == "read" {
+            let id = p.str_or("id", "")?
+            let path = read_path(p.field("arguments")?.str_or("path", "")?, session.cwd)
+            if !id.is_empty() && !path.is_empty() { session.pending.insert(id, path) }
+        }
+    }
+}
+
+fn text_bytes(content: std.json.Cursor) -> u64 fails { std.json.Bad } {
+    if content.kind()? is .Str { return content.as_str()?.len() }
+    let parts = content
+    let n: u64 = 0
+    while parts.next_elem()? is .Some(p) {
+        if p.str_or("type", "")? == "text" { n += p.field("text")?.as_str()?.len() }
+    }
+    n
+}
+
+fn record(mut counts: Counts, tool: str, bytes: u64, file: str, line: u64, path: str) {
+    let t = counts.tools.lookup(tool) ?? Tool { name: tool.clone() }
+    t.calls += 1
+    t.bytes += bytes
+    counts.tools.insert(tool.clone(), t)
+    if !path.is_empty() {
+        let n = counts.reads.lookup(path) ?? 0
+        counts.reads.insert(path.clone(), n + 1)
+    }
+    counts.report.calls += 1
+    counts.report.bytes += bytes
+    if bytes == 0 || (counts.report.largest.len() == 10 && counts.report.largest[9].bytes >= bytes) { return }
+    counts.report.largest.push(Output { tool: tool.clone(), bytes, file: file.clone(), line, path: path.clone() })
+    counts.report.largest.sort_by { a, b =>
+        match b.bytes.cmp(a.bytes) {
+            .Equal => match a.file.cmp(b.file) { .Equal => a.line.cmp(b.line), order => order },
+            order => order,
+        }
+    }
+    if counts.report.largest.len() > 10 { counts.report.largest.truncate(10) }
+}
+
+fn consume(line: str, number: u64, window: Window, mut session: Session, mut counts: Counts) -> bool
+    needs { std.sys.Clock } fails { std.json.Bad, std.Malformed, std.sys.IoError } {
+    let root = std.json.Cursor.new(line)
+    let check = root
+    check.skip_value()?
+    if !check.at_end() { return false }
+    let kind = root.str_or("type", "")?
+    if kind == "session" { session.cwd = root.str_or("cwd", session.file)?; return true }
+    if kind != "message" { return true }
+    let msg = root.field("message")?
+    let role = msg.str_or("role", "")?
+    if role == "assistant" { track_reads(msg, mut session)?; return true }
+    if role != "toolResult" { return true }
+    let tool = msg.field("toolName")?.as_str()?
+    let path = ""
+    if tool == "read" {
+        let pending = session.pending.remove(msg.str_or("toolCallId", "")?)
+        if !msg.bool_or("isError", false)? { path = pending ?? "" }
+    }
+    if window.days != 0 || window.today {
+        let stamp = std.time.parse_rfc3339(root.field("timestamp")?.as_str()?)?
+        if stamp.ns > window.now.ns || stamp.ns < window.start { return true }
+        if window.today {
+            let d = std.time.local(stamp)?.date
+            let today = std.time.local(window.now)?.date
+            if d.year != today.year || d.month != today.month || d.day != today.day { return true }
+        }
+    }
+    record(mut counts, tool, text_bytes(msg.field("content")?)?, session.file, number, path)
+    true
+}
+
+fn scan(path: str, window: Window, mut counts: Counts) needs { std.sys.Fs, std.sys.Clock }
+    fails { std.sys.IoError, std.Malformed, std.io.TooLong } {
+    let file = std.path.file_name(path) ?? path.clone()
+    let session = Session { file: file.clone(), cwd: path.clone(), pending: Map.new() }
+    let before = counts.report.calls
+    let fd = std.sys.Fs.open(path, .ReadNonBlockNoFollow)?
+    let reader = std.io.FdLineReader.new(fd, path, std.io.Options.bounded(134_217_728))
+    defer reader.close_quiet()
+    let number: u64 = 0
+    while reader.next_line()? is .Some(line) {
+        number += 1
+        if line.trim_view().is_empty() { continue }
+        let ok = try { consume(line, number, window, mut session, mut counts)? } catch {
+            std.json.Bad { .. } => false, std.Malformed { .. } => false, _ => ?,
+        }
+        if !ok { counts.report.skipped += 1 }
+    }
+    if counts.report.calls != before { counts.report.sessions += 1 }
+}
+
+fn finish(move counts: Counts) -> Report {
+    let report = counts.report
+    report.tools = counts.tools.values()
+    report.tools.sort_by { a, b =>
+        match b.bytes.cmp(a.bytes) { .Equal => a.name.cmp(b.name), order => order }
+    }
+    counts.reads.for_each { path, calls =>
+        if calls > 1 { report.repeated.push(ReadCount { path: path.clone(), calls }) }
+    }
+    report.repeated.sort_by { a, b =>
+        match b.calls.cmp(a.calls) { .Equal => a.path.cmp(b.path), order => order }
+    }
+    if report.repeated.len() > 10 { report.repeated.truncate(10) }
+    report
+}
+
+test "read selectors preserve project and skill identity" {
+    assert read_path("src/a:raw:1-3,9", "/project") == "/project/src/a"
+    assert read_path("skill://blood:1+2:raw", "/project") == "skill://blood"
+    assert read_path("https://example.org/private", "/project").is_empty()
+}

@@ -3,6 +3,7 @@
 set -euo pipefail
 [[ $(uname -sm) == 'Darwin arm64' ]] || exit 0
 
+ctxdu_src="$(cd -P "$(dirname "$0")/../tools/ctxdu" && pwd)"
 root="$HOME/.blood"
 skill="$root/default/share/skill"
 if [[ ! -x $root/bin/blood ]]; then
@@ -35,19 +36,36 @@ if [[ ! -x $root/bin/blood || ! -s $skill/SKILL.md ]]; then
 	exit 1
 fi
 
-link_blood() {
-	local source=$1 dir=$2
-	[[ $dir/blood -ef $source ]] && return 0
-	if [[ -e $dir/blood || -L $dir/blood ]]; then
-		echo "blood-setup: keeping existing $dir/blood; not linked to $source" >&2
+link_tool() {
+	local source=$1 target=$2
+	[[ $target -ef $source ]] && return 0
+	if [[ -e $target || -L $target ]]; then
+		echo "blood-setup: keeping existing $target; not linked to $source" >&2
 		[[ $source == "$skill" ]] && return 0
 		exit 1
 	fi
-	mkdir -p "$dir"
-	ln -sn "$source" "$dir/blood"
+	mkdir -p "${target%/*}"
+	ln -sn "$source" "$target"
 }
 
-link_blood "$root/bin/blood" "$HOME/.local/bin"
+bin="$HOME/.local/bin"
+link_tool "$root/bin/blood" "$bin/blood"
 for host in .agents .claude .codex .copilot; do
-	link_blood "$skill" "$HOME/$host/skills"
+	link_tool "$skill" "$HOME/$host/skills/blood"
 done
+
+# Publish only a successful release build, even when a newer compiler rejects the sources.
+share="$HOME/.local/share/dotfiles"
+mkdir -p "$share"
+(
+	cd "$ctxdu_src"
+	build=$(mktemp -d "$share/.ctxdu.XXXXXXXX")
+	trap 'rm -rf "$build"' EXIT
+	"$root/bin/blood" build --release -o "$build/ctxdu"
+	if [[ ! -f $build/ctxdu || ! -x $build/ctxdu || -d $share/ctxdu ]]; then
+		echo "blood-setup: cannot publish ctxdu executable at $share/ctxdu" >&2
+		exit 1
+	fi
+	mv -f "$build/ctxdu" "$share/ctxdu"
+)
+link_tool "$share/ctxdu" "$bin/ctxdu"
