@@ -347,7 +347,7 @@ marketing-plan pack/coreyhaines31/marketingskills:7ca189e2df14f776
 marketing-psychology pack/coreyhaines31/marketingskills:b3ad4d96190a0c43
 mcp-builder global/anthropics/skills:aedc394b83ca8b27
 model-migration-review repo:cb5f2db43c29fa9c
-mole global/tw93/Mole:e094a2e5db5dfaf3
+mole global/tw93/Mole:418f084a8c519210
 natural-japanese repo:6edbf5816c522fce
 nondesigner-design repo:e45baf520dd077f4
 oauth global/vercel-labs/portless:b1fd7e3f4383e7d9

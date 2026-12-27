@@ -7,7 +7,7 @@
   "herdr": { "version": "0.9.5", "hash": "sha256-FNnovItKngEY13wyJm921GHwm0A0LrI3UpYL2J9Zkp0=", "url": "https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-linux-x86_64" },
   "hunk": { "version": "0.26.0", "hash": "sha256-PtmrS1rX+m8poNSSVrYCaWjtVPt1biJO19w5LOGsUsA=", "url": "https://github.com/modem-dev/hunk/releases/download/v0.26.0/hunkdiff-linux-x64.tar.gz" },
   "jj": { "version": "0.48.0", "hash": "sha256-i59qWX2cBqbhLMRGJDjOCxnIv0kzREI/jWagmWAf/S4=", "url": "https://github.com/jj-vcs/jj/releases/download/v0.48.0/jj-v0.48.0-x86_64-unknown-linux-musl.tar.gz" },
-  "pnpm": { "version": "12.30.1", "hash": "sha256-SbtSb7wnNTi+czdG0ESsAW8gsSx0v1fdNfUpbEM8osI=", "url": "https://github.com/pnpm/pnpm/releases/download/v12.30.1/pnpm-linux-x64.tar.gz" },
+  "pnpm": { "version": "12.31.0", "hash": "sha256-2USwHl/XYv7zK3Do/8+/Uv9Z08TWjzwLASKk0kygfGo=", "url": "https://github.com/pnpm/pnpm/releases/download/v12.31.0/pnpm-linux-x64.tar.gz" },
   "portless": { "version": "0.19.0", "hash": "sha512-jZA0QywbnspCb6oer17k1HGKUfzT35eWnSSWvBD7bpO9d4UQkJZ6rnjzHrmocFGC/pdi5rn4rdzPjXeDoT9Jig==", "url": "https://registry.npmjs.org/portless/-/portless-0.19.0.tgz" },
   "pyright": { "version": "1.1.415", "hash": "sha256-C8JTkD2Co4sd7pzabBe45sWLgL/rowBpfGrHgxVXvLs=" },
   "sentry": { "version": "4.9.0", "hash": "sha256-r6/0Itsi4PKkeoI7v9NkWRa9Gn8yVb+XTjw+lLDJix4=", "url": "https://github.com/getsentry/toolkit/releases/download/cli@4.9.0/sentry-linux-x64" },
