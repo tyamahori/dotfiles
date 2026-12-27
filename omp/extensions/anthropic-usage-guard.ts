@@ -13,8 +13,8 @@
 //    personal / team の行に分け、その後に Codex 週次枠、Grok 週次クレジット、
 //    Google AI（Ultra と agy）の枠を1行ずつ置く。
 //    アイコンとサービス名は Starship のプロンプトに揃える。
-//    データ源は agent.db の最新 usage snapshot で、更新は session_start と
-//    チェック周期（5分毎）に揃う。
+//    agent.db に agy の枠がなければ既定プロファイルでは Starship とキャッシュを共有する。
+//    セッション開始時と5分ごとに更新する。
 // 2b. omp 本体に agy の usage provider が無いので、antigravity-cli に登録して補う。
 //    取得結果は本体の usage cache / history に入り、widget と `omp usage` に出る。
 // 3. Claude 共通週次枠と Codex 週次枠がともに 98% 以上のときだけ、ローカル ollama を probe して
@@ -23,6 +23,7 @@
 // 一度通知/退避した後は、その枠が閾値を下回るまで再発火しない。
 
 import { Database } from "bun:sqlite";
+import { execFile } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { getAgentDir } from "@oh-my-pi/pi-utils";
@@ -215,6 +216,8 @@ function latestUsageRows(): UsageRow[] | undefined {
 					   ON lower(u.provider) = m.p AND coalesce(u.account_key, '') = m.a
 					  AND lower(u.limit_id) = m.l AND u.recorded_at = m.r
 					 WHERE (u.resets_at IS NULL OR u.resets_at > ?1)
+					   AND (lower(u.provider) <> 'antigravity-cli' OR u.resets_at IS NOT NULL
+					        OR u.recorded_at > ?1 - 3600000)
 					   AND (?2 = 0 OR lower(u.provider) <> 'xai-oauth' OR EXISTS (
 					     SELECT 1 FROM auth_credentials WHERE provider = 'xai-oauth' AND disabled_cause IS NULL))
 					 ORDER BY u.limit_id`,
@@ -311,6 +314,55 @@ function claudeLine(rows: UsageRow[], kind: "personal" | "team"): string | null 
   return parts.length > 0 ? `\x1b[38;5;208m${ICONS.claude}  Claude ${org}\x1b[39m   left: ${parts.join(" ")}` : null;
 }
 
+function agyCacheHome(rows: UsageRow[]): string | undefined {
+  const home = process.env.HOME;
+  if (!home || getAgentDir() !== join(home, ".omp/agent")) return;
+  for (const row of rows) {
+    const limitId = row.limitId.toLowerCase();
+    if (AGY_LIMITS.some(([id]) => id === limitId)) return;
+  }
+  return home;
+}
+
+function parseAgyRow(line: string, now: number): UsageRow | undefined {
+  const match = /^(\w+)\s+(\d{1,3})\s+(\d{1,10})$/.exec(line);
+  if (!match) return;
+  const limitId = AGY_LIMITS.find(([, key]) => key === match[1])?.[0];
+  const pct = Number(match[2]);
+  const reset = Number(match[3]) * 1000;
+  if (!limitId || pct > 100 || (reset ? reset <= now : pct !== 0)) return;
+  return { provider: AGY_PROVIDER, accountKey: "agy", kind: null, limitId, pct, resetsAt: reset || null };
+}
+
+function cachedAgy(home: string): UsageRow[] {
+  const path = join(home, ".cache/agent-quota/agy");
+  const now = Date.now();
+  try {
+    const file = lstatSync(path, { throwIfNoEntry: false });
+    if (!file?.isFile() || file.size > 1024 || Math.floor(file.mtimeMs) > now || now - file.mtimeMs >= 600_000)
+      return [];
+    const rows: UsageRow[] = [];
+    for (const line of readFileSync(path, "utf8").split("\n")) {
+      const row = parseAgyRow(line, now);
+      if (row) rows.push(row);
+    }
+    return rows;
+  } catch {
+    // キャッシュが読めなくても他の枠は表示する。
+    return [];
+  }
+}
+
+function refreshAgy(home: string, redraw: () => void): void {
+  const zsh = join(home, ".local/state/nix/profiles/dotfiles/bin/zsh");
+  const reader = join(home, "dotfiles/scripts/prompt-quota.zsh");
+  if (!existsSync(join(home, ".local/bin/agy")) || !existsSync(reader) || !existsSync(zsh)) return;
+  // シェルと同じロックと5分の取得間隔を使い、入力欄は取得完了を待たずに表示する。
+  execFile(zsh, ["-f", reader, "agy"], { cwd: home, timeout: 20_000 }, (error: Error | null) => {
+    if (!error) redraw();
+  });
+}
+
 function googleLine(rows: UsageRow[]): string | null {
   const parts = limitParts(rows, AGY_LIMITS);
   const ultra = rows.filter((row) => row.provider === "google-ai-ultra");
@@ -343,14 +395,29 @@ function buildUsageLines(rows: UsageRow[]): string[] {
 
 const WIDGET_KEY = "usage-summary";
 
-function updateWidget(ctx: Ctx | undefined, rows: UsageRow[]): void {
-  if (!ctx?.hasUI || !ctx.ui?.setWidget) return;
-  try {
+function usageWidget(gateway: string | undefined) {
+  let widgetRevision = 0;
+  return (ctx: Ctx, rows: UsageRow[] | undefined) => {
+    if (!ctx.hasUI || !ctx.ui?.setWidget) return;
+    const revision = ++widgetRevision;
+    const local = withGrok(rows ?? []);
+    const meters = gateway ? gatewayRows(gateway, local) : local;
     // 使用率が NULL の枠を残り100%と表示しない。
-    const lines = buildUsageLines(rows.filter(({ pct }) => Number.isFinite(pct) && pct >= 0 && pct <= 100));
-    ctx.ui.setWidget(WIDGET_KEY, lines.length > 0 ? lines : undefined, {
-      placement: "belowEditor",
-    });
+    const display = meters.filter(({ pct }) => Number.isFinite(pct) && pct >= 0 && pct <= 100);
+    const home = rows && agyCacheHome(display);
+    drawWidget(ctx, display, home);
+    if (home) {
+      refreshAgy(home, () => {
+        if (revision === widgetRevision) drawWidget(ctx, display, home);
+      });
+    }
+  };
+}
+
+function drawWidget(ctx: Ctx, display: UsageRow[], home?: string): void {
+  try {
+    const lines = buildUsageLines(home ? display.concat(cachedAgy(home)) : display);
+    ctx.ui?.setWidget?.(WIDGET_KEY, lines.length > 0 ? lines : undefined, { placement: "belowEditor" });
   } catch {
     // widget 描画の失敗は guard 本体の判定に影響させない。
   }
@@ -540,13 +607,13 @@ export default function (pi: ExtensionHandlerApi): void {
     }
   }
 
+  const updateWidget = usageWidget(gateway);
+
   async function check(ctx: Ctx | undefined): Promise<void> {
     if (!ctx || (!ctx.hasUI && !ctx.models)) return;
     const rows = latestUsageRows();
-    const display = withGrok(rows ?? []);
-    if (gateway) return updateWidget(ctx, gatewayRows(gateway, display));
-    updateWidget(ctx, display);
-    if (!rows || inflight || !ctx.models) return;
+    updateWidget(ctx, rows);
+    if (gateway || !rows || inflight || !ctx.models) return;
     inflight = true;
     try {
       const codexPct = latestUsedPct(rows, "openai-codex", "openai-codex:primary");

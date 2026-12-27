@@ -1,12 +1,16 @@
 import { afterAll, afterEach, expect, mock, spyOn, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import * as childProcess from "node:child_process";
+import { once } from "node:events";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import type usageGuard from "../extensions/anthropic-usage-guard.ts";
 
-const fixtureDir = mkdtempSync(join(tmpdir(), "omp-usage-guard-"));
+const fixtureHome = mkdtempSync(join(tmpdir(), "omp-usage-guard-"));
+const fixtureDir = join(fixtureHome, ".omp/agent");
+mkdirSync(fixtureDir, { recursive: true });
 const fixtureDb = join(fixtureDir, "agent.db");
 // @oh-my-pi/pi-utils is bundled inside the omp binary, not installed here, so
 // the active profile's agent dir is stubbed at the module boundary.
@@ -70,7 +74,7 @@ afterEach(() => {
 });
 
 afterAll(() => {
-  rmSync(fixtureDir, { force: true, recursive: true });
+  rmSync(fixtureHome, { force: true, recursive: true });
 });
 
 function blockNetwork() {
@@ -289,6 +293,89 @@ test("shows remaining quota per Claude organisation, then Codex, Grok and Google
     "𝕏  Grok       left: 68%(60m)",
     "✦  Google AI  left: Ultra:56%(60m) G5:49%(60m) CW:100%(-)",
   ]);
+});
+
+test("the default profile shows fresh terminal agy quotas alongside Ultra only when OMP lacks agy data", async () => {
+  const home = process.env.HOME;
+  const cache = join(fixtureHome, ".cache/agent-quota/agy");
+  mkdirSync(join(fixtureHome, ".cache/agent-quota"), { recursive: true });
+  const guard = usageHarness(
+    () => ({}),
+    () => undefined,
+  );
+  const google = async () => {
+    await guard.sessionStart();
+    const line = guard.widgets.at(-1)?.find((text) => text.includes("Google AI"));
+    return line && stripVTControlCharacters(line);
+  };
+  try {
+    process.env.HOME = fixtureHome;
+    const reset = Math.floor(Date.now() / 1000) + 3600;
+    writeFileSync(cache, `GW\t2\t${reset}\nG5\t100\t${reset}\nCW\t0\t0\nC5\t5\t1\nC5\t101\t${reset}\n`);
+    seedUsage([]);
+    expect(await google()).toEndWith("left: GW:98%(60m) G5:0%(60m) CW:100%(-)");
+    symlinkSync(join(fixtureHome, ".cache"), join(fixtureDir, ".cache"));
+    process.env.HOME = fixtureDir;
+    expect(await google()).toBeUndefined();
+    process.env.HOME = fixtureHome;
+    const ultra = { provider: "google-ai-ultra", limitId: "monthly", pct: 44 };
+    seedUsage([ultra]);
+    expect(await google()).toContain("Ultra:56%(60m) GW:98%(60m)");
+    seedUsage([ultra, { provider: "antigravity-cli", limitId: "antigravity-cli:gemini-5h", pct: 10 }]);
+    expect(await google()).toEndWith("Ultra:56%(60m) G5:90%(60m)");
+    seedUsage([{ provider: "antigravity-cli", limitId: "antigravity-cli:3p-weekly", pct: 0, resetsAt: null }]);
+    const history = new Database(fixtureDb);
+    history.run("UPDATE usage_history SET recorded_at = recorded_at - 3700000");
+    history.close();
+    expect(await google()).toContain("GW:98%(60m)");
+    await withUnreadableHistory(async () => expect(await google()).toBeUndefined());
+    seedUsage([]);
+    utimesSync(cache, 1, 1);
+    expect(await google()).toBeUndefined();
+  } finally {
+    if (home === undefined) delete process.env.HOME;
+    else process.env.HOME = home;
+    rmSync(cache, { force: true });
+  }
+});
+
+test("a background agy result fills the widget but never replaces a newer OMP reading", async () => {
+  const home = process.env.HOME;
+  const cache = join(fixtureHome, ".cache/agent-quota/agy");
+  const bin = join(fixtureHome, ".local/state/nix/profiles/dotfiles/bin");
+  const scripts = join(fixtureHome, "dotfiles/scripts");
+  mkdirSync(bin, { recursive: true });
+  mkdirSync(scripts, { recursive: true });
+  mkdirSync(join(fixtureHome, ".local/bin"), { recursive: true });
+  mkdirSync(join(fixtureHome, ".cache/agent-quota"), { recursive: true });
+  symlinkSync("/bin/sh", join(bin, "zsh"));
+  writeFileSync(join(fixtureHome, ".local/bin/agy"), "");
+  writeFileSync(join(scripts, "prompt-quota.zsh"), `echo 'CW 0 0' > "$HOME/.cache/agent-quota/$1"`);
+  const guard = usageHarness(
+    () => ({}),
+    () => undefined,
+  );
+  const spawn = spyOn(childProcess, "execFile");
+  try {
+    process.env.HOME = fixtureHome;
+    seedUsage([]);
+    await guard.sessionStart();
+    expect(guard.widgets.at(-1)).toEqual([]);
+    await once(spawn.mock.results[0].value, "close");
+    expect(stripVTControlCharacters(guard.widgets.at(-1)![0])).toContain("CW:100%(-)");
+    await guard.sessionStart();
+    const pending = once(spawn.mock.results[1].value, "close");
+    seedUsage([{ provider: "antigravity-cli", limitId: "antigravity-cli:gemini-5h", pct: 10 }]);
+    await guard.sessionStart();
+    await pending;
+    expect(stripVTControlCharacters(guard.widgets.at(-1)![0])).toEndWith("left: G5:90%(60m)");
+  } finally {
+    spawn.mockRestore();
+    if (home === undefined) delete process.env.HOME;
+    else process.env.HOME = home;
+    rmSync(cache, { force: true });
+    rmSync(join(fixtureHome, ".local/bin/agy"));
+  }
 });
 
 type AgyUsageProvider = {

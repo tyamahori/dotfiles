@@ -481,6 +481,7 @@ Anthropic 側はモデル別枠（`anthropic:7d:fable` など）も本体が判�
 
 アイコンとサービス名は通常のターミナルと同じです。Linux と Antigravity アプリの内蔵端末では、Nerd Font に依存しない `✳  Claude P`、`✳  Claude T`、`>_ Codex`、`𝕏  Grok`、`✦  Google AI` を使います。それ以外の端末では Claude、Codex、Google AI に Symbols Nerd Font のロゴを使います。
 OMP 本体には agy（`antigravity-cli`）の usage provider が無いため、同 extension が登録して補います。Google の非公開 API（`daily-cloudcode-pa.googleapis.com` の `retrieveUserQuotaSummary`）を使うので、API の仕様が変わると表示が消えることがあります。`omp usage --provider antigravity-cli` でも同じ値を確認できます。
+agy の利用履歴がない場合、既定のプロファイルでは通常のターミナルと同じ `agy usage --json` の結果を表示します。取得はバックグラウンドで行い、10分以上前の結果やリセット時刻を過ぎた枠は表示しません。
 表示は Claude Code / Codex の GUI にある Usage 表示と同じ窓で、session_start と5分毎のチェックのたびに更新されます。
 Claude の全モデル共通の週次枠と Codex の週次枠がともに 98% 以上になると、ローカルの ollama で qwen が使える場合だけ退避します。Fable などのモデル別の枠だけを使い切っても、ローカルには退避しません。
 残量は使用率を四捨五入してから100%から引きます。通知と退避は丸める前の使用率で判定します。利用履歴を読み取れない間はウィジェットを非表示にします。読み取りが復旧したときに同じ警告や退避を繰り返さないよう、直前の判定は維持します。

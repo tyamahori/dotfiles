@@ -1,4 +1,4 @@
-# Called by interactive Zsh, never wait for either CLI on the prompt path.
+# Run in the background by interactive Zsh and the OMP quota widget.
 emulate -L zsh
 setopt err_exit pipe_fail
 umask 077
@@ -10,7 +10,10 @@ mkdir -p "$dir"
 # Concurrent panes share the five-minute cooldown, including failed attempts.
 zmodload zsh/system
 : >> "$dir/$cli.lock"
-zsystem flock -t 0 "$dir/$cli.lock" || exit 0
+# OMP rereads the cache on exit, including when the shell started the fetch first.
+local wait_seconds=0
+[[ $cli == agy ]] && wait_seconds=16
+zsystem flock -t "$wait_seconds" "$dir/$cli.lock" || exit 0
 local -a recent=( "$dir/$cli.checked"(N.ms-300) )
 (( $#recent == 0 )) || exit 0
 : > "$dir/$cli.checked"
