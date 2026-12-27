@@ -1,0 +1,32 @@
+#!/bin/bash
+# Install only grok: the upstream installer also claims agent and cursor-agent.
+set -euo pipefail
+bin=$HOME/.local/bin
+if [[ -x $bin/grok ]] || command -v grok >/dev/null 2>&1; then
+	exit 0
+fi
+
+# Pinned from https://x.ai/cli/unified/agent-host-<version>-linux-<arch>.sha256
+version=2.0.25
+case $(uname -m) in
+aarch64 | arm64)
+	arch=aarch64
+	sha=c44083e5302bb9eae96ab6d2a8b6509d26e871dec356832dd3e60c4cbf7f4f0e
+	;;
+x86_64 | amd64)
+	arch=x86_64
+	sha=beab55874d800d0c12946f349f2508e83c64cf4773c03f377611dafcf30e6f6f
+	;;
+*) echo "grok: unsupported Linux architecture: $(uname -m)" >&2; exit 1 ;;
+esac
+
+mkdir -p "$bin"
+stage=$(mktemp -d "$bin/.grok.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+cd "$stage"
+curl -q -fsS --proto '=https' --max-time 300 --max-filesize 536870912 \
+	"https://x.ai/cli/unified/agent-host-$version-linux-$arch" -o grok
+printf '%s  grok\n' "$sha" | sha256sum -c -
+chmod 755 grok
+timeout 10 ./grok --version </dev/null
+ln -T grok "$bin/grok"

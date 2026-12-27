@@ -21,7 +21,7 @@ cd ~/project/dotfiles
 
 1. `scripts/init` — install Homebrew (macOS) and Nix
 2. `scripts/nix-setup` — build `nix#default` into `~/.local/state/nix/profiles/dotfiles`, install Bun from its official distribution, and install lockfile-pinned dependencies for scripts and local hooks. `scripts/setup` then uses pnpm to install Node.js and sets up npm and npx in `~/.npm-global`
-3. `scripts/apps` — macOS: install the repository Brewfile; Linux: install Claude Code from Anthropic's signed apt repository (latest channel), Docker CE from Docker's signed apt repository (adding you to the `docker` group), and Ghostty from the Ubuntu archive when the release ships it (26.04 and later; skipped on the 24.04 VM) (asks for sudo), Codex with npm, Antigravity CLI (`agy`) from a checksum-pinned Linux release, OMP with its upstream installer, and `ax` from its upstream release binary. It stops if the Docker snap is installed: remove it first with `sudo snap remove --purge docker` (this deletes the snap's images and volumes), because its AppArmor profile can block dockerd's DNS lookups so every pull fails
+3. `scripts/apps` — macOS: install the repository Brewfile; Linux: install Claude Code from Anthropic's signed apt repository (latest channel), Docker CE from Docker's signed apt repository (adding you to the `docker` group), and Ghostty from the Ubuntu archive when the release ships it (26.04 and later; skipped on the 24.04 VM) (asks for sudo), Codex with npm, Antigravity CLI (`agy`) and Grok CLI (`grok`) from checksum-pinned Linux releases, OMP with its upstream installer, and `ax` from its upstream release binary. It stops if the Docker snap is installed: remove it first with `sudo snap remove --purge docker` (this deletes the snap's images and volumes), because its AppArmor profile can block dockerd's DNS lookups so every pull fails
 4. `scripts/cli-setup` (macOS) — install the [upstream CLIs](#package-layering); `scripts/pi-setup` (both platforms) — install Pi with Bun
 5. `scripts/python` — install the latest CPython via `uv`, register it as the global `python` / `python3`, and install or upgrade the debugpy and Strix CLI tools
 6. `scripts/link` — local placement only: create the stable `~/dotfiles` alias, symlink dotfiles, shared instructions, runtime adapters, and OMP configuration, set this repo's `core.hooksPath`, and load launchd jobs (macOS). It also writes files derived from what is installed: the herdr skill and agent-state hook scripts (from the `herdr` binary), and the Codex `skills.config` entries; on Linux it removes the Ghostty GL wrapper and desktop entry that older links generated. It never touches the network, so it is safe to rerun after any pull
@@ -1223,8 +1223,9 @@ Keep the Herdr client, desktop apps, Keychain and sign-in browser on
 the Mac. In the VM, use the Herdr server, local agent skills and hooks,
 `tsc --lsp --stdio`, `php-check`, `ts-js-check` and isolated headless
 Chromium. A Mac login or an IDE language server does not establish VM access.
-Sign in to Claude, Codex and Antigravity (`agy login --no-browser`) in each
-project VM, never in the template. For OMP, sign in on the Mac. `devvm up`
+Sign in to Claude, Codex, Grok (`grok login --device-auth`) and Antigravity
+(`agy login --no-browser`) in each project VM, never in the template.
+For OMP, sign in on the Mac. `devvm up`
 connects an unconfigured project VM to a dedicated, loopback-only SSH forward
 to the Mac's OMP Gateway. The VM gets a temporary grant, not the provider
 tokens, for the Codex, Anthropic, Google AI Ultra and xAI models that the Mac's
@@ -1304,8 +1305,9 @@ checks its zsh, installs locked Bun, Composer and Playwright dependencies,
 refreshes changed managed links with `scripts/link`, then activates the
 profile. Older releases that lack the Linux MCP wrapper keep the
 guest's existing browser links.
-When a release introduces or changes `scripts/agy-linux`, the VM installs
-the pinned Antigravity CLI if missing. Existing installations are left alone.
+When a release introduces or changes `scripts/agy-linux` or `scripts/grok-linux`,
+the VM installs the corresponding pinned CLI if missing. Existing installations
+are left alone. The Grok installer adds only `grok`, not `agent` or `cursor-agent`.
 A completed revision with the same active profile needs no rebuild.
 
 `devvm update` runs `~/.local/bin/omp update` after applying the release,

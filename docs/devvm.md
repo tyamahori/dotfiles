@@ -90,6 +90,7 @@ VM 内でアプリを起動したあと、Mac で `orb -m example example-auto` 
 - 停止中のプロジェクト VM には、次の `devvm up` で dotfiles を適用します。OMP 本体も更新するには、起動後に Mac で `devvm update` を実行します。停止中の複製元は `orb start dev-base` の後に `devvm update` を実行します。
 - dotfiles の更新元は Mac の `origin/main` です。未公開の変更は反映されません。プロジェクトのソースコードも更新しません。OMP 本体は各 VM で設定した配信チャンネルに従います。
 - `scripts/agy-linux` を追加・変更した版を適用すると、未導入の VM に Antigravity CLI（`agy`）が入ります。配布ファイルの SHA-512 を照合し、既存の `agy` は置き換えません。
+- `scripts/grok-linux` を追加・変更した版を適用すると、未導入の VM に Grok CLI（`grok`）が入ります。配布ファイルの SHA-256 を照合し、既存の `grok` は置き換えません。
 
 ## 本人ログイン（プロジェクト VM）
 
@@ -99,6 +100,7 @@ Antigravity には、Herdr でプロジェクト VM のターミナルを開い�
 |---|---|---|
 | Claude Code | `claude auth status` | `claude auth login` |
 | Codex | `codex login status` | `codex login --device-auth` |
+| Grok CLI | `grok whoami` | `grok login --device-auth` |
 | Antigravity | `env -u SSH_CONNECTION agy login --status` | Herdr で `agy login --no-browser` を実行し、表示された URL を Mac で開いて認証コードを VM に入力 |
 | GitHub CLI | `gh auth status --active --hostname github.com` | `gh auth login --hostname github.com` |
 
@@ -117,7 +119,7 @@ Antigravity は `agy --version`、実行前フックの設定、Playwright の�
 
 ## プロジェクト VM の OMP を使う
 
-Mac の OMP で Codex と Anthropic にログインし、プロジェクトで `devvm up` を実行します。`OMP Gateway: connected` と表示されたら、VM で `omp models` と `omp usage` を確認してください。Claude Code や Codex CLI のログインは別です。
+Mac の OMP で Codex と Anthropic にログインし、プロジェクトで `devvm up` を実行します。`OMP Gateway: connected` と表示されたら、VM で `omp models` と `omp usage` を確認してください。Claude Code、Codex CLI、Grok CLI には、プロジェクト VM ごとに別途ログインします。
 
 `devvm up` はマシンとネットワークの隔離を両方とも維持し、専用の SSH トンネルで Mac の Gateway に接続します。VM に渡すのは、許可したクラウドモデルだけを使える一時キーです。プロバイダーの認証情報は Mac に残ります。VM 内のエージェントも Mac の利用枠を消費できるため、信頼できるプロジェクトだけで使ってください。
 
@@ -183,6 +185,8 @@ Claude Code で `ask` に指定した操作など、個別に確認が必要な�
 | 症状 | 確認すること |
 |---|---|
 | `OMP Gateway unavailable` | Mac の `omp models` と `omp usage`、VM の隔離設定、VM 内の `127.0.0.1` のポート 41875 と 41876 が空いているかを確認し、`devvm up` を再実行します。 |
+| `FAIL grok executable` | VM で `command -v grok` と `grok --version` を確認します。`~/dotfiles/scripts/grok-linux` がなければ、Mac で `devvm update` を実行します。スクリプトがあり、`grok` が未導入なら、VM で `~/dotfiles/scripts/grok-linux` を実行します。 |
+| `FAIL Grok login` | プロジェクト VM で `grok whoami` を実行し、未認証なら `grok login --device-auth` でログインします。 |
 | `FAIL agy executable` | VM で `command -v agy` と `agy --version` を確認します。導入済みの版が消えた場合は、対応版の VM 内で `~/dotfiles/scripts/agy-linux` を実行します。 |
 | `FAIL Antigravity login` | `orb` 経由では `agy` 1.6.4 が Herdr でのログインを認識しないことがあります。プロジェクト VM で `env -u SSH_CONNECTION agy login --status` を実行し、未認証なら Herdr で同じ VM にログインします。 |
 | `FAIL Antigravity PreToolUse hook config` または `FAIL Antigravity Playwright config` | VM の `~/.gemini/config/plugins/dotfiles` が `~/dotfiles/antigravity/plugins/dotfiles` を指すか確認します。独自の設定があれば削除せず、差分を確認します。 |

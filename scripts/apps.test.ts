@@ -24,6 +24,7 @@ const stubs: Record<string, string> = {
   id: '[ "$1" = -un ] && echo me || echo docker',
   ax: ":",
   agy: ":",
+  grok: ":",
 };
 for (const [name, body] of Object.entries(stubs)) {
   writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
@@ -36,6 +37,7 @@ writeFileSync(join(lists, "claude-code.list"), "");
 writeFileSync(join(lists, "docker.sources"), "");
 const script = join(dir, "apps");
 symlinkSync(join(import.meta.dir, "agy-linux"), join(dir, "agy-linux"));
+symlinkSync(join(import.meta.dir, "grok-linux"), join(dir, "grok-linux"));
 writeFileSync(
   script,
   readFileSync(resolve(import.meta.dir, "apps"), "utf8").replaceAll("/etc/apt/sources.list.d", lists),
@@ -118,6 +120,45 @@ test("Antigravity rejects a changed download before extraction and leaves an exi
   expect(readFileSync(installed, "utf8")).toBe("user CLI");
 });
 
+test("Linux installs only verified, runnable Grok and preserves an existing installation", () => {
+  const guest = mkdtempSync(join(dir, "grok-"));
+  const installed = join(guest, ".local/bin/grok");
+  const fixture = '#!/bin/sh\ntouch "$HOME/ran"\n[ "$1" = --version ] && [ "$BROKEN" != 1 ]\n';
+  const digest = createHash("sha256").update(fixture).digest("hex");
+  const installer = readFileSync(join(dir, "grok-linux"), "utf8").replace(/sha=[a-f0-9]{64}/g, `sha=${digest}`);
+  writeFileSync(join(guest, "install"), installer, { mode: 0o755 });
+  for (const [name, body] of Object.entries({
+    uname: "echo aarch64",
+    curl: 'cp "$HOME/download" grok',
+    sha256sum: 'exec shasum -a 256 "$@"',
+  })) {
+    writeFileSync(join(guest, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  }
+  if (process.platform === "darwin") {
+    symlinkSync(Bun.which("gln")!, join(guest, "ln"));
+    symlinkSync(Bun.which("gtimeout")!, join(guest, "timeout"));
+  }
+  const install = (broken = "") =>
+    Bun.spawnSync([join(guest, "install")], { env: { HOME: guest, PATH: `${guest}:/usr/bin:/bin`, BROKEN: broken } });
+  writeFileSync(join(guest, "download"), `${fixture}# changed\n`);
+  expect(install().exitCode).not.toBe(0);
+  expect(existsSync(join(guest, "ran"))).toBe(false);
+  expect(existsSync(installed)).toBe(false);
+  writeFileSync(join(guest, "download"), fixture);
+  expect(install("1").exitCode).not.toBe(0);
+  expect(existsSync(installed)).toBe(false);
+  const result = install();
+  expect(result.exitCode, result.stderr.toString()).toBe(0);
+  expect(existsSync(join(guest, "ran"))).toBe(true);
+  expect(readFileSync(installed, "utf8")).toBe(fixture);
+  expect(existsSync(join(guest, ".local/bin/agent"))).toBe(false);
+  expect(existsSync(join(guest, ".local/bin/cursor-agent"))).toBe(false);
+  writeFileSync(installed, "user CLI");
+  rmSync(join(guest, "download"));
+  expect(install().exitCode).toBe(0);
+  expect(readFileSync(installed, "utf8")).toBe("user CLI");
+});
+
 test("Linux ax installation verifies checksums.txt and refuses a tampered binary", () => {
   const axDir = mkdtempSync(join(dir, "ax-"));
   const axBin = join(axDir, "bin");
@@ -126,6 +167,7 @@ test("Linux ax installation verifies checksums.txt and refuses a tampered binary
   mkdirSync(join(axHome, ".local/bin"), { recursive: true });
   writeFileSync(join(axHome, ".local/bin/omp"), "", { mode: 0o755 });
   writeFileSync(join(axHome, ".local/bin/agy"), "", { mode: 0o755 });
+  writeFileSync(join(axHome, ".local/bin/grok"), "", { mode: 0o755 });
 
   const binaryBody = "#!/bin/sh\necho 0.1.25\n";
   const fixture = join(axDir, "ax-fixture");

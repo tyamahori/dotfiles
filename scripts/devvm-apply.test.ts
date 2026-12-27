@@ -394,6 +394,20 @@ test("an existing VM retries a failed Antigravity bootstrap before recording the
   expect(readFileSync(marker, "utf8").split(" ")[0]).toBe(next);
 });
 
+test("devvm update retries Grok after a failed download without marking the release applied", () => {
+  const { home, git, stub, publish, target, update } = updateGuest();
+  expect(update().exitCode).toBe(0);
+  stub("upstream/scripts/grok-linux", '[[ $FAIL != grok ]] || exit 1\ntouch "$HOME/.local/bin/grok"');
+  const next = publish("README.md", "Grok CLI");
+  git(join(home, "upstream"), "update-ref", "refs/remotes/origin/main", next);
+  const marker = join(home, ".local/state/devvm/applied");
+  expect(update("grok").exitCode).not.toBe(0);
+  expect(readFileSync(marker, "utf8").split(" ")[0]).toBe(target);
+  expect(update().exitCode).toBe(0);
+  expect(existsSync(join(home, ".local/bin/grok"))).toBe(true);
+  expect(readFileSync(marker, "utf8").split(" ")[0]).toBe(next);
+});
+
 test("a Composer-only release installs locked dependencies without touching the Nix generation", () => {
   const { home, run, publish } = guest();
   expect(run().exitCode).toBe(0);

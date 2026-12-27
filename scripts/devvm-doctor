@@ -53,6 +53,7 @@ main() {
 		check "$tool executable" command -v "$tool"
 	done
 	check 'agy executable' timeout 10 agy --version
+	check 'grok executable' timeout 10 grok --version
 	for client in agents claude codex; do
 		check "$client skill: test-design" test -s "$HOME/.$client/skills/test-design/SKILL.md"
 	done
@@ -88,6 +89,13 @@ main() {
 	else
 		check 'Claude login' timeout 10 claude auth status
 		check 'Codex login' timeout 10 codex login status
+		# whoami exits zero even when signed out.
+		if timeout 10 grok whoami --format json 2>/dev/null | jq -se 'length == 1 and .[0].isAuthenticated == true' >/dev/null 2>&1; then
+			echo 'OK Grok login'
+		else
+			echo 'FAIL Grok login'
+			rc=1
+		fi
 		# Match the Herdr shell: agy 1.6.4 misses its local login with OrbStack's SSH_CONNECTION.
 		check 'Antigravity login' env -u SSH_CONNECTION timeout 10 agy login --status
 		check 'GitHub CLI login' timeout 10 gh auth status --active --hostname github.com

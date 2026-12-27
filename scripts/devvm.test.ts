@@ -137,6 +137,44 @@ esac`,
   }
 });
 
+test("guest doctor skips Grok login on dev-base and requires an authenticated account on projects", () => {
+  const home = mkdtempSync(join(tmpdir(), "devvm-"));
+  try {
+    const { env, stub } = projectFixture(home);
+    stub("timeout", 'shift; [[ $1 == grok ]] && exec "$@"');
+    stub(
+      "grok",
+      `case "$*" in
+  --version) exit 0 ;;
+  "whoami --format json")
+    touch "$HOME/probed"
+    echo private-response >&2
+    echo "$RESPONSE"
+    exit "$CODE" ;;
+  *) exit 2 ;;
+esac`,
+    );
+    const doctor = (name: string, response: string, code = 0) => {
+      const result = Bun.spawnSync(["/bin/bash", join(import.meta.dir, "devvm-doctor")], {
+        env: { ...env, DEVVM_NAME: name, RESPONSE: response, CODE: String(code) },
+      });
+      expect(result.stdout.toString() + result.stderr.toString()).not.toContain("private-response");
+      return result.stdout.toString();
+    };
+    const yes = '{"isAuthenticated":true,"message":"private-response"}';
+    const base = doctor("dev-base", yes);
+    expect(base).toContain("OK grok executable");
+    expect(existsSync(join(home, "probed"))).toBe(false);
+    expect(doctor("example", yes)).toContain("OK Grok login");
+    for (const response of ['{"isAuthenticated":false}', "{}", "invalid", `${yes}\n${yes}`]) {
+      expect(doctor("example", response)).toContain("FAIL Grok login");
+    }
+    expect(doctor("example", yes, 1)).toContain("FAIL Grok login");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 function releaseFixture(home: string) {
   const project = projectFixture(home);
   const { cwd, run, env } = project;
