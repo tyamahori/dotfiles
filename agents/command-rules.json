@@ -83,6 +83,42 @@
       "reason": "`brew upgrade` is blocked because it may remove running OMP kegs. Use `update-tools` (~/dotfiles/scripts/update-tools) instead."
     },
     {
+      "id": "global-tool-upgrade",
+      "matcher": "command",
+      "commands": [
+        {
+          "executables": ["npm", "pnpm", "bun"],
+          "nextArgPattern": "^(?:update|upgrade|up)$",
+          "anyArgPattern": "^(?:-g|--global)$"
+        },
+        { "executables": ["bun"], "subcommand": "upgrade" },
+        { "executables": ["uv"], "subcommand": "tool upgrade" },
+        { "executables": ["nix"], "subcommand": "profile upgrade" },
+        { "executables": ["omp"], "subcommand": "update" }
+      ],
+      "clients": ["claude", "codex", "omp", "agy"],
+      "replacement": { "type": "command", "value": "scripts/update-tools" },
+      "reason": "Upgrading one machine-global tool by hand is blocked: running sessions keep the old executable, and the release review and restart that follow an upgrade are skipped. Use `update-tools` (~/dotfiles/scripts/update-tools), which upgrades every tool in one pass. Project dependencies (`npm update`, `bun update`, `uv lock --upgrade`) stay allowed."
+    },
+    {
+      "id": "slack-shell-post",
+      "matcher": "command",
+      "commands": [
+        {
+          "executables": ["curl", "xh", "http", "https", "wget"],
+          "anyArgPattern": "^(?i:(?:https?://)?(?:slack\\.com/api/chat\\.(?:postMessage|update|scheduleMessage|postEphemeral|meMessage)(?:[?#]|$)|hooks\\.slack\\.com/))"
+        },
+        {
+          "executables": ["slack"],
+          "subcommand": "api",
+          "anyArgPattern": "^chat\\.(?:postMessage|update|scheduleMessage|postEphemeral|meMessage)$"
+        }
+      ],
+      "clients": ["claude", "codex", "omp", "agy"],
+      "replacement": { "type": "native-tool" },
+      "reason": "Posting to Slack from the shell is blocked: a post on the user's behalf must end with a closing notice, and only the Slack MCP tools are checked for it. Post or update the message with the Slack MCP tool; its hook names the notice. Reading Slack through the API stays allowed."
+    },
+    {
       "id": "onepassword-cli",
       "matcher": "command",
       "commands": [{ "executables": ["op"] }],

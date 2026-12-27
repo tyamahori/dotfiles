@@ -160,7 +160,8 @@ esac
 if [ "$extra_linter" = zizmor ]; then
   # zizmor prints "No findings to report" even with --quiet; only a non-zero
   # exit means findings (or a parse error worth showing).
-  if ! extra_findings=$(zizmor --quiet --offline "$file" 2>&1); then
+  # A failure that printed nothing adds no finding, so it is not named as a reporter.
+  if ! extra_findings=$(zizmor --quiet --offline "$file" 2>&1) && [ -n "$extra_findings" ]; then
     findings=$(printf '%s\n%s' "$findings" "$extra_findings" | sed '/^$/d' | head -c 4000) || true
     reported_by="${reported_by:+$reported_by/}$extra_linter"
   fi

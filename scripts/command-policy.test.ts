@@ -217,6 +217,53 @@ test("brew matches the exact upgrade subcommand, not argument text", () => {
   }
 });
 
+test("upgrades of machine-global tools go through update-tools; project dependencies do not", () => {
+  which.mockReturnValue("/available/update-tools");
+  for (const command of [
+    "npm update -g",
+    "pnpm up --global typescript",
+    "bun update -g",
+    "bun upgrade",
+    "uv tool upgrade --all",
+    "nix profile upgrade dotfiles",
+    "omp update",
+  ]) {
+    expect(denyCommand(command, "claude")).toContain("update-tools");
+  }
+  for (const command of [
+    "npm update",
+    "bun update",
+    "pnpm up typescript",
+    "uv lock --upgrade",
+    "uv tool list",
+    "nix profile list",
+    "omp plugin upgrade",
+    "echo 'bun upgrade'",
+  ]) {
+    expect(denyCommand(command, "claude")).toBeUndefined();
+  }
+});
+
+test("a shell command that posts to Slack is denied; reading Slack is not", () => {
+  for (const command of [
+    "curl -X POST -H 'Authorization: Bearer x' -d @post.json https://slack.com/api/chat.postMessage",
+    "curl -s 'https://slack.com/api/chat.update?channel=C1&ts=1&text=hi'",
+    "curl -d @post.json https://hooks.slack.com/services/T/B/x",
+    "xh POST slack.com/api/chat.scheduleMessage text=hi",
+    "slack api chat.postMessage channel=C1 text=hi",
+  ]) {
+    expect(denyCommand(command, "codex")).toContain("Slack MCP");
+  }
+  for (const command of [
+    "curl 'https://slack.com/api/conversations.history?channel=C1'",
+    "curl 'https://slack.com/api/chat.getPermalink?channel=C1&message_ts=1'",
+    "slack api conversations.list",
+    "curl https://example.com/slack.com/api/chat.postMessage",
+  ]) {
+    expect(denyCommand(command, "codex")).toBeUndefined();
+  }
+});
+
 test("gh pr create is denied unless it opens a draft", () => {
   which.mockReturnValue("/available/gh");
   expect(denyCommand("gh pr create --title t --body b", "claude")).toContain("--draft");
