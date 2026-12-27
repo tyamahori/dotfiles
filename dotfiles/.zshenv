@@ -1,11 +1,13 @@
 # Sourced by every zsh (interactive, `zsh -c`, scripts) — keep this minimal.
 
-# Hand off Apple's interactive terminal shell before either set of login hooks runs.
+# Hand off the system shell to the Nix Zsh built for fzf-tab before login hooks run.
 # Leave scripts, -c commands and recovery shells (/bin/zsh -f) alone.
 # Let terminal integrations that source this file finish their own startup.
-if [[ $OSTYPE == darwin* && -o interactive && -t 0 && $EUID != 0 &&
+if [[ -o interactive && -t 0 && $EUID != 0 &&
       $ZSH_EVAL_CONTEXT == file && ! -v ZSH_EXECUTION_STRING && ! -v ZSH_SCRIPT &&
-      $module_path[1] == /usr/lib/zsh/* && -x $HOME/.local/state/nix/profiles/dotfiles/bin/zsh ]]; then
+      ( $OSTYPE == darwin* && $module_path[1] == /usr/lib/zsh/* ||
+        $OSTYPE == linux* && $module_path[1] == /usr/lib/*-linux-gnu/zsh/* ) &&
+      -x $HOME/.local/state/nix/profiles/dotfiles/bin/zsh ]]; then
   if [[ -o login ]]; then
     exec "$HOME/.local/state/nix/profiles/dotfiles/bin/zsh" -l
   else

@@ -3,9 +3,40 @@ set -euo pipefail
 
 OS="$(uname)"
 case "$OS" in
-Darwin | Linux) ;;
+Darwin) ;;
+Linux)
+	# scripts/apps uses Ubuntu apt repositories and manages Docker with systemd.
+	if ! grep -Eq '^ID=(ubuntu|"ubuntu")$' /etc/os-release || [[ ! -d /run/systemd/system ]]; then
+		echo "Unsupported Linux host: setup requires Ubuntu with systemd" >&2
+		exit 1
+	fi
+	case "$(dpkg --print-architecture)" in
+	amd64 | arm64) ;;
+	*)
+		echo "Unsupported Ubuntu architecture: expected amd64 or arm64" >&2
+		exit 1
+		;;
+	esac
+	if [[ $(id -u) == 0 ]] || ! command -v sudo >/dev/null; then
+		echo "Run setup as a regular Ubuntu user with sudo, not as root" >&2
+		exit 1
+	fi
+
+	# OrbStack preinstalls these with cloud-init. A standalone host may have
+	# only Git and CA certificates for the initial clone.
+	missing=()
+	for pkg in git ca-certificates curl gnupg xz-utils build-essential rsync zsh; do
+		if [[ $(dpkg-query -W -f="\${db:Status-Status}" "$pkg" 2>/dev/null) != installed ]]; then
+			missing+=("$pkg")
+		fi
+	done
+	if (( ${#missing[@]} )); then
+		sudo apt-get update
+		sudo apt-get install -y "${missing[@]}"
+	fi
+	;;
 *)
-	echo "Unsupported OS: $OS (macOS and Linux only)" >&2
+	echo "Unsupported OS: $OS (macOS and Ubuntu only)" >&2
 	exit 1
 	;;
 esac
@@ -28,12 +59,14 @@ if [ "$OS" = Darwin ]; then
 	eval "$(/opt/homebrew/bin/brew shellenv)"
 fi
 
-# Nix (Determinate Systems installer). The Linux installer needs the planner
-# named explicitly and never prompts, so it can run unattended like the macOS one.
+# Nix (Determinate Systems installer).
 if ! command -v nix >/dev/null 2>&1; then
 	if [ "$OS" = Darwin ]; then
 		curl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix | sh -s -- install
 	else
+		# Validate a command, not `sudo -v`: mixed PASSWD/NOPASSWD rules
+		# can require a password for -v even on unattended Ubuntu VMs.
+		sudo true
 		curl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix | sh -s -- install linux --no-confirm
 	fi
 fi

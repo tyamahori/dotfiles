@@ -1,15 +1,29 @@
 # dotfiles
 
-tyamahori's setup for Apple Silicon macOS (`scripts/init` refuses other Macs)
-and, through the same `scripts/setup`, Ubuntu VMs (see [OrbStack VM](#orbstack-vm-ubuntu-2404)).
+tyamahori's setup for Apple Silicon Macs and Ubuntu machines (amd64 or arm64).
+Both use `./scripts/setup`. OrbStack is optional; see [OrbStack VM](#orbstack-vm-ubuntu-2404).
 
 [スキル早見表](docs/skills.md) — 何を入れているか、どんな依頼で自動的に選ばれるか、どれを名前で呼ぶか。
+
+## Setup
+
+Run as your normal user, not with `sudo`. Back up any existing dotfiles first:
+`scripts/link` replaces files such as `~/.gitconfig` and `~/.zshrc` with symlinks.
 
 On a fresh Mac, run `xcode-select --install` before cloning; the clone needs
 the Command Line Tools' `git`. The Brewfile's `mas` entries are commented out;
 uncomment them after signing in to the App Store to install those apps.
 
-## Setup
+On Ubuntu (24.04 or 26.04 with systemd), use an account with sudo access.
+Setup installs Docker CE and adds you to the `docker` group, which grants
+root-equivalent access. If Git is missing, run this before cloning:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y git ca-certificates
+```
+
+On either OS:
 
 ```bash
 git clone https://github.com/tyamahori/dotfiles.git ~/project/dotfiles
@@ -17,9 +31,21 @@ cd ~/project/dotfiles
 ./scripts/setup
 ```
 
+On Ubuntu, run `exec /usr/bin/zsh -l` to use the environment immediately.
+To make it permanent, run `chsh -s /usr/bin/zsh` and log out and back in.
+A new login also picks up Docker group membership. Setup does not change
+your login shell on a standalone machine.
+
+On both systems, interactive system Zsh switches to the Nix Zsh that matches
+the fzf-tab module when it loads `.zshenv` directly. If a terminal integration
+such as Ghostty sources `.zshenv` itself, the switch is skipped. Set that
+terminal's shell to the absolute path printed by
+`echo "$HOME/.local/state/nix/profiles/dotfiles/bin/zsh"` to avoid a module
+rebuild prompt on Ubuntu.
+
 `scripts/setup` runs the following in order:
 
-1. `scripts/init` — install Homebrew (macOS) and Nix
+1. `scripts/init` — install Homebrew (macOS) or missing base packages with apt (Ubuntu), then Nix
 2. `scripts/nix-setup` — build `nix#default` into `~/.local/state/nix/profiles/dotfiles`, install Bun from its official distribution, and install lockfile-pinned dependencies for scripts and local hooks. `scripts/setup` then uses pnpm to install Node.js and sets up npm and npx in `~/.npm-global`
 3. `scripts/apps` — macOS: install the repository Brewfile; Linux: install Claude Code from Anthropic's signed apt repository (latest channel), Docker CE from Docker's signed apt repository (adding you to the `docker` group), and Ghostty from the Ubuntu archive when the release ships it (26.04 and later; skipped on the 24.04 VM) (asks for sudo), Codex with npm, Antigravity CLI (`agy`) and Grok CLI (`grok`) from checksum-pinned Linux releases, OMP with its upstream installer, and `ax` from its upstream release binary. It stops if the Docker snap is installed: remove it first with `sudo snap remove --purge docker` (this deletes the snap's images and volumes), because its AppArmor profile can block dockerd's DNS lookups so every pull fails
 4. `scripts/cli-setup` (macOS) — install the [upstream CLIs](#package-layering); `scripts/pi-setup` (both platforms) — install Pi with Bun
@@ -48,7 +74,7 @@ a release breaks it, and record why next to the pin.
 The repository can be cloned anywhere. `scripts/link` maintains
 `~/dotfiles` as the stable path used by hooks and shared skills.
 
-For a full new-machine migration — including the manual steps `scripts/setup`
+For a full Mac migration — including the manual steps `scripts/setup`
 does not cover (sign-ins, 1Password SSH agent, launchd choices, machine-local
 state) — follow [`docs/new-machine.md`](docs/new-machine.md).
 
@@ -1158,12 +1184,8 @@ After setup the login shell becomes the Nix profile's zsh: fzf-tab's compiled mo
 links against nixpkgs' glibc, which Ubuntu's zsh cannot load, and
 fzf-tab's rebuild prompt would then swallow the first character typed into a
 new shell, including commands that Herdr sends.
-Running `./scripts/setup` by hand on another Ubuntu host works the same way, given zsh,
-git, curl, rsync, build-essential, and passwordless sudo for the Nix installer.
-Check that `~/.local/state/nix/profiles/dotfiles/bin/zsh` runs before adding its
-absolute path to `/etc/shells` and switching with `chsh`, as in `dev-bootstrap.sh`.
-`scripts/apps` also uses sudo to register the Claude Code and Docker apt
-repositories; on a host without passwordless sudo it prompts once.
+The unattended VM bootstrap needs passwordless sudo. On a standalone Ubuntu
+machine, follow [Setup](#setup) instead and enter your password when prompted.
 
 Some parts stay macOS-only by design, and Linux skips them: the Brewfile
 (apps, Keychain/GUI tools) and the launchd jobs (`scripts/link` has no systemd
@@ -1596,11 +1618,8 @@ duplicate silently shadows the brew copy and forks behavior.
   builds with the same Go as the CLI. Zsh uses the official release checksums;
   fzf-tab builds its native module against the same Zsh source. These runtimes
   are checked together before switching. `jq` and `ripgrep` follow nixpkgs.
-  On macOS, interactive shells switch from Apple's Zsh to the Nix profile
-  when Zsh loads `.zshenv` directly. The account shell stays `/bin/zsh`;
-  `/bin/zsh -f` skips the switch. If a terminal integration sources `.zshenv`
-  itself, it keeps its chosen shell so it can finish loading. To use Nix there,
-  set the terminal's shell to `$HOME/.local/state/nix/profiles/dotfiles/bin/zsh`.
+  See [Setup](#setup) for the switch from system Zsh to Nix Zsh and the
+  exception for terminal integrations. `/bin/zsh -f` skips the switch.
   Open a new pane after updates and check `echo $ZSH_VERSION`.
 - **TypeScript and JavaScript lint** — run `ts-js-check` at a trusted project
   root for all sources, `ts-js-check --changed` for working copies of staged,
@@ -1779,7 +1798,7 @@ duplicate silently shadows the brew copy and forks behavior.
   for GNU sed. The unprefixed `diff`, `date`, `sed` and `ls` stay native.
   Never `--zap` SonarQube CLI.
 - **Linux** — Nix supplies herdr on Linux only. apt
-  owns only the cloud-init base packages, Docker CE (`scripts/apps`; not the snap), Ghostty (the distro
+  owns only the base packages, Docker CE (`scripts/apps`; not the snap), Ghostty (the distro
   build links the host GPU drivers), and Claude Code (its
   signed repository ships releases ahead of nixpkgs; upgrade with
   `sudo apt-get update && sudo apt-get install --only-upgrade claude-code`). x86_64 Linux keeps

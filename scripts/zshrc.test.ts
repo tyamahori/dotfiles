@@ -202,39 +202,40 @@ test.skipIf(!zsh || !sqlite3)("the prompt shows each pool's newest usage sample,
   expect(shared(now, now + 86400000)).toEqual(["𝕏  32%(-)"]);
 });
 
-test.skipIf(process.platform !== "darwin" || process.getuid?.() === 0)(
-  "Apple Zsh hands terminal sessions to Nix, preserving login mode and leaving commands and scripts alone",
-  () => {
+test.skipIf(!Bun.which("/bin/zsh") || process.getuid?.() === 0)(
+  "system Zsh hands terminal sessions to Nix, preserving login mode and leaving commands and scripts alone",
+  async () => {
     const home = join(dir, "terminal-home");
     const bin = join(home, ".local/state/nix/profiles/dotfiles/bin");
     mkdirSync(bin, { recursive: true });
     symlinkSync(resolve(import.meta.dir, "../dotfiles/.zshenv"), join(home, ".zshenv"));
-    // Keep the shell's result separate from terminal control characters echoed by macOS script.
+    // Keep the shell's result separate from terminal control characters.
     const result = join(home, "result");
     writeFileSync(join(bin, "zsh"), '#!/bin/sh\necho "Nix:$#:$1" > "$HOME/result"\n', { mode: 0o755 });
     const script = join(home, "script.zsh");
     writeFileSync(script, 'print script > "$HOME/result"\n');
     const env: Record<string, string> = { HOME: home, PATH: "/usr/bin:/bin", TERM: "dumb" };
-    const start = (...args: string[]) => {
+    const start = async (...args: string[]) => {
       rmSync(result, { force: true });
-      const r = Bun.spawnSync(["/usr/bin/script", "-q", "/dev/null", "/bin/zsh", "--no-globalrcs", ...args], {
+      const child = Bun.spawn(["/bin/zsh", "--no-globalrcs", ...args], {
         env,
+        terminal: { data() {} },
         timeout: 3000,
       });
-      expect(r.exitCode).toBe(0);
+      expect(await child.exited).toBe(0);
       return readFileSync(result, "utf8").trim();
     };
-    expect(start("-il")).toBe("Nix:1:-l");
-    expect(start("-i")).toBe("Nix:0:");
-    expect(start("-ic", 'print command > "$HOME/result"')).toBe("command");
-    expect(start("-i", script)).toBe("script");
+    expect(await start("-il")).toBe("Nix:1:-l");
+    expect(await start("-i")).toBe("Nix:0:");
+    expect(await start("-ic", 'print command > "$HOME/result"')).toBe("command");
+    expect(await start("-i", script)).toBe("script");
     // Ghostty, VS Code and JetBrains load their integration after the user's .zshenv returns.
     const injected = join(home, "injected");
     mkdirSync(injected);
     const wrapper = 'unset ZDOTDIR\nsource "$HOME/.zshenv"\nprint integration > "$HOME/result"\nexit 0\n';
     writeFileSync(join(injected, ".zshenv"), wrapper);
     env.ZDOTDIR = injected;
-    expect(start("-il")).toBe("integration");
+    expect(await start("-il")).toBe("integration");
   },
 );
 

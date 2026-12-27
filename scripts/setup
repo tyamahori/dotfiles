@@ -10,7 +10,8 @@ SCRIPT_DIR="$(cd -P "$(dirname "$0")" && pwd)"
 export PATH="$HOME/.bun/bin:$HOME/.local/bin:/nix/var/nix/profiles/default/bin:$PATH"
 
 "${SCRIPT_DIR}/init"
-if [ -x /opt/homebrew/bin/brew ]; then
+OS="$(uname)"
+if [ "$OS" = Darwin ] && [ -x /opt/homebrew/bin/brew ]; then
 	eval "$(/opt/homebrew/bin/brew shellenv)"
 fi
 "${SCRIPT_DIR}/nix-setup"
@@ -22,7 +23,7 @@ cd "$HOME"
 source "${SCRIPT_DIR}/node-setup.sh"
 setup_node
 "${SCRIPT_DIR}/apps"
-if [ "$(uname)" = Darwin ]; then
+if [ "$OS" = Darwin ]; then
 	export PATH="$HOME/.local/bin:$HOME/.bun/bin:$PATH"
 	"${SCRIPT_DIR}/cli-setup"
 fi
@@ -32,4 +33,8 @@ fi
 "${SCRIPT_DIR}/agent-tools"
 "${SCRIPT_DIR}/omp-plugins"
 
-echo "Setup completed. Open a new shell to load environment changes."
+if [ "$OS" = Linux ]; then
+	echo "Setup completed. Log out and back in for Docker group access. To start Zsh now: exec /usr/bin/zsh -l"
+else
+	echo "Setup completed. Open a new shell to load environment changes."
+fi
