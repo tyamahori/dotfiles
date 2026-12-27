@@ -31,8 +31,7 @@
             cli = import ./cli (pkgs inputs.cliPkgs);
           } // lib.optionalAttrs (system == "aarch64-darwin") {
             tools = import ./mac-tools (pkgs inputs.macPkgs);
-          } // lib.optionalAttrs (system != "aarch64-linux") {
-            # On Linux ARM64 scripts/python installs the wheel instead.
+            # On Linux scripts/python installs the wheel instead.
             semgrep = import ./semgrep (pkgs inputs.semgrepPkgs);
           };
         in transport // groups // {

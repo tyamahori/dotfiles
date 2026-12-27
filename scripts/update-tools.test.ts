@@ -6,6 +6,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -17,6 +18,14 @@ import { join, resolve } from "node:path";
 
 const sandboxRoot = mkdtempSync(join(tmpdir(), "update-tools-"));
 afterAll(() => rmSync(sandboxRoot, { recursive: true, force: true }));
+
+// Hide the host's apt-installed claude and its slow apt-cache on Linux so their steps skip there too.
+const systemPath = process.platform === "linux" ? join(sandboxRoot, "system") : "/usr/bin:/bin";
+if (process.platform === "linux") {
+  mkdirSync(systemPath);
+  for (const name of readdirSync("/usr/bin"))
+    if (name !== "claude" && name !== "apt-cache") symlinkSync(join("/usr/bin", name), join(systemPath, name));
+}
 
 const stub = (path: string, body: string) => writeFileSync(path, `#!/bin/bash\n${body}\n`, { mode: 0o755 });
 
@@ -58,7 +67,7 @@ function sandbox() {
   symlinkSync(Bun.which("jq")!, join(bin, "jq"));
   const run = (os: string, fail: string, extraPath: string[] = [], extraEnv: Record<string, string> = {}) =>
     Bun.spawnSync(["/bin/bash", join(scripts, "update-tools")], {
-      env: { HOME: home, PATH: [bin, ...extraPath, "/usr/bin", "/bin"].join(":"), OS: os, FAIL: fail, ...extraEnv },
+      env: { HOME: home, PATH: [bin, ...extraPath, systemPath].join(":"), OS: os, FAIL: fail, ...extraEnv },
       timeout: 10_000,
     });
   return { home, bin, run };
@@ -122,7 +131,7 @@ exit 0`,
   );
   let output = "";
   const child = Bun.spawn(["/bin/bash", join(home, "scripts/update-tools")], {
-    env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, OS: "Darwin", FAIL: fail },
+    env: { HOME: home, PATH: `${bin}:${systemPath}`, OS: "Darwin", FAIL: fail },
     terminal: {
       data(_terminal, data) {
         output += Buffer.from(data).toString();
@@ -170,7 +179,7 @@ test.each([
   writeFileSync(join(home, "tool-restart.log"), "");
 
   const window = Bun.spawnSync([join(home, "scripts/tool-restart-apply.command")], {
-    env: { HOME: home, PATH: [bin, "/usr/bin", "/bin"].join(":") },
+    env: { HOME: home, PATH: [bin, systemPath].join(":") },
   });
 
   expect(window.exitCode).toBe(0);
@@ -187,7 +196,7 @@ test("when the Terminal window restarts before update-tools checks again, brew c
 
   expect(run("Darwin", "none", [], { HERDR_ENV: "1" }).exitCode).toBe(0);
   Bun.spawnSync([join(home, "scripts/tool-restart-apply.command")], {
-    env: { HOME: home, PATH: [bin, "/usr/bin", "/bin"].join(":") },
+    env: { HOME: home, PATH: [bin, systemPath].join(":") },
   });
 
   const cleanups = readFileSync(join(home, "brew.log"), "utf8").match(/^cleanup /gm) ?? [];
@@ -412,7 +421,7 @@ esac`,
 
 function publication() {
   const { home, bin, run } = sandbox();
-  const env = { HOME: home, PATH: `${bin}:/usr/bin:/bin`, GIT_CONFIG_NOSYSTEM: "1" };
+  const env = { HOME: home, PATH: `${bin}:${systemPath}`, GIT_CONFIG_NOSYSTEM: "1" };
   const git = (...args: string[]) => {
     const result = Bun.spawnSync(["git", ...args], { cwd: home, env });
     expect(result.exitCode, result.stderr.toString()).toBe(0);
@@ -590,7 +599,7 @@ if [[ $2 == list ]]; then echo '[]'; else read -r line <"$HOME/ready"; fi`,
 
   let output = "";
   const child = Bun.spawn(["/bin/bash", join(home, "scripts/update-tools")], {
-    env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, OS: "Darwin" },
+    env: { HOME: home, PATH: `${bin}:${systemPath}`, OS: "Darwin" },
     terminal: {
       data(_terminal, data) {
         output += Buffer.from(data).toString();
@@ -614,7 +623,7 @@ test("Ctrl+C stops a background updater and its child without applying settings"
   stub(join(home, "scripts/omp-apply"), 'touch "$HOME/applied"');
   let output = "";
   const child = Bun.spawn(["/bin/bash", join(home, "scripts/update-tools")], {
-    env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, OS: "Darwin" },
+    env: { HOME: home, PATH: `${bin}:${systemPath}`, OS: "Darwin" },
     terminal: {
       data(terminal, data) {
         output += Buffer.from(data).toString();
@@ -859,7 +868,7 @@ EOF`,
   const env = (fail = "") => ({
     HOME: home,
     TMPDIR: tmp,
-    PATH: `${bin}:/usr/bin:/bin`,
+    PATH: `${bin}:${systemPath}`,
     FAIL: fail,
   });
 

@@ -196,7 +196,8 @@ async function ompCommand(role: Role, system: string, prompt: string, seconds: n
     system,
   ];
   return {
-    program: "/opt/homebrew/bin/omp",
+    // Absolute per-platform install path (scripts/apps on Linux), so PATH cannot substitute another omp.
+    program: process.platform === "darwin" ? "/opt/homebrew/bin/omp" : join(homedir(), ".local/bin/omp"),
     args,
     input: prompt,
     model,

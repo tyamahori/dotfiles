@@ -1,4 +1,8 @@
+import { Database } from "bun:sqlite";
 import { expect, spyOn, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { assess, response, review, safePrompt } from "../lib/quality.ts";
 
 const gpt = "openai-codex/gpt-example";
@@ -313,4 +317,32 @@ test("runtime identity and normal completion come from the actual response, neve
   expect(() => response(line, gpt)).toThrow();
   expect(() => response(line.replace('"stop"', '"length"'), claude)).toThrow();
   expect(() => response("{}", claude)).toThrow();
+});
+
+// macOS launches the Homebrew binary, which a scratch HOME cannot replace.
+test.skipIf(process.platform === "darwin")("on Linux the judge runs the omp that scripts/apps installs", () => {
+  const home = mkdtempSync(join(tmpdir(), "omp-judge-home-"));
+  try {
+    mkdirSync(join(home, ".local/bin"), { recursive: true });
+    mkdirSync(join(home, ".omp/agent"), { recursive: true });
+    const db = new Database(join(home, ".omp/agent/agent.db"));
+    db.run("CREATE TABLE auth_credentials (provider TEXT, credential_type TEXT, disabled_cause TEXT)");
+    db.run("INSERT INTO auth_credentials VALUES ('openai-codex', 'oauth', NULL)");
+    db.close();
+    writeFileSync(
+      join(home, ".local/bin/omp"),
+      `#!/bin/bash
+while [[ $1 != --model ]]; do shift; done
+printf '{"type":"message_end","message":{"role":"assistant","provider":"%s","model":"%s","stopReason":"stop","content":[{"type":"text","text":"judged"}]}}\\n' "\${2%%/*}" "\${2#*/}"
+`,
+      { mode: 0o755 },
+    );
+    const script = `import { runModel } from ${JSON.stringify(join(import.meta.dir, "../lib/quality.ts"))};
+console.log((await runModel("slow", "system", "prompt")).text);`;
+    const run = Bun.spawnSync([process.execPath, "-e", script], { env: { HOME: home, PATH: "/usr/bin:/bin" } });
+    expect(run.stderr.toString()).toBe("");
+    expect(run.stdout.toString()).toBe("judged\n");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });

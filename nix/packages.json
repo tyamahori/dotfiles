@@ -12,7 +12,7 @@
   "linux": [
     "_1password-cli", "ctx7", "devbox", "docker-compose", "git-wt",
     "intelephense", "kubectl", "node-gyp", "opensrc",
-    "runn", "sonarqube-cli", "sqlite", "trafilatura", "typescript-language-server", "unzip"
+    "runn", "socat", "sonarqube-cli", "sqlite", "trafilatura", "typescript-language-server", "unzip"
   ],
   "x86_64-linux": ["ast-grep", "ffmpeg"]
 }

@@ -1508,11 +1508,11 @@ which is incompatible with MCP 2.x. The package's build tests stay enabled.
 To update its recipe separately, run `nix flake update semgrepPkgs --flake path:./nix`
 and `./scripts/nix-setup` from the repository root.
 
-On aarch64-linux, nixpkgs' patchelf aborts on the prebuilt `semgrep-core`
+On Linux, nixpkgs' patchelf aborts on the prebuilt `semgrep-core`
 (`Assertion splitIndex == -1 failed`). The flake omits Semgrep there and
 `scripts/python` installs the PyPI wheel with `uv tool install semgrep`
 for pre-commit and `semgrep-quality-gate`. Retire the exception once the
-Nix build succeeds on aarch64-linux.
+Nix build succeeds on aarch64-linux and x86_64-linux.
 
 `./scripts/sync` never runs `git add`: stage exactly the files you want synced
 first. It refuses to run while `docs/ops` has staged changes (unstage the
@@ -1635,7 +1635,7 @@ duplicate silently shadows the brew copy and forks behavior.
   Both platforms get `aws2-wrap`, `rclone`, LazySQL (`lazysql`), GnuPG 2.5, NSS tools (`certutil`),
   OpenSSL 4.1, WebP, LZ4, XZ, Zstandard and JDK 27.
   On Linux the profile also supplies `git-wt`, `runn`, `devbox`, `kubectl`, `docker-compose`,
-  `ctx7`, `opensrc`, `intelephense`, `typescript-language-server`, `trafilatura`
+  `ctx7`, `opensrc`, `intelephense`, `socat`, `typescript-language-server`, `trafilatura`
   and `sonar`. Only 1Password CLI, Intelephense and SonarQube CLI are opted
   into nixpkgs' unfree packages. No account or license is configured.
   `code-tunnel`, `intent-cli`, `jbcontext`, `terminal-browser` and `tode` use fixed versions
