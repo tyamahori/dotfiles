@@ -1,0 +1,88 @@
+#!/usr/bin/env -S uv run --offline --no-config --script
+# /// script
+# requires-python = ">=3.10"
+# dependencies = []
+# ///
+"""VM side: one outstanding request per Mac pipe, no credentials on disk."""
+
+import base64
+import fcntl
+import os
+from pathlib import Path
+import re
+import select
+import signal
+import socket
+import sys
+
+ADDRESS = str(Path.home() / '.cache/devvm-secrets/socket')
+MAX_REPLY = 45000
+
+
+def relay():
+    with Path(ADDRESS).with_name('lock').open('a') as lock, socket.socket(socket.AF_UNIX) as listener:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        Path(ADDRESS).unlink(missing_ok=True)
+        listener.bind(ADDRESS)
+        listener.listen(8)
+        print('ready', flush=True)
+        while sys.stdin not in select.select([listener, sys.stdin], [], [])[0]:
+            client, _ = listener.accept()
+            with client:
+                client.settimeout(3)
+                try:
+                    request = client.makefile('rb').readline(80)
+                except OSError:
+                    continue
+                if not re.fullmatch(rb'(read|run) [A-Z][A-Z0-9_]{0,63}\n', request):
+                    continue
+                sys.stdout.buffer.write(request)
+                sys.stdout.buffer.flush()
+                # Consume the reply even if the requester disconnected.
+                reply = sys.stdin.buffer.readline(MAX_REPLY)
+                if not reply.endswith(b'\n'):
+                    return
+                try:
+                    client.sendall(reply)
+                except OSError:
+                    continue
+
+
+def request(mode, name):
+    with socket.socket(socket.AF_UNIX) as client:
+        client.settimeout(150)
+        client.connect(ADDRESS)
+        client.sendall(f'{mode} {name}\n'.encode())
+        reply = client.makefile('rb').readline(MAX_REPLY)
+    if not reply.endswith(b'\n') or reply == b'\n':
+        sys.exit('devvm-secret: denied or unavailable')
+    return base64.b64decode(reply[:-1], validate=True)
+
+
+def main(args):
+    match args:
+        case ['--relay']:
+            return relay()
+        case ['read', name] | ['run', name, '--', _, *_] if re.fullmatch('[A-Z][A-Z0-9_]{0,63}', name):
+            value = request(args[0], name)
+        case _:
+            sys.exit('usage: devvm-secret read NAME | run NAME -- COMMAND [ARGS...]')
+    if args[0] == 'read':
+        sys.stdout.buffer.write(value + b'\n')
+    else:
+        os.environ['PATH'] = os.environ.pop('DEVVM_CALLER_PATH')
+        venv = os.environ.pop('DEVVM_CALLER_VENV')
+        if venv:
+            os.environ['VIRTUAL_ENV'] = venv
+        else:
+            os.environ.pop('VIRTUAL_ENV', None)
+        os.environb[name.encode()] = value
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+        os.execvp(args[3], args[3:])
+
+
+if __name__ == '__main__':
+    try:
+        main(sys.argv[1:])
+    except (OSError, ValueError):
+        sys.exit('devvm-secret: session or command unavailable')

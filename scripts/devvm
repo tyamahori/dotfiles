@@ -24,6 +24,7 @@ usage() {
 		usage: devvm base   create the golden VM dev-base
 		       devvm up     create/start this repo's VM, register with Herdr and start OMP Gateway and Dashboard
 		       devvm allow  re-resolve allowed domains and reload the VM's firewall
+		       devvm secrets  share approved 1Password fields until Ctrl+C (Mac)
 		       devvm update apply published dotfiles and update OMP on running managed VMs
 		       devvm doctor [--base]  diagnose a running project VM or dev-base without repairs
 		       devvm snapshot NAME  save this VM's disk state
@@ -147,6 +148,18 @@ running_isolated() {
 	orb list -f json | jq -e --arg name "$1" 'any(.[];
 		.name == $name and .state == "running" and .config.isolated == true and .config.isolate_network == true
 	)' >/dev/null
+}
+
+cmd_secrets() {
+	[[ $# == 1 ]] || usage
+	local name
+	name=$(vm_name "$(repo_root)")
+	[[ $name =~ ^[a-z0-9][a-z0-9-]*$ && $name != "$BASE" ]] || fail "not a project VM"
+	export PATH="$HOME/.orbstack/bin:$HOME/.local/state/nix/profiles/dotfiles/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/bin:/bin"
+	cd "$HOME"
+	running_isolated "$name" || fail "$name is absent, stopped or not isolated"
+	exec env -i HOME="$HOME" PATH="$PATH" uv run --offline --no-config --script \
+		"$DOTFILES_ROOT/scripts/devvm-op.py" "$name"
 }
 
 apply_release() {
@@ -405,6 +418,7 @@ case ${1:-} in
 base | up | allow | down | rm) "cmd_$1" ;;
 update) shift; cmd_update "$@" ;;
 doctor) cmd_doctor "$@" ;;
+secrets) cmd_secrets "$@" ;;
 snapshot | snapshots | restore) cmd_snapshot "$@" ;;
 *) usage ;;
 esac

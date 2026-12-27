@@ -38,6 +38,30 @@ devvm up
 
 最後に表示される VM 名とリポジトリの場所を確認します。VM 名は Mac のディレクトリ名を小文字にし、英数字とハイフン以外をハイフンに置き換えたものです。
 
+### VM で 1Password の項目を使う
+
+`devvm up` だけでは 1Password の項目を取得できません。信頼できる VM で、作業中だけ必要な項目を共有します。
+
+1. Mac で [1Password アプリと CLI の連携](https://developer.1password.com/docs/cli/app-integration/)を有効にします。Touch ID を使う場合はアプリ側でも有効にします。
+2. Mac で `mkdir -p ~/.config/devvm/secrets` を実行します。VM 名が `example` なら `~/.config/devvm/secrets/example` に次の形式で記入し、`chmod 600 ~/.config/devvm/secrets/example` を実行します。書くのは値ではなく、1Password からコピーした参照先です。
+
+   ```text
+   read DB_PASSWORD op://Development/Database/password
+   run API_TOKEN op://Development/Test API/credential
+   ```
+
+3. Mac のプロジェクトで `devvm secrets` を実行し、VM 名と自動取得を許可する項目を確認して承認します。1Password が認証を求めたら Mac で認証します。作業中はこの端末を開いておきます。
+4. VM では用途に応じて次のコマンドを実行します。`read` は要求のたびに Mac で承認すると、値を端末に表示します。自分が要求していない場合は拒否してください。`run` は開始時に取得した値を、指定したコマンドの環境変数に設定します。
+
+   ```bash
+   devvm-secret read DB_PASSWORD
+   devvm-secret run API_TOKEN -- npm test
+   ```
+
+5. Mac で `Ctrl+C` を押すと、新たな取得を停止します。設定や `run` の値を更新したときは、いったん停止してから `devvm secrets` を再実行します。
+
+**`run` の項目は VM 内の全エージェントに許可したものとして扱ってください。** 実行するコマンドは値を表示、保存、送信できます。`read` で渡した値も VM 内のほかのプロセスから見える可能性があります。共有を停止しても、すでに渡した値は回収できません。
+
 ### PHP の開発サーバーを起動する
 
 Mac と devvm では、zsh から同じ設定で PHP の開発サーバーを起動できます。プロジェクトのディレクトリで `php -S -t public` を実行すると、`127.0.0.1` の空きポートで起動します。端末に表示された URL は、起動した側のブラウザで開いてください。Mac と VM の `127.0.0.1` は別です。停止は `Ctrl+C` です。
