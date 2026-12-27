@@ -1,6 +1,6 @@
 ---
 name: omp-reflect
-description: 「振り返って」「リフレクトして」「reflectして」と言われたときに使う。直前のtranscriptを判断・tooling・見落としの3観点で主担当が調べ、恒久的な学びを仕分ける。独立した大きな調査だけを委譲し、承認された項目だけをlearn/manage_skillで記録する。authored skillへの反映はomp-learning-loopに委ねる。
+description: 「振り返って」「リフレクトして」「reflectして」で直前のセッションの判断・ツール操作・見落としを振り返り、承認された学びだけを記録する。
 ---
 
 # OMP Reflect

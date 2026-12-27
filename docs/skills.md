@@ -291,7 +291,7 @@ application-security-testing global/usestrix/strix:d9dfa262d58bf77a
 archify global/tt-a1i/archify:f88449cd0f3ea3d0
 aso pack/coreyhaines31/marketingskills:5212b6d4aba84400
 attribution pack/coreyhaines31/marketingskills:680dc3d47c0cbe05
-blood-tools repo:9f2e26497c482e1d
+blood-tools repo:a0621d5021a98c8a
 browser-verify repo:a95331580b8d4592
 bug-hunting repo:d67aa5bd53ae4eb5
 churn-prevention pack/coreyhaines31/marketingskills:c18f11aeeb3bec34
@@ -354,7 +354,7 @@ oauth global/vercel-labs/portless:b1fd7e3f4383e7d9
 offers pack/coreyhaines31/marketingskills:45c4a0133a4116e8
 omp-herdr-collab repo:8c29fce46dbf586d
 omp-learning-loop repo:e60803acd240c933
-omp-reflect repo:3c811a0e285a7a68
+omp-reflect repo:2a11fbd3c6a83d56
 onboarding pack/coreyhaines31/marketingskills:b109abac325dcf82
 opensrc repo:89a8682fbcab467c
 orbstack-dev repo:430fd8efd50c7fb2

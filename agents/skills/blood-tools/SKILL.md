@@ -1,6 +1,6 @@
 ---
 name: blood-tools
-description: Choose standalone Blood CLIs on macOS for CSV/TSV summaries, TOML queries, disk usage, process snapshots, text and file search, JSON filters, sorting or diffs. Use when these tasks benefit from a local CLI or when comparing Blood tools with Unix commands. Not the Blood compiler.
+description: Choose or compare Blood and Unix CLIs on macOS for CSV/TSV, TOML, JSON, disk usage, process snapshots, file and text search, sorting or diffs. Not the compiler.
 ---
 
 # Use the standalone Blood tools alongside Unix commands
