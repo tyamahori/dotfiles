@@ -1,5 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -123,6 +124,27 @@ test("a missing compiler does not reset an existing toolchain selection", () => 
   expect(result.exitCode).not.toBe(0);
   expect(result.stderr.toString()).toContain(selection);
   expect(readlinkSync(selection)).toBe("toolchains/custom");
+});
+
+test.each([
+  `1.2.x ${"a".repeat(64)}`,
+  `1.2.3 ${"a".repeat(63)}`,
+  `1.2.3 ${"A".repeat(64)}`,
+  `1.2.3 ${"a".repeat(64)}\nextra`,
+])("rejects malformed bootstrap pin %s before fetching the installer", (pin) => {
+  const { home, bin } = sandbox();
+  mkdirSync(join(home, "tools/ctxdu"), { recursive: true });
+  mkdirSync(join(home, "scripts"));
+  const script = join(home, "scripts/blood-setup");
+  copyFileSync(join(import.meta.dir, "blood-setup"), script);
+  writeFileSync(join(home, "scripts/blood-version"), `${pin}\n`);
+  writeFileSync(join(bin, "curl"), '#!/bin/sh\ntouch "$HOME/fetched"\n');
+  const result = Bun.spawnSync(["/bin/bash", script], {
+    env: { HOME: home, TMPDIR: home, PATH: `${bin}:/usr/bin:/bin` },
+  });
+  expect(result.exitCode).not.toBe(0);
+  expect(result.stderr.toString()).toContain("blood-version");
+  expect(existsSync(join(home, "fetched"))).toBe(false);
 });
 
 test("an unverified installer cannot execute or publish a launcher", () => {

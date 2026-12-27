@@ -46,6 +46,7 @@ function sandbox() {
   stub(join(scripts, "tool-restart"), '[ "$FAIL" = tool-restart ] && exit 1; exit 0');
   stub(join(scripts, "python"), '[ "$FAIL" = python ] && exit 3; exit 0');
   stub(join(scripts, "cli-setup"), '[ "$FAIL" = cli-setup ] && exit 4; exit 0');
+  stub(join(scripts, "blood-tools-setup"), '[ "$FAIL" = blood-tools ] && exit 5; exit 0');
   stub(join(bin, "omp"), '[ "$FAIL" = omp ] && exit 3; exit 0');
   stub(
     join(bin, "composer"),
@@ -71,6 +72,8 @@ test.each([
   ["Darwin", "python", 3, true],
   ["Darwin", "cli-setup", 4, true],
   ["Linux", "cli-setup", 0, false],
+  ["Darwin", "blood-tools", 5, true],
+  ["Linux", "blood-tools", 0, false],
   ["Darwin", "bun", 3, true],
   // tool-restart --cleanup-check reports a process still on an old keg.
   ["Darwin", "tool-restart", 0, false],
@@ -84,6 +87,23 @@ test.each([
   if (fail === "upgrade" || fail === "omp") expect(result.stderr.toString()).toContain("update-tools: ");
   // A failed brew update does not cancel the upgrades after it.
   if (fail === "update") expect(log).toContain("upgrade --cask --greedy");
+});
+
+test.each([
+  ["Darwin", true, 6],
+  ["Darwin", false, 0],
+  ["Linux", true, 0],
+])("Blood on %s (installed: %p) reports failures without skipping later steps", (os, installed, status) => {
+  const { home, run } = sandbox();
+  if (installed) {
+    mkdirSync(join(home, ".blood/bin"), { recursive: true });
+    stub(join(home, ".blood/bin/blood"), "exit 0");
+  }
+  stub(join(home, "scripts/blood-update"), 'echo update >> "$HOME/events"; exit 6');
+  stub(join(home, "scripts/omp-apply"), 'echo apply >> "$HOME/events"');
+  const result = run(os, "none");
+  expect(result.exitCode, result.stderr.toString()).toBe(status);
+  expect(readFileSync(join(home, "events"), "utf8")).toBe(status ? "update\napply\n" : "apply\n");
 });
 
 test.each([

@@ -37,6 +37,7 @@ dotfiles で導入するスキルを、このリポジトリで OMP を起動し
 | [efficient-python](../agents/skills/efficient-python/SKILL.md) | 自動 | Python を書く・動かす前に、`uv` の実行方法や依存の扱いを決める |
 | [efficient-ts-js](../agents/skills/efficient-ts-js/SKILL.md) | 自動 | JS・TS のスクリプトや Eval セルに使うランタイムと標準 API を選ぶ |
 | `blood` | 自動 | [Blood に付属するスキル](../README.md#blood-macos)で、`.blood` ファイルの書き方やテストの実行方法を調べる |
+| [blood-tools](../agents/skills/blood-tools/SKILL.md) | 自動 | Mac で CSV の集計や TOML の照会、ファイル検索などに使う Blood 製のコマンドを選ぶ。既存のコマンドもそのまま使える |
 | [orbstack-dev](../agents/skills/orbstack-dev/SKILL.md) | 自動 | Docker、Compose、OrbStack の VM やコンテナ固有の問題を扱う |
 | `portless` | 自動 | ローカル開発サーバーをポート番号の代わりに `.localhost` の名前で開く |
 | `oauth` | 自動 | Portless を使う開発環境で OAuth のコールバック URL を設定・修正する |
@@ -290,6 +291,7 @@ application-security-testing global/usestrix/strix:d9dfa262d58bf77a
 archify global/tt-a1i/archify:f88449cd0f3ea3d0
 aso pack/coreyhaines31/marketingskills:5212b6d4aba84400
 attribution pack/coreyhaines31/marketingskills:680dc3d47c0cbe05
+blood-tools repo:9f2e26497c482e1d
 browser-verify repo:a95331580b8d4592
 bug-hunting repo:d67aa5bd53ae4eb5
 churn-prevention pack/coreyhaines31/marketingskills:c18f11aeeb3bec34

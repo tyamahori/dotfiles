@@ -3,11 +3,18 @@
 set -euo pipefail
 [[ $(uname -sm) == 'Darwin arm64' ]] || exit 0
 
-ctxdu_src="$(cd -P "$(dirname "$0")/../tools/ctxdu" && pwd)"
+here="$(cd -P "$(dirname "$0")" && pwd)"
+ctxdu_src="$here/../tools/ctxdu"
 root="$HOME/.blood"
 skill="$root/default/share/skill"
 if [[ ! -x $root/bin/blood ]]; then
-	version=0.0.24
+	pin=$here/blood-version
+	if ! read -r version archive_sha <"$pin" ||
+		[[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || ! $archive_sha =~ ^[0-9a-f]{64}$ ]] ||
+		! cmp -s "$pin" <(printf '%s %s\n' "$version" "$archive_sha"); then
+		echo "blood-setup: invalid blood-version; expected X.Y.Z and a SHA-256 digest" >&2
+		exit 1
+	fi
 	# The upstream installer can replace an incomplete toolchain and reset the default.
 	for path in "$root/bin/blood" "$root/default" "$root/toolchains/v$version"; do
 		if [[ -e $path || -L $path ]]; then
@@ -17,7 +24,6 @@ if [[ ! -x $root/bin/blood ]]; then
 	done
 	revision=41b020de0f8213cccfbd1d538d937ca0eb4b9c1a
 	installer_sha=274a4dcb8b763c0f565110f77aa764f26b1d46dd071cbed569ecf195ede8adb3
-	archive_sha=092cfc0b1a1b47b59e237d0ccf419a0c39ccc57e2f88b348fea947490574fac7
 	archive="blood-$version-macos-arm64.tar.gz"
 	stage=$(mktemp -d)
 	trap 'rm -rf "$stage"' EXIT

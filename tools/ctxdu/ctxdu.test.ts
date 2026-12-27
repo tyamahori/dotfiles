@@ -4,8 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const home = mkdtempSync(join(tmpdir(), "ctxdu-"));
-const binary = join(home, "ctxdu");
+const candidate = process.env.CTXDU_TEST_BINARY;
+const binary = candidate || join(home, "ctxdu");
 beforeAll(() => {
+  if (candidate) return;
   const build = Bun.spawnSync(["blood", "build", "--release", "-o", binary], { cwd: import.meta.dir });
   expect(build.exitCode, build.stderr.toString()).toBe(0);
 });

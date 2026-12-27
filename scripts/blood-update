@@ -1,0 +1,102 @@
+#!/bin/bash
+# blood update switches the default immediately. Stage the same release instead.
+set -euo pipefail
+root=$HOME/.blood
+current=$root/bin/blood
+[[ $(uname -sm) == 'Darwin arm64' && -x $current ]] || exit 0
+here=$(cd -P "$(dirname "$0")" && pwd)
+cd "$HOME"
+unset BLOOD_HOME BLOOD_RELEASE_URL BLOOD_RELEASE_REPO BLOOD_TOOLCHAIN_REPO BUN_OPTIONS
+export BLOOD_TOOLCHAIN=local BLOOD_TOOLCHAIN_AUTO=0
+
+die() {
+	echo "blood-update: $*" >&2
+	exit 1
+}
+
+status=0
+output=$("$current" update --check 2>&1) || status=$?
+printf '%s\n' "$output"
+((status != 0)) || exit 0
+pattern='^blood ([0-9]+\.[0-9]+\.[0-9]+) -> ([0-9]+\.[0-9]+\.[0-9]+)$'
+if [[ $status != 1 || ! ${output%%$'\n'*} =~ $pattern ]]; then
+	die "could not determine the next stable release (exit $status)"
+fi
+prev=${BASH_REMATCH[1]}
+next=${BASH_REMATCH[2]}
+old=$root/toolchains/v$prev
+candidate=$root/toolchains/v$next
+share=$HOME/.local/share/dotfiles
+pin=$here/blood-version
+launcher=$HOME/.local/bin/ctxdu
+[[ $(readlink "$current") == ../default/blood && $root/default -ef $old && $next != "$prev" ]] || die 'unexpected Blood default'
+[[ $(readlink "$launcher") == "$share/ctxdu" && -f $share/ctxdu && -x $share/ctxdu && ! -L $share/ctxdu ]] || die 'run scripts/blood-setup first'
+
+# toolchain install checks the GitHub release checksums; also require the stable channel digest.
+sha=$(curl -q -fsS --proto '=https' --max-filesize 1048576 --max-time 30 https://anoma.ly/release/blood/cli/stable.json |
+	jq -ser --arg version "$next" 'select(length == 1) | .[0] | select(.app == "blood" and .channel == "stable")
+	| .release | select(.version == $version) | .targets["macos-arm64"].sha256 | select(length == 64 and test("^[0-9a-f]+$"))') ||
+	die "invalid stable release for $next"
+"$current" toolchain install "$next"
+[[ $(<"$candidate/.archive-sha256") == "$sha" ]] || die "archive digest mismatch for $next"
+[[ -f $candidate/share/skill/SKILL.md && -s $candidate/share/skill/SKILL.md ]] || die "missing bundled skill for $next"
+compiler=$candidate/blood
+"$compiler" --version --json | jq -e --arg version "$next" '.version == $version' >/dev/null || die "wrong compiler version for $next"
+
+cd "$here/../tools/ctxdu"
+build=$(mktemp -d "$share/.ctxdu.XXXXXXXX")
+pending=
+activating=false
+cleanup() {
+	local rc=$?
+	if $activating; then
+		if [[ $root/default -ef $candidate ]]; then
+			"$old/blood" toolchain default "$prev" || die "restore Blood $prev manually; backup: $build"
+		fi
+		if [[ $share/ctxdu -ef $build/tested ]]; then
+			mv -f "$build/previous" "$share/ctxdu" || die "restore ctxdu from $build/previous"
+		fi
+	fi
+	[[ -z $pending ]] || rm -f "$pending"
+	rm -rf "$build"
+	if ((rc != 0)) && [[ $root/default -ef $old ]]; then echo "blood-update: $next failed; retained $prev" >&2; fi
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+ln "$share/ctxdu" "$build/previous"
+export BLOOD_DB="$build/store"
+"$compiler" test
+"$compiler" check
+"$compiler" lint
+"$compiler" build --release -o "$build/ctxdu"
+[[ -f $build/ctxdu && -x $build/ctxdu && ! -L $build/ctxdu ]] || die 'missing ctxdu release build'
+CTXDU_TEST_BINARY="$build/ctxdu" "$HOME/.bun/bin/bun" test ./ctxdu.test.ts
+
+# Compare again at publication: a checkout or editor can change the pin during the switch.
+matches_previous() {
+	[[ -f $pin && ! -L $pin && -f $old/.archive-sha256 ]] &&
+		cmp -s "$pin" <(printf '%s %s\n' "$prev" "$(<"$old/.archive-sha256")")
+}
+if matches_previous; then
+	pending=$(mktemp "$pin.XXXXXXXX")
+	printf '%s %s\n' "$next" "$sha" >"$pending"
+	chmod 644 "$pending"
+fi
+ln "$build/ctxdu" "$build/tested"
+[[ $root/default -ef $old ]] || die 'default changed during verification'
+activating=true
+"$old/blood" toolchain default "$next"
+[[ $root/default -ef $candidate && $current -ef $compiler ]] || die 'default switch failed'
+[[ $share/ctxdu -ef $build/previous && $(readlink "$launcher") == "$share/ctxdu" ]] || die 'ctxdu changed during verification'
+mv -f "$build/ctxdu" "$share/ctxdu"
+if [[ -n $pending ]] && matches_previous; then
+	# Do not roll back the binaries after a successful pin rename.
+	trap '' HUP INT TERM
+	mv -f "$pending" "$pin"
+	activating=false
+	echo "blood-update: updated $pin locally; review before committing"
+else
+	activating=false
+	echo "blood-update: kept divergent $pin; verified release: $next $sha" >&2
+fi
+echo "blood-update: activated Blood $next, its bundled skill and tested ctxdu"

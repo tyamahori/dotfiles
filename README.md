@@ -48,7 +48,7 @@ rebuild prompt on Ubuntu.
 1. `scripts/init` — install Homebrew (macOS) or missing base packages with apt (Ubuntu), then Nix
 2. `scripts/nix-setup` — build `nix#default` into `~/.local/state/nix/profiles/dotfiles`, install Bun from its official distribution, and install lockfile-pinned dependencies for scripts and local hooks. `scripts/setup` then uses pnpm to install Node.js and sets up npm and npx in `~/.npm-global`
 3. `scripts/apps` — macOS: install the repository Brewfile; Linux: install Claude Code from Anthropic's signed apt repository (latest channel), Docker CE from Docker's signed apt repository (adding you to the `docker` group), and Ghostty from the Ubuntu archive when the release ships it (26.04 and later; skipped on the 24.04 VM) (asks for sudo), Codex with npm, Antigravity CLI (`agy`) and Grok CLI (`grok`) from checksum-pinned Linux releases, OMP with its upstream installer, and `ax` from its upstream release binary. It stops if the Docker snap is installed: remove it first with `sudo snap remove --purge docker` (this deletes the snap's images and volumes), because its AppArmor profile can block dockerd's DNS lookups so every pull fails
-4. `scripts/cli-setup` and [`scripts/blood-setup`](#blood-macos) (macOS) — install the [upstream CLIs](#package-layering) and Blood; `scripts/pi-setup` (both platforms) — install Pi with Bun
+4. `scripts/cli-setup`, `scripts/blood-tools-setup` and [`scripts/blood-setup`](#blood-macos) (macOS) — install the [upstream CLIs](#package-layering), standalone Blood tools and the Blood compiler; `scripts/pi-setup` (both platforms) — install Pi with Bun
 5. `scripts/python` — install the latest CPython via `uv`, register it as the global `python` / `python3`, and install or upgrade the debugpy and Strix CLI tools
 6. `scripts/link` — local placement only: create the stable `~/dotfiles` alias, symlink dotfiles, shared instructions, runtime adapters, and OMP configuration, set this repo's `core.hooksPath`, and load launchd jobs (macOS). It also writes files derived from what is installed: the herdr skill and agent-state hook scripts (from the `herdr` binary), and the Codex `skills.config` entries; on Linux it removes the Ghostty GL wrapper and desktop entry that older links generated. It never touches the network, so it is safe to rerun after any pull
 7. `scripts/agent-tools` — refresh the bundled [Sentry CLI](#sentry-cli-macos) and Google Workspace CLI skills on macOS and install missing Playwright tooling, Plannotator, OpenHack, the `global_skills` set, and the Codex ponytail plugin
@@ -560,20 +560,34 @@ in Codex and trust the updated definition before relying on it.
 On Apple Silicon with macOS 15+ and Xcode Command Line Tools, run
 `./scripts/blood-setup` to install [Blood](https://github.com/anomalyco/blood)
 and its official skill without running the full setup. The first install uses
-0.0.24 because pre-alpha releases can break compatibility. Rerunning setup
+the version and SHA-256 in `scripts/blood-version`. Rerunning setup
 keeps the current default and restores missing links. An existing personal
 `blood` skill is left in place with a warning. A conflicting `~/.local/bin/blood`
 stops setup so the command cannot silently run a different compiler.
 
 `~/.local/bin/blood` runs the compiler in `~/.blood`. OMP, Claude Code,
 Codex and Copilot use the skill bundled with the default toolchain. Restart
-open sessions to pick it up. Use `blood update` to upgrade both manually.
+open sessions to pick it up.
 
 The same setup builds [ctxdu](tools/ctxdu) from source and links it into
 `~/.local/bin`. Rerun `./scripts/blood-setup` after pulling changes to ctxdu
-or updating Blood. If the build fails, setup stops before the remaining steps
+or a manual compiler switch. If the build fails, setup stops before the remaining steps
 and leaves the previous executable in place. An unrelated `~/.local/bin/ctxdu`
 also stops setup rather than being overwritten.
+
+`update-tools` checks for a stable Blood release only if Blood is installed.
+Unlike `blood update`, it tests the candidate before switching the default:
+the archive digest, bundled skill, ctxdu tests, release build and CLI tests
+must all pass. It updates `scripts/blood-version` locally only if both fields
+still match the previous default. Review that change separately; the updater
+does not commit or push it.
+
+For the standalone CLIs, run `./scripts/blood-tools-setup` or `update-tools`.
+Each tracks its own official stable release, independently of the compiler.
+The installer checks SHA-256 and `--version` before publishing each command
+under `~/.local/bin`. It never installs aliases or shims over existing tools.
+After `scripts/link`, the [blood-tools skill](agents/skills/blood-tools/SKILL.md)
+helps agents choose between these commands and the original tools.
 
 ```sh
 ctxdu                         # last seven days of local OMP sessions
@@ -1518,8 +1532,7 @@ rerun the command. Open a new shell or agent session to load updated settings.
 This command does not schedule updates or upgrade installed tools.
 
 `update-tools` (`scripts/update-tools`, linked into `~/.local/bin` by
-`scripts/link`) updates machine-global tools in one pass. [Blood](#blood-macos)
-is a manual upgrade because its pre-alpha releases can break compatibility.
+`scripts/link`) updates machine-global tools in one pass.
 
 1. Homebrew formulae and casks (`--greedy`) with install cleanup deferred, or
    `omp update`, verified `ax` binary update, and an apt `claude-code` upgrade
@@ -1546,6 +1559,8 @@ is a manual upgrade because its pre-alpha releases can break compatibility.
    `scripts/cli-setup` then updates the upstream CLIs on macOS before their plugins.
    It runs up to four installers at once, keeping the Bun installs together
    and updating Cursor before Grok so Grok doesn't take the `cursor-agent` name.
+   On Apple Silicon it then checks [Blood](#blood-macos) against ctxdu and
+   installs or updates the standalone Blood CLIs under their own names.
 4. AI plugins and skills: Claude Code marketplaces and every user-scope plugin
    (`claude plugin update`, which shows a changed install command for
    confirmation), Codex marketplaces, OMP marketplace plugins
