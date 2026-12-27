@@ -6,7 +6,7 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 export HOME="$work" XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data"
 export GSETTINGS_BACKEND=keyfile XDG_CURRENT_DESKTOP=ubuntu:GNOME XDG_SESSION_TYPE=wayland WAYLAND_DISPLAY=test
-export DBUS_SESSION_BUS_ADDRESS=unix:path="$work/no-bus"
+export DBUS_SESSION_BUS_ADDRESS=unix:path="$work/no-bus" GIO_USE_VFS=local
 profile=$work/.local/state/nix/profiles/ubuntu-mac
 mkdir -p "$work/bin" "$work/config/systemd/user" "$profile/bin"
 export PATH="$work/bin:$PATH"
@@ -29,7 +29,7 @@ disable) unlink "$unit" ;;
 esac
 SH
 chmod +x "$work/bin/systemctl"
-run() { "$root/scripts/gnome" "$@"; }
+run() { dbus-run-session -- "$root/scripts/gnome" "$@"; }
 wm=org.gnome.desktop.wm.keybindings
 dock=org.gnome.shell.extensions.dash-to-dock
 media=org.gnome.settings-daemon.plugins.media-keys
@@ -48,11 +48,26 @@ if run mac; then exit 1; fi
 [[ ! -L $work/data/icons/WhiteSur && ! -e $work/.local/state/ubuntu-mac/settings.json ]]
 [[ $(gsettings get "$dock" dash-max-icon-size) == 36 ]]
 gsettings reset "$local_binding" binding
+# An unavailable bus must not be mistaken for a stopped Fcitx5.
+if "$root/scripts/gnome" mac; then exit 1; fi
+[[ ! -e $work/.local/state/ubuntu-mac/settings.json ]]
+# An installed but stopped Fcitx5 must not take GNOME's shortcuts.
 run mac
-run mac
+[[ $(gsettings get "$wm" switch-input-source) == "['<Control>space']" ]]
+[[ $(gsettings get "$wm" switch-input-source-backward) == "['<Shift><Control>space']" ]]
+# A running Fcitx5 already owns the name on the session bus.
+dbus-run-session -- bash -eu -s -- "$root/scripts/gnome" <<'SH'
+gjs -c 'const {Gio, GLib} = imports.gi;
+Gio.bus_own_name(Gio.BusType.SESSION, "org.fcitx.Fcitx5", Gio.BusNameOwnerFlags.NONE, null, null, null);
+new GLib.MainLoop(null, false).run();' &
+trap 'kill "$!"' EXIT
+gdbus wait --session --timeout 3 org.fcitx.Fcitx5
+"$1" mac
+SH
 [[ $(gsettings get "$dock" dock-position) == "'BOTTOM'" ]]
 [[ $(gsettings get org.gnome.shell enabled-extensions) == "['one', 'two']" ]]
 [[ $(gsettings get "$wm" switch-input-source) == '@as []' ]]
+[[ $(gsettings get "$wm" switch-input-source-backward) == '@as []' ]]
 [[ $(gsettings get org.gnome.desktop.input-sources sources) == "[('xkb', 'us')]" ]]
 [[ $(gsettings get "$media" custom-keybindings) == "['/local/test/', '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/ubuntu-mac/']" ]]
 gsettings set org.gnome.shell enabled-extensions "['one', 'two', 'new']"

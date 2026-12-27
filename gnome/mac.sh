@@ -48,8 +48,11 @@ if [[ ! -e $config ]]; then
 	cp "$here/vicinae.json" "$config"
 fi
 jq -e '.providers.clipboard.preferences.monitoring == false and .input_server.enabled == false' "$config" >/dev/null || fail "check clipboard and input settings in $config"
+# Query the bus itself: fcitx5-remote can start a stopped Fcitx5 via D-Bus.
+owner=$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+	--method org.freedesktop.DBus.NameHasOwner org.fcitx.Fcitx5)
 ime=ibus
-if command -v fcitx5-remote >/dev/null && fcitx5-remote -n >/dev/null 2>&1; then
+if [[ $owner == '(true,)' ]]; then
 	ime=fcitx5
 fi
 # Validate shortcuts and save the restore point before creating the first link.

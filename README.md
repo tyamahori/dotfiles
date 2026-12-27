@@ -92,8 +92,9 @@ and uses a single row of workspaces. Swipe up with three fingers for the
 overview or sideways to change workspaces. Use Alt+Space for Vicinae,
 Alt+Tab for apps, Super+Tab for windows, Alt+F3 for the window menu and
 Super+Left/Right/Up to tile or maximize. Editing and terminal Ctrl shortcuts
-stay unchanged. With Fcitx5, Ctrl+Space belongs to Fcitx5; otherwise GNOME
-uses it for input sources. The profile does not install a keyboard remapper,
+stay unchanged. If Fcitx5 is already running when you apply the layout, it
+keeps Ctrl+Space. Otherwise GNOME uses it to switch input sources.
+The profile does not install a keyboard remapper,
 switch input frameworks or enable clipboard monitoring.
 
 Reapply with `./scripts/gnome mac`. `./scripts/gnome restore` stops the
