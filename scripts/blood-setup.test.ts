@@ -1,0 +1,92 @@
+import { afterAll, expect, test } from "bun:test";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const root = mkdtempSync(join(tmpdir(), "blood-setup-"));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+function sandbox() {
+  const home = mkdtempSync(join(root, "mac-"));
+  const bin = join(home, ".local/bin");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, "uname"), '#!/bin/sh\necho "Darwin arm64"\n', { mode: 0o755 });
+  writeFileSync(join(bin, "curl"), '#!/bin/bash\necho \'touch "$HOME/executed"\' > "${@: -1}"\n', { mode: 0o755 });
+  const run = () =>
+    Bun.spawnSync(["/bin/bash", join(import.meta.dir, "blood-setup")], {
+      env: { HOME: home, TMPDIR: home, PATH: `${bin}:/usr/bin:/bin` },
+    });
+  const compiler = join(home, ".blood/bin/blood");
+  const skill = join(home, ".blood/default/share/skill");
+  function installed() {
+    mkdirSync(join(home, ".blood/bin"), { recursive: true });
+    writeFileSync(compiler, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    mkdirSync(skill, { recursive: true });
+    writeFileSync(join(skill, "SKILL.md"), "bundled");
+  }
+  return { home, bin, skill, compiler, installed, run };
+}
+
+test("an existing compiler exposes its complete bundled skill on repeated offline setup", () => {
+  const { home, bin, compiler, skill, installed, run } = sandbox();
+  installed();
+  for (let i = 0; i < 2; i++) {
+    const result = run();
+    expect(result.exitCode, result.stderr.toString()).toBe(0);
+    expect(realpathSync(join(bin, "blood"))).toBe(realpathSync(compiler));
+    for (const host of [".agents", ".claude", ".codex", ".copilot"]) {
+      expect(realpathSync(join(home, host, "skills/blood"))).toBe(realpathSync(skill));
+    }
+  }
+});
+
+test("setup preserves a personal skill and continues installing the other hosts", () => {
+  const { home, skill, installed, run } = sandbox();
+  installed();
+  const personal = join(home, ".agents/skills/blood");
+  mkdirSync(personal, { recursive: true });
+  writeFileSync(join(personal, "SKILL.md"), "personal");
+  const result = run();
+  expect(result.exitCode).toBe(0);
+  expect(result.stderr.toString()).toContain(personal);
+  expect(readFileSync(join(personal, "SKILL.md"), "utf8")).toBe("personal");
+  expect(realpathSync(join(home, ".claude/skills/blood"))).toBe(realpathSync(skill));
+});
+
+test("setup preserves a dangling launcher instead of redirecting it", () => {
+  const { bin, installed, run } = sandbox();
+  installed();
+  symlinkSync("missing", join(bin, "blood"));
+  expect(run().exitCode).not.toBe(0);
+  expect(readlinkSync(join(bin, "blood"))).toBe("missing");
+});
+
+test("a missing compiler does not reset an existing toolchain selection", () => {
+  const { home, run } = sandbox();
+  const selection = join(home, ".blood/default");
+  mkdirSync(join(home, ".blood"));
+  symlinkSync("toolchains/custom", selection);
+  const result = run();
+  expect(result.exitCode).not.toBe(0);
+  expect(result.stderr.toString()).toContain(selection);
+  expect(readlinkSync(selection)).toBe("toolchains/custom");
+});
+
+test("an unverified installer cannot execute or publish a launcher", () => {
+  const { home, bin, run } = sandbox();
+  const result = run();
+  expect(result.exitCode).not.toBe(0);
+  expect(result.stdout.toString()).toContain("install.sh: FAILED");
+  expect(existsSync(join(home, "executed"))).toBe(false);
+  expect(existsSync(join(bin, "blood"))).toBe(false);
+});

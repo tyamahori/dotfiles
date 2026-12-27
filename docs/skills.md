@@ -36,6 +36,7 @@ dotfiles で導入するスキルを、このリポジトリで OMP を起動し
 | [structural-edit](../agents/skills/structural-edit/SKILL.md) | 自動 | テキスト置換で誤って書き換えそうなコードを構文単位で編集する |
 | [efficient-python](../agents/skills/efficient-python/SKILL.md) | 自動 | Python を書く・動かす前に、`uv` の実行方法や依存の扱いを決める |
 | [efficient-ts-js](../agents/skills/efficient-ts-js/SKILL.md) | 自動 | JS・TS のスクリプトや Eval セルに使うランタイムと標準 API を選ぶ |
+| `blood` | 自動 | [Blood に付属するスキル](../README.md#blood-macos)で、`.blood` ファイルの書き方やテストの実行方法を調べる |
 | [orbstack-dev](../agents/skills/orbstack-dev/SKILL.md) | 自動 | Docker、Compose、OrbStack の VM やコンテナ固有の問題を扱う |
 | `portless` | 自動 | ローカル開発サーバーをポート番号の代わりに `.localhost` の名前で開く |
 | `oauth` | 自動 | Portless を使う開発環境で OAuth のコールバック URL を設定・修正する |
@@ -246,6 +247,7 @@ dotfiles で導入するスキルを、このリポジトリで OMP を起動し
 ## 導入元と確認方法
 
 - **何を入れるか**：[scripts/link](../scripts/link) がリポジトリ内のスキルと Herdr・Hunk の付属スキルを配布します。[scripts/agent-tools](../scripts/agent-tools) が外部スキル、マーケティング一式、Playwright、Plannotator を扱います。macOS では Sentry CLI と Google Workspace CLI の付属スキルも更新します。ponytail の導入方法は [CLI 別の手順](ponytail.md)を参照してください。
+- **Blood**：Apple Silicon 搭載の Mac では、[scripts/blood-setup](../scripts/blood-setup) がコンパイラと付属スキルを一緒に導入します。
 - **何が自動で選ばれるか**：[共有指示](../agents/global-instructions.md)と各 `SKILL.md` の `description` に条件があります。OMP の [skill-trigger-hint](../omp/extensions/skill-trigger-hint.ts) は操作に応じて未読のスキルを案内するだけです。
 - **見つからないとき**：新しいセッションで `/skill:` の候補を確認してください。導入先の `~/.agents/skills/<名前>/SKILL.md` と CLI の除外設定も確認します。外部パックの内訳は更新で変わります。OMP が学習で作ったスキルは対象外です。
 

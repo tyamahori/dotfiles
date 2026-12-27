@@ -48,7 +48,7 @@ rebuild prompt on Ubuntu.
 1. `scripts/init` — install Homebrew (macOS) or missing base packages with apt (Ubuntu), then Nix
 2. `scripts/nix-setup` — build `nix#default` into `~/.local/state/nix/profiles/dotfiles`, install Bun from its official distribution, and install lockfile-pinned dependencies for scripts and local hooks. `scripts/setup` then uses pnpm to install Node.js and sets up npm and npx in `~/.npm-global`
 3. `scripts/apps` — macOS: install the repository Brewfile; Linux: install Claude Code from Anthropic's signed apt repository (latest channel), Docker CE from Docker's signed apt repository (adding you to the `docker` group), and Ghostty from the Ubuntu archive when the release ships it (26.04 and later; skipped on the 24.04 VM) (asks for sudo), Codex with npm, Antigravity CLI (`agy`) and Grok CLI (`grok`) from checksum-pinned Linux releases, OMP with its upstream installer, and `ax` from its upstream release binary. It stops if the Docker snap is installed: remove it first with `sudo snap remove --purge docker` (this deletes the snap's images and volumes), because its AppArmor profile can block dockerd's DNS lookups so every pull fails
-4. `scripts/cli-setup` (macOS) — install the [upstream CLIs](#package-layering); `scripts/pi-setup` (both platforms) — install Pi with Bun
+4. `scripts/cli-setup` and [`scripts/blood-setup`](#blood-macos) (macOS) — install the [upstream CLIs](#package-layering) and Blood; `scripts/pi-setup` (both platforms) — install Pi with Bun
 5. `scripts/python` — install the latest CPython via `uv`, register it as the global `python` / `python3`, and install or upgrade the debugpy and Strix CLI tools
 6. `scripts/link` — local placement only: create the stable `~/dotfiles` alias, symlink dotfiles, shared instructions, runtime adapters, and OMP configuration, set this repo's `core.hooksPath`, and load launchd jobs (macOS). It also writes files derived from what is installed: the herdr skill and agent-state hook scripts (from the `herdr` binary), and the Codex `skills.config` entries; on Linux it removes the Ghostty GL wrapper and desktop entry that older links generated. It never touches the network, so it is safe to rerun after any pull
 7. `scripts/agent-tools` — refresh the bundled [Sentry CLI](#sentry-cli-macos) and Google Workspace CLI skills on macOS and install missing Playwright tooling, Plannotator, OpenHack, the `global_skills` set, and the Codex ponytail plugin
@@ -65,7 +65,8 @@ with `gsettings set`, one non-default key per line; find a key with
 Versions: Nix packages are pinned by `nix/flake.lock` and the modules'
 JSON files. npm OMP plugins are pinned
 in `omp/plugins.txt`. `scripts/omp-plugins` reinstalls the declared version
-on drift, so it can downgrade. Everything else setup installs
+on drift, so it can downgrade. Blood pins the initial install only.
+Everything else setup installs
 (Homebrew formulae and casks, Claude Code (apt) and Codex (npm) on Linux, OMP marketplace plugins, OMP and other
 upstream installers, `skills@latest`) tracks latest by design, so a rerun
 months apart can produce newer tools than the last machine. Pin one only after
@@ -553,6 +554,20 @@ cannot create an infinite rewrite loop.
 This is an agent-runtime check, not a git hook. The Codex hooks feature is
 enabled in `codex/config.toml`. After `codex/hooks.json` changes, open `/hooks`
 in Codex and trust the updated definition before relying on it.
+
+### Blood (macOS)
+
+On Apple Silicon with macOS 15+ and Xcode Command Line Tools, run
+`./scripts/blood-setup` to install [Blood](https://github.com/anomalyco/blood)
+and its official skill without running the full setup. The first install uses
+0.0.24 because pre-alpha releases can break compatibility. Rerunning setup
+keeps the current default and restores missing links. An existing personal
+`blood` skill is left in place with a warning. A conflicting `~/.local/bin/blood`
+stops setup so the command cannot silently run a different compiler.
+
+`~/.local/bin/blood` runs the compiler in `~/.blood`. OMP, Claude Code,
+Codex and Copilot use the skill bundled with the default toolchain. Restart
+open sessions to pick it up. Use `blood update` to upgrade both manually.
 
 ### Sentry CLI (macOS)
 
@@ -1484,7 +1499,8 @@ rerun the command. Open a new shell or agent session to load updated settings.
 This command does not schedule updates or upgrade installed tools.
 
 `update-tools` (`scripts/update-tools`, linked into `~/.local/bin` by
-`scripts/link`) updates every machine-global tool in one pass:
+`scripts/link`) updates machine-global tools in one pass. [Blood](#blood-macos)
+is a manual upgrade because its pre-alpha releases can break compatibility.
 
 1. Homebrew formulae and casks (`--greedy`) with install cleanup deferred, or
    `omp update`, verified `ax` binary update, and an apt `claude-code` upgrade
@@ -1760,6 +1776,8 @@ duplicate silently shadows the brew copy and forks behavior.
   `update-tools` updates it with `bun upgrade`. Do not add Bun back
   to Nix or Homebrew.
 - **Bun global** (`scripts/pi-setup`) — install and update the [Pi CLI](#pi) directly from npm on macOS and Linux.
+- **[Blood on macOS](#blood-macos)** (`scripts/blood-setup`) — the official
+  toolchain supplies both the compiler and the agent skill.
 - **Upstream CLIs on macOS** (`scripts/cli-setup`) — Bun installs `portless`,
   `@google/gemini-cli`, `opensrc` and `ctx7` globally. The shared `opensrc` skill
   retrieves public dependency source; `context7` queries documentation only
