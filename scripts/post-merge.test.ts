@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -72,4 +73,25 @@ test.each<[string, string[], string]>([
   }
   // The pull ends by showing where the checkout stands.
   expect(result.stderr.toString()).toMatch(/post-merge: git status --short --branch\n## /);
+});
+
+test("pulling root dependencies installs the locked tool without running lifecycle scripts", () => {
+  const { repo, sh } = setupRepo();
+  const home = dirname(repo);
+  mkdirSync(join(home, ".bun/bin"), { recursive: true });
+  symlinkSync(process.execPath, join(home, ".bun/bin/bun"));
+  mkdirSync(join(repo, "local-tool"));
+  writeFileSync(join(repo, "local-tool/package.json"), JSON.stringify({ name: "local-tool", version: "1.0.0" }));
+  writeFileSync(
+    join(repo, "package.json"),
+    JSON.stringify({ dependencies: { "local-tool": "file:./local-tool" }, scripts: { postinstall: "touch ran" } }),
+  );
+  expect(sh('"$HOME/.bun/bin/bun" install --lockfile-only --ignore-scripts').exitCode).toBe(0);
+  expect(
+    sh("git update-ref ORIG_HEAD HEAD && git add package.json bun.lock local-tool && git commit -qm deps --no-verify")
+      .exitCode,
+  ).toBe(0);
+  expect(sh("./git/hooks/post-merge").exitCode).toBe(0);
+  expect(existsSync(join(repo, "node_modules/local-tool/package.json"))).toBe(true);
+  expect(existsSync(join(repo, "ran"))).toBe(false);
 });

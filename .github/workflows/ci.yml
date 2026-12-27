@@ -130,6 +130,9 @@ jobs:
       - name: bun test
         run: bun test ./scripts/*.test.ts ./omp/tests/*.test.ts
 
+      - name: Impeccable detector
+        run: bash scripts/design-check.test.sh
+
       - name: python skill tests
         run: |
           shopt -s nullglob

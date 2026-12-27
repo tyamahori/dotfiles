@@ -13,6 +13,11 @@ if grep -qE '^(agents|antigravity|claude|codex|copilot|dotfiles|ghostty|git|herd
 	echo "post-merge: managed placement changed; running scripts/link" >&2
 	"$repo_root/scripts/link" || echo "post-merge: scripts/link failed (exit $?)" >&2
 fi
+if grep -qxE 'package\.json|bun\.lock' <<<"$changed"; then
+	echo "post-merge: refreshing locked script dependencies (including Impeccable)" >&2
+	"$HOME/.bun/bin/bun" install --frozen-lockfile --ignore-scripts --cwd "$repo_root" ||
+		echo "post-merge: bun install failed (exit $?); rerun scripts/nix-setup" >&2
+fi
 if grep -qx 'scripts/agent-tools' <<<"$changed"; then
 	echo "post-merge: scripts/agent-tools changed; running it" >&2
 	"$repo_root/scripts/agent-tools" || echo "post-merge: scripts/agent-tools failed (exit $?)" >&2

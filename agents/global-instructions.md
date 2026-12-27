@@ -101,10 +101,10 @@ the criteria.
 - Any browser action: `browser-verify`.
 - Dockerized projects, container-only failures, a `*.local` domain that
   stops resolving, or work inside a `devvm` project VM: `orbstack-dev`.
-- Standalone diagrams, UI screens, PPTX and HTML a person reads (Artifacts,
-  reports, slides): before picking a skill or a stack, read
-  `$HOME/dotfiles/docs/design-skills.md`. Diagrams inside Markdown are
-  Mermaid.
+- UI, standalone diagrams, slides (incl. PPTX) and HTML (incl. Artifacts):
+  read `$HOME/dotfiles/docs/design-skills.md` before choosing skills, stack
+  or layout. Follow its visual review and Impeccable checks. Use Mermaid
+  in Markdown.
 - Posting a review to a PR: `github-pr-review`; comments on your own PR:
   `github-pr-respond`.
 - Long, unattended, or fully handed-over work the user reviews later:

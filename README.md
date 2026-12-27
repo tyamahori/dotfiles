@@ -138,7 +138,8 @@ Pass Biome file paths only, never `.` or a directory: it follows symlinks out
 of the repository (scratch links into `$HOME`) and rewrites what it finds there.
 The post-merge hook
 runs `scripts/link` when a pull changes a managed placement (the path list is
-in `git/hooks/post-merge`), reruns
+in `git/hooks/post-merge`), refreshes root Bun dependencies without lifecycle
+scripts when `package.json` or `bun.lock` changes, reruns
 `scripts/agent-tools` when it changes, and says when running OMP sessions need
 a restart or Codex needs the changed `codex/hooks.json` trusted in `/hooks`.
 
@@ -596,6 +597,15 @@ daily workflow, host wiring, verification commands, and anti-"AIっぽさ" rules
 are in [`docs/diagram-workflow.md`](docs/diagram-workflow.md). Which design
 skill handles new screens, existing app screens (`unslop`), and reading
 documents is in [`docs/design-skills.md`](docs/design-skills.md).
+
+On macOS and Ubuntu, `scripts/nix-setup` installs the locked
+[Impeccable](https://github.com/pbakaus/impeccable) CLI. Agents check changed
+web UI from the target project with
+`"$HOME/dotfiles/node_modules/.bin/impeccable" detect ./path/to/component.tsx`
+and inspect the rendered page. See the design guide for viewport checks and
+how to handle findings. No global Impeccable skill or provider hook is needed.
+After a manual checkout, run `bun install --frozen-lockfile --ignore-scripts`
+in dotfiles and `bash scripts/design-check.test.sh` to verify the detector.
 
 ### Japanese prose review
 
