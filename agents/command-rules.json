@@ -91,6 +91,11 @@
           "nextArgPattern": "^(?:update|upgrade|up)$",
           "anyArgPattern": "^(?:-g|--global)$"
         },
+        {
+          "executables": ["npm", "pnpm", "bun"],
+          "nextArgPattern": "^(?:-g|--global)$",
+          "anyArgPattern": "^(?:update|upgrade|up)$"
+        },
         { "executables": ["bun"], "subcommand": "upgrade" },
         { "executables": ["uv"], "subcommand": "tool upgrade" },
         { "executables": ["nix"], "subcommand": "profile upgrade" },
@@ -211,6 +216,7 @@
       "commands": [
         { "executables": ["brew"], "nextArgPattern": "^(?:install|reinstall)$" },
         { "executables": ["npm", "pnpm", "bun"], "nextArgPattern": "^(?:install|i|add)$", "anyArgPattern": "^(?:-g|--global)$" },
+        { "executables": ["npm", "pnpm", "bun"], "nextArgPattern": "^(?:-g|--global)$", "anyArgPattern": "^(?:install|i|add)$" },
         { "executables": ["yarn"], "subcommand": "global" },
         { "executables": ["pip", "pip3", "pipx", "gem", "cargo", "go"], "subcommand": "install" },
         { "executables": ["uv"], "subcommand": "tool", "anyArgPattern": "^install$" },

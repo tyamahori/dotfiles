@@ -221,6 +221,8 @@ test("upgrades of machine-global tools go through update-tools; project dependen
   which.mockReturnValue("/available/update-tools");
   for (const command of [
     "npm update -g",
+    "npm -g update",
+    "bun --global upgrade typescript",
     "pnpm up --global typescript",
     "bun update -g",
     "bun upgrade",
@@ -238,6 +240,8 @@ test("upgrades of machine-global tools go through update-tools; project dependen
     "uv tool list",
     "nix profile list",
     "omp plugin upgrade",
+    "npm -g ls",
+    "npm --prefix web update",
     "echo 'bun upgrade'",
   ]) {
     expect(denyCommand(command, "claude")).toBeUndefined();
@@ -360,6 +364,7 @@ test("global installs are denied; project-local installs and owner scripts stay 
   for (const command of [
     "brew install pict",
     "npm i -g typescript",
+    "npm -g install typescript",
     "pnpm add --global x",
     "pip install requests",
     "go install golang.org/x/tools/gopls@latest",

@@ -490,3 +490,33 @@ test("the agent-eval guide lists the summary columns, record fields and comparis
   const version = /export const SCHEMA_VERSION = (\d+);/.exec(core)?.[1];
   expect(guide).toContain(`バージョン${version}から\`totalTokens\``);
 });
+
+// The guides quote what devvm prints so a reader can match a line on screen to its row.
+// A label renamed in the script would leave the row describing a line that never appears.
+test("docs/devvm.md's troubleshooting rows and quoted status lines are ones devvm prints", () => {
+  const guide = read("docs/devvm.md");
+  const doctor = read("scripts/devvm-doctor");
+  const printed = new Set([
+    ...[...doctor.matchAll(/^\s*check '([^']+)'/gm)].map((match) => match[1]),
+    // `check "$client …"` runs once per client its loop names.
+    ...[...doctor.matchAll(/for client in ([a-z ]+); do\n\s*(?:.*\n)*?\s*check "\$client ([^"]+)"/g)].flatMap((match) =>
+      match[1].split(" ").map((client) => `${client} ${match[2]}`),
+    ),
+    ...[...(doctor + read("scripts/devvm")).matchAll(/echo 'FAIL ([^':]+)/g)].map((match) => match[1]),
+  ]);
+  const rows = [...guide.matchAll(/`FAIL ([^`]+)`/g)].map((match) => match[1]);
+  expect(rows.length).toBeGreaterThan(5);
+  expect(rows.filter((label) => !printed.has(label))).toEqual([]);
+
+  const omp = read("scripts/devvm-omp.ts");
+  expect(omp).toContain("OMP Gateway: ${");
+  const statuses = [...guide.matchAll(/`(Grok usage only|OMP Gateway: [a-z]+)` と表示/g)].map((match) => match[1]);
+  expect(statuses.length).toBe(2);
+  for (const status of statuses) expect(omp).toContain(status.replace(/^OMP Gateway: /, ""));
+});
+
+test("README states the Blood version blood-setup installs first", () => {
+  const version = /^\tversion=(\d+\.\d+\.\d+)$/m.exec(read("scripts/blood-setup"))?.[1];
+  expect(version).toBeDefined();
+  expect(read("README.md")).toContain(`The first install uses\n${version} because`);
+});
