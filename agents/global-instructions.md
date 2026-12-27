@@ -72,10 +72,6 @@ findings are hypotheses until a run or cited source settles them. Each change ge
 independent review. Rerun only the checks for adopted findings; new findings
 below high become follow-ups, not another round (measured).
 
-Trusted roots: run `php-check` (PHP) and `ts-js-check` (TS/JS) per
-`~/dotfiles/README.md`: `--changed` after coding, `--staged` on the exact
-candidate before commit. No auto-fix.
-
 ## Per-project personal rules
 
 `AGENTS.local.md` at a repository root holds my personal rules for that
