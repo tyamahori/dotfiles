@@ -70,7 +70,14 @@ repository definition instead of replacing it.
 | --- | --- | --- |
 | Vendor apt | Chrome stable, 1Password | `update-tools --ubuntu-desktop` |
 | Ubuntu archive | Ghostty, IBus Mozc, GNOME Extension Manager, Sushi (Space to preview in Files) | `update-tools --ubuntu-desktop` |
+| [Sheprd releases](https://github.com/sheprd-labs/sheprd/releases) | Sheprd GUI in `~/.local/opt/sheprd` | `update-tools` or `update-tools --ubuntu-desktop` |
 | Snap | Firefox, Chromium, Discord (Snapcrafters) | snapd automatic refresh |
+
+Sheprd uses the stable Ubuntu package without installing it system-wide.
+Desktop setup installs its runtime libraries and clipboard tools through apt.
+Run `./scripts/sheprd-linux` to install or update just the GUI if those
+dependencies are present. It checks the release SHA-256 before switching
+versions. Reopen Sheprd after an update; existing Herdr sessions keep running.
 
 Run `./scripts/ubuntu-desktop check` without sudo to check sources, keys and
 installed apps, and report overlapping Nix and Flatpak copies. It does not
@@ -1583,9 +1590,10 @@ This command does not schedule updates or upgrade installed tools.
 
 `update-tools` (`scripts/update-tools`, linked into `~/.local/bin` by
 `scripts/link`) updates machine-global tools in one pass.
-`update-tools --ubuntu-desktop` runs only the workstation apt update and
-desktop checks. It never publishes Nix changes. Ordinary runs do not request
-sudo for desktop apps.
+`update-tools --ubuntu-desktop` runs only the workstation apt update,
+Sheprd update and desktop checks. It never publishes Nix changes.
+Ordinary runs update an existing user-local Sheprd without sudo and skip
+it on machines where it was never installed.
 
 1. Homebrew formulae and casks (`--greedy`) with install cleanup deferred, or
    `omp update` and a verified native update for `ax` on Linux.

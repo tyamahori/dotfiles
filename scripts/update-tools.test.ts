@@ -332,6 +332,17 @@ if [[ $1 == */nix-releases.ts ]]; then command -v go >>"$HOME/releases"; fi`,
   return { home, profile, run };
 }
 
+test("plain update-tools updates only an installed Linux Sheprd and reports failures", () => {
+  const { home, run } = sandbox();
+  stub(join(home, "scripts/sheprd-linux"), "[[ $* == update ]] && exit 8; exit 2");
+  expect(run("Linux", "none").exitCode).toBe(0);
+  const dir = join(home, ".local/opt/sheprd/bin");
+  mkdirSync(dir, { recursive: true });
+  stub(join(dir, "sheprd"), "exit 0");
+  expect(run("Linux", "none").exitCode).toBe(8);
+  expect(run("Darwin", "none").exitCode).toBe(0);
+});
+
 test("desktop updates return their own failure without starting a global update", () => {
   const { home, bin } = sandbox();
   stub(join(home, "scripts/ubuntu-desktop"), "[[ $* == update ]] && exit 8; exit 2");

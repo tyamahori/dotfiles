@@ -8,6 +8,11 @@ const root = mkdtempSync(join(tmpdir(), "ubuntu-desktop-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 const policyHash = createHash("sha256").update("policy").digest("hex");
 
+test.skipIf(process.platform !== "linux" || process.arch !== "x64")("Sheprd package updates and recovery", () => {
+  const result = Bun.spawnSync(["bash", join(import.meta.dir, "sheprd-linux.test.sh")]);
+  expect(result.exitCode, result.stderr.toString()).toBe(0);
+});
+
 function desktop() {
   const home = mkdtempSync(join(root, "host-"));
   const file = (name: string) => join(home, name);
@@ -21,6 +26,7 @@ function desktop() {
     .replace("c0c148807d8dc588750a9cc512c7243ed10a9cfd5519a5a6f0a038ad66a19c39", policyHash);
   writeFileSync(file("desktop"), script);
   const stubs = {
+    "sheprd-linux": 'echo "$1" >"$HOME/sheprd-mode"; if [[ $FAIL == sheprd ]]; then exit 7; fi',
     dpkg: "echo amd64",
     ...(process.platform === "darwin" ? { sha256sum: 'exec shasum -a 256 "$@"' } : {}),
     "dpkg-query": '[[ $3 != "$MISSING" ]] && echo installed',
@@ -58,6 +64,7 @@ test("only setup enables the official 1Password source; checks are read-only and
   const { run, source, file } = desktop();
   const first = run("install", { MISSING: "discord" });
   expect(first.code, first.err).toBe(0);
+  expect(readFileSync(file("sheprd-mode"), "utf8")).toBe("install\n");
   expect(readFileSync(file("usr/share/keyrings/google-chrome.gpg"), "utf8").trim()).toBe(
     "EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796",
   );
@@ -75,11 +82,15 @@ test("only setup enables the official 1Password source; checks are read-only and
   expect(repair.calls).not.toContain("snap install");
   const check = run("check");
   expect(check).toMatchObject({ code: 0, calls: "" });
+  expect(readFileSync(file("sheprd-mode"), "utf8")).toBe("check\n");
   expect(check.err).toContain("Chrome also installed via Flatpak");
   expect(run("update", { FAIL: "update" })).toMatchObject({ code: 1, calls: "apt-get update --error-on=any\n" });
+  expect(run("update", { FAIL: "sheprd" }).code).toBe(7);
   const updated = run("update");
+  expect(updated.code, updated.err).toBe(0);
+  expect(readFileSync(file("sheprd-mode"), "utf8")).toBe("update\n");
   expect(updated.calls).toBe(
-    "apt-get update --error-on=any\napt-get install --no-remove google-chrome-stable 1password ghostty ibus-mozc gnome-shell-extension-manager gnome-sushi\n",
+    "apt-get update --error-on=any\napt-get install --no-remove google-chrome-stable 1password ghostty ibus-mozc gnome-shell-extension-manager gnome-sushi desktop-file-utils libwebkit2gtk-4.1-0 libvulkan1 wl-clipboard xclip\n",
   );
 });
 

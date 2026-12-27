@@ -106,6 +106,10 @@ if ! $macos; then
 	run "$here/grok-linux"
 	run "$here/kiro-linux"
 	run "$here/claude-linux"
+	# Only explicit desktop setup opts into the user-local GUI.
+	if [[ -x $HOME/.local/opt/sheprd/bin/sheprd ]]; then
+		run "$here/sheprd-linux" update
+	fi
 fi
 
 # Run global CLI updates outside any project's pinned runtime.

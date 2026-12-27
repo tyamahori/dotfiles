@@ -1,0 +1,146 @@
+#!/bin/bash
+# Ubuntu desktop only. Keep the GUI and its companion binaries together.
+set -euo pipefail
+export LC_ALL=C
+
+die() { echo "sheprd-linux: $*" >&2; exit 1; }
+mode=${1-install}
+[[ $# -le 1 && $mode =~ ^(install|update|check)$ ]] || die 'usage: sheprd-linux [install|update|check]'
+[[ $(dpkg --print-architecture) == amd64 ]] || die 'requires Ubuntu amd64'
+root=$HOME/.local/opt/sheprd
+bin=$HOME/.local/bin
+data=${XDG_DATA_HOME:-$HOME/.local/share}
+desktop=org.sheprd.Sheprd.desktop
+icon=icons/hicolor/scalable/apps/sheprd.svg
+apps=$data/applications
+commands=(sheprd sheprd-acp sheprd-automate sheprd-nearby sheprd-notify sheprd-remote-control)
+
+if [[ $mode != check ]]; then
+	mkdir -p "${root%/*}"
+	exec 8>"$root.lock"
+	flock -n 8 || die 'another installation is running'
+fi
+# Keep independent installs and custom launchers out of the managed tree.
+if [[ -e $root || -L $root ]]; then
+	[[ -d $root && ! -L $root && -f $root/share/applications/$desktop ]] || die "review existing $root"
+elif command -v sheprd >/dev/null; then
+	die 'review existing Sheprd installation before installing another copy'
+fi
+missing=()
+link() {
+	local source=$1 target=$2
+	if [[ -L $target ]]; then
+		[[ $(readlink "$target") == "$source" ]] || die "review existing $target"
+	elif [[ -e $target ]]; then
+		die "review existing $target"
+	elif [[ $mode == check ]]; then
+		die "missing $target"
+	else
+		missing+=("$source" "$target")
+	fi
+}
+check_payload() {
+	local cmd
+	for cmd in "${commands[@]}" herdr-core; do
+		[[ -f $1/bin/$cmd && -x $1/bin/$cmd ]] || die "missing executable: $cmd"
+	done
+	[[ -s $1/share/$icon && -s $1/share/applications/$desktop ]] || die 'missing desktop resources'
+}
+for cmd in "${commands[@]}"; do link "$root/bin/$cmd" "$bin/$cmd"; done
+link "$root/share/$icon" "$data/$icon"
+if [[ $mode == check ]]; then
+	check_payload "$root"
+	[[ -s $root/.version ]] || die 'run scripts/sheprd-linux to register the installation'
+	desktop-file-validate "$apps/$desktop"
+	grep -Fxq "Exec=$bin/sheprd %u" "$apps/$desktop" || die 'unexpected desktop launcher'
+	echo "Sheprd $(<"$root/.version")"
+	exit 0
+fi
+
+export PATH="$PATH:$HOME/.local/state/nix/profiles/dotfiles/bin"
+mkdir -p "$bin" "$apps" "$data/${icon%/*}"
+stage=$(mktemp -d "${root%/*}/.sheprd.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+cd "$stage"
+fetch() {
+	curl -q -fsSL --proto '=https' --proto-redir '=https' --max-time 300 --max-filesize "${3:-2097152}" -o "$2" "$1"
+}
+fetch https://api.github.com/repos/sheprd-labs/sheprd/releases/latest release.json
+tag=$(jq -er 'select(.draft == false and .prerelease == false) | .tag_name' release.json)
+[[ $tag =~ ^v[0-9]{8}\.[0-9]+$ ]] || die 'invalid stable release tag'
+version=${tag#v}
+asset=Sheprd-$version-x86_64-unknown-linux-gnu.deb
+sha=$(jq -er --arg name "$asset" '.assets[] | select(.name == $name) | .digest' release.json)
+[[ $sha =~ ^sha256:[0-9a-f]{64}$ ]] || die 'invalid release checksum'
+previous=''
+if [[ -f $root/.version ]]; then
+	previous=$(<"$root/.version")
+	[[ $previous =~ ^[0-9]{8}\.[0-9]+$ ]] || die 'invalid installed version'
+	dpkg --compare-versions "$previous" le "$version" || die "refusing downgrade to $version"
+fi
+payload=$root
+if [[ $previous != "$version" ]]; then
+	fetch "https://github.com/sheprd-labs/sheprd/releases/download/$tag/$asset" sheprd.deb 536870912
+	printf '%s  sheprd.deb\n' "${sha#sha256:}" | sha256sum -c -
+	[[ $(dpkg-deb -f sheprd.deb Architecture) == amd64 && $(dpkg-deb -f sheprd.deb Version) == "$version"-* ]] || die 'unexpected package version or architecture'
+	dpkg-deb -x sheprd.deb package
+	payload=$stage/package/usr
+	printf '%s\n' "$version" >"$payload/.version"
+fi
+check_payload "$payload"
+render() {
+	desktop-file-install --dir="$1" --set-key=Exec --set-value="$bin/sheprd %u" "$2/share/applications/$desktop"
+}
+if [[ -L $apps/$desktop ]]; then
+	[[ $(readlink "$apps/$desktop") == "$root/$desktop" ]] || die "review existing $apps/$desktop"
+fi
+if [[ -d $root ]]; then
+	mkdir previous
+	render "$stage/previous" "$root"
+	for entry in "$apps/$desktop" "$root/$desktop"; do
+		if [[ -e $entry ]]; then
+			cmp -s "previous/$desktop" "$entry" || die "review existing $entry"
+		fi
+	done
+elif [[ -e $apps/$desktop ]]; then
+	die "review existing $apps/$desktop"
+fi
+# An unversioned manual copy has no reliable downgrade boundary.
+if [[ -d $root && -z $previous ]]; then
+	for cmd in "${commands[@]}" herdr-core; do
+		cmp -s "$root/bin/$cmd" "$payload/bin/$cmd" || die "unregistered $cmd differs from release $version"
+	done
+	check_payload "$root"
+	ln -T "$payload/.version" "$root/.version"
+	payload=$root
+fi
+# The launcher follows the same atomic switch as the executables and icon.
+if [[ -d $root && ! -e $root/$desktop ]]; then
+	ln -T "previous/$desktop" "$root/$desktop"
+fi
+if [[ $payload != "$root" ]]; then
+	render "$payload" "$payload"
+fi
+for ((i = 0; i < ${#missing[@]}; i += 2)); do
+	ln -sT "${missing[i]}" "${missing[i + 1]}"
+done
+if [[ ! -L $apps/$desktop ]]; then
+	ln -sfT "$root/$desktop" "$apps/$desktop"
+fi
+if [[ $payload != "$root" ]]; then
+	if [[ -d $root ]]; then
+		# Keep only the private clipboard helpers from the manual install.
+		for extra in bin/{wl-copy,wl-paste,xclip} share/doc/{wl-clipboard,xclip}; do
+			if [[ -e $root/$extra && ! -e $payload/$extra ]]; then
+				(cd "$root" && cp -al --parents "$extra" "$payload/")
+			fi
+		done
+		mv -T --exchange --no-copy "$payload" "$root"
+	else
+		mv -T "$payload" "$root"
+	fi
+	echo "Sheprd $version installed; reopen Sheprd to use the new version"
+else
+	echo "Sheprd $version is current"
+fi
+update-desktop-database "$apps"

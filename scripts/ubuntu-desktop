@@ -21,7 +21,8 @@ if [[ $mode == mac ]]; then
 	exec nix build --profile "$profile" --no-link --no-update-lock-file "path:$root/nix#ubuntu-mac"
 fi
 
-packages=(google-chrome-stable 1password ghostty ibus-mozc gnome-shell-extension-manager gnome-sushi)
+packages=(google-chrome-stable 1password ghostty ibus-mozc gnome-shell-extension-manager gnome-sushi
+	desktop-file-utils libwebkit2gtk-4.1-0 libvulkan1 wl-clipboard xclip)
 snaps=(firefox chromium discord)
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
@@ -118,4 +119,5 @@ for cli in act devbox direnv gh git task php vim; do
 		echo "ubuntu-desktop: $cli also installed in the personal Nix profile" >&2
 	fi
 done
+"$(dirname -- "${BASH_SOURCE[0]}")/sheprd-linux" "$mode"
 echo "Ubuntu desktop: APT (${packages[*]}); Snap (${snaps[*]})"
