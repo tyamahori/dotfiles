@@ -9,12 +9,10 @@
 // 1. Codex 週次枠（openai-codex:primary）の残量が20%以下になったら通知する。
 //    切替はしない: omp 本体の usage-aware fallback が
 //    retry.fallbackChains（openai-codex/* → anthropic）で退避する。
-// 2. 各 pool の使用率を editor 下の widget に常時表示する。Claude は組織ごとに
+// 2. 各 pool の残量を editor 下の widget に常時表示する。Claude は組織ごとに
 //    personal / team の行に分け、その後に Codex 週次枠、Grok 週次クレジット、
-//    agy（Antigravity CLI）の Gemini / Claude・GPT 枠を1行ずつ置く。ラベルは
-//    Symbols Nerd Font（~/.Brewfile）の cod-claude / cod-openai / fa-google
-//    アイコンで、Claude の組織は fa-user（personal）/ fa-users（team）で区別する。
-//    xAI のグリフは Nerd Font に無いので Grok は 𝕏。
+//    Google AI（Ultra と agy）の枠を1行ずつ置く。
+//    アイコンとサービス名は Starship のプロンプトに揃える。
 //    データ源は agent.db の最新 usage snapshot で、更新は session_start と
 //    チェック周期（5分毎）に揃う。
 // 2b. omp 本体に agy の usage provider が無いので、antigravity-cli に登録して補う。
@@ -261,16 +259,17 @@ function formatReset(resetsAt: number | null): string {
   return `${Math.round(hours / 24)}d`;
 }
 
-function coloredPct(pct: number): string {
-  if (pct >= 100 - USAGE_RESERVE_PCT) return `\x1b[31m${pct}%\x1b[39m`;
-  if (pct >= 50) return `\x1b[33m${pct}%\x1b[39m`;
-  return `${pct}%`;
+function coloredPct(used: number): string {
+  const left = 100 - Math.round(used);
+  if (left <= USAGE_RESERVE_PCT) return `\x1b[31m${left}%\x1b[39m`;
+  if (left <= 50) return `\x1b[33m${left}%\x1b[39m`;
+  return `${left}%`;
 }
 
 /** 同じ枠に複数組織があれば最も逼迫している値を `12%(3h)` の形で出す。 */
 function tightest(hits: UsageRow[]): string {
   const row = hits.reduce((a, b) => (b.pct > a.pct ? b : a), hits[0]);
-  return `${coloredPct(Math.round(row.pct))}\x1b[2m(${formatReset(row.resetsAt)})\x1b[22m`;
+  return `${coloredPct(row.pct)}\x1b[2m(${formatReset(row.resetsAt)})\x1b[22m`;
 }
 
 // プロンプトと同じ略号: F=モデル別7d(fable) A=全モデル7d S=5h。
@@ -288,12 +287,13 @@ const AGY_LIMITS: [string, string][] = [
   ["antigravity-cli:3p-5h", "C5"],
 ];
 
-// Antigravity アプリの内蔵端末では Nerd Font の私用領域が欠字になる。
-// Herdr ではアイコンが2セルに広がるため、直後に空白を2つ置く。
+// .zshrc と同じく Linux と Antigravity 内蔵端末では Nerd Font の欠字を避ける。
+// Herdr でロゴが2セルに広がっても名前と重ならないように空白を取る。
 const ICONS =
-  process.env.AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP === "1" && !process.env.TERM_PROGRAM
-    ? { claude: "✳", personal: " P", team: " T", codex: ">_", agy: "G" }
-    : { claude: "\uec82", personal: "  \uf007", team: "  \uf0c0", codex: "\uec81", agy: "\uf1a0" };
+  process.platform === "linux" ||
+  (process.env.AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP === "1" && !process.env.TERM_PROGRAM)
+    ? { claude: "✳", codex: ">_", agy: "✦" }
+    : { claude: "\uec82", codex: "\uec81 ", agy: "\uf1a0" };
 
 function limitParts(rows: UsageRow[], limits: [string, string][]): string[] {
   return limits.flatMap(([limitId, key]) => {
@@ -307,15 +307,18 @@ function claudeLine(rows: UsageRow[], kind: "personal" | "team"): string | null 
     rows.filter((r) => r.kind === kind),
     CLAUDE_LIMITS,
   );
-  return parts.length > 0 ? `\x1b[38;5;208m${ICONS.claude}\x1b[39m${ICONS[kind]}  ${parts.join(" ")}` : null;
+  const org = kind === "personal" ? "P" : "T";
+  return parts.length > 0 ? `\x1b[38;5;208m${ICONS.claude}  Claude ${org}\x1b[39m   left: ${parts.join(" ")}` : null;
 }
 
-function agyLine(rows: UsageRow[]): string | null {
+function googleLine(rows: UsageRow[]): string | null {
   const parts = limitParts(rows, AGY_LIMITS);
-  return parts.length > 0 ? `\x1b[34m${ICONS.agy}\x1b[39m  ${parts.join(" ")}` : null;
+  const ultra = rows.filter((row) => row.provider === "google-ai-ultra");
+  if (ultra.length) parts.unshift(`Ultra:${tightest(ultra)}`);
+  return parts.length > 0 ? `\x1b[34m${ICONS.agy}  Google AI\x1b[39m  left: ${parts.join(" ")}` : null;
 }
 
-/** 1アカウント1行の使用率。表示対象の枠が無ければ空配列。
+/** 1アカウント1行の残量。表示対象の枠が無ければ空配列。
  *  その端末の OMP にログインしていない組織の行は出さない。 */
 function buildUsageLines(rows: UsageRow[]): string[] {
   const lines = [claudeLine(rows, "personal"), claudeLine(rows, "team")];
@@ -323,18 +326,18 @@ function buildUsageLines(rows: UsageRow[]): string[] {
     rows.filter((r) => r.kind === "gateway"),
     CLAUDE_LIMITS,
   );
-  if (shared.length) lines.push(`\x1b[38;5;208m${ICONS.claude}\x1b[39m  Mac  ${shared.join(" ")}`);
+  if (shared.length) lines.push(`\x1b[38;5;208m${ICONS.claude}  Claude Mac\x1b[39m left: ${shared.join(" ")}`);
   // Codex の spark:* は補助枠で常時ほぼ0%のうえ意味が不明瞭なのでノイズとして省く。
   // guard の判定も primary（週次）だけを使っている。Grok は Build/API 別枠も
   // あるが、Sheprd の Weekly と同じ全体クレジット枠だけを出す。
   for (const [limitId, label] of [
-    ["openai-codex:primary", `\x1b[36m${ICONS.codex}\x1b[39m `],
-    ["xai-oauth:credits:1w", "\x1b[35m𝕏\x1b[39m "],
+    ["openai-codex:primary", `\x1b[36m${ICONS.codex} Codex    \x1b[39m`],
+    ["xai-oauth:credits:1w", "\x1b[35m𝕏  Grok     \x1b[39m"],
   ]) {
     const hits = rows.filter((r) => r.limitId.toLowerCase() === limitId);
-    if (hits.length > 0) lines.push(`${label} ${tightest(hits)}`);
+    if (hits.length > 0) lines.push(`${label}  left: ${tightest(hits)}`);
   }
-  lines.push(agyLine(rows));
+  lines.push(googleLine(rows));
   return lines.filter((line): line is string => line !== null);
 }
 
@@ -343,7 +346,8 @@ const WIDGET_KEY = "usage-summary";
 function updateWidget(ctx: Ctx | undefined, rows: UsageRow[]): void {
   if (!ctx?.hasUI || !ctx.ui?.setWidget) return;
   try {
-    const lines = buildUsageLines(rows);
+    // 使用率が NULL の枠を残り100%と表示しない。
+    const lines = buildUsageLines(rows.filter(({ pct }) => Number.isFinite(pct) && pct >= 0 && pct <= 100));
     ctx.ui.setWidget(WIDGET_KEY, lines.length > 0 ? lines : undefined, {
       placement: "belowEditor",
     });

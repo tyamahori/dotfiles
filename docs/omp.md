@@ -476,12 +476,14 @@ OMP は Google AI Ultra の全モデルで共有する月間枠の残量を取�
 Anthropic 側はモデル別枠（`anthropic:7d:fable` など）も本体が判定し、現在のモデルに対応する枠の残量で切り替えます。
 両方の pool が同時に 20% を切っていても、本体は `retry.fallbackChains` のとおりに切り替えます。メインを一方の pool に留めて、もう一方の残りを subagent 用に温存する処理はありません。
 `anthropic-usage-guard` extension は、Codex 週次枠 80% 到達の通知を担当します。
-同 extension は各 pool の使用率を editor 下の widget に常時表示します。Claude の personal・team（F=モデル別 7d、A=7d、S=5h）、Codex（週次枠）、Grok（週次クレジット。Sheprd の Weekly と同じ枠）、agy（G=Gemini 枠、C=Claude・GPT 枠、W=週次、5=5時間）を1行ずつ並べ、その端末でログインしていない組織の行は出しません。ラベルは Symbols Nerd Font の cod-claude（U+EC82）・cod-openai（U+EC81）・fa-google（U+F1A0、agy）アイコンで、Claude の組織は cod-claude の後ろの fa-user（U+F007、personal）・fa-users（U+F0C0、team）で区別します。Nerd Font に xAI のグリフが無いため Grok は `𝕏` です。
-Antigravity アプリの内蔵端末では Nerd Font のアイコンが表示されないため、widget は Claude の personal を `✳ P`、team を `✳ T`、Codex を `>_`、agy を `G` と表示します。
+同 extension は入力欄の下に各枠の残量を `left:` で表示します。残り50%以下は黄色、20%以下は赤です。Claude は個人（P）とチーム（T）で行を分け、その端末でログインしている組織だけを表示します。F はモデル別の7日枠、A は全モデルの7日枠、S は5時間枠です。
+続いて Codex の週次枠、Grok の週次クレジット（Sheprd の Weekly と同じ枠）、Google AI の枠を1行ずつ表示します。Google AI の行には Ultra の月間枠と agy の各枠が並びます。agy の G は Gemini、C は Claude・GPT、W は週次、5 は5時間を表します。
+
+アイコンとサービス名は通常のターミナルと同じです。Linux と Antigravity アプリの内蔵端末では、Nerd Font に依存しない `✳  Claude P`、`✳  Claude T`、`>_ Codex`、`𝕏  Grok`、`✦  Google AI` を使います。それ以外の端末では Claude、Codex、Google AI に Symbols Nerd Font のロゴを使います。
 OMP 本体には agy（`antigravity-cli`）の usage provider が無いため、同 extension が登録して補います。Google の非公開 API（`daily-cloudcode-pa.googleapis.com` の `retrieveUserQuotaSummary`）を使うので、API の仕様が変わると表示が消えることがあります。`omp usage --provider antigravity-cli` でも同じ値を確認できます。
 表示は Claude Code / Codex の GUI にある Usage 表示と同じ窓で、session_start と5分毎のチェックのたびに更新されます。
 Claude の全モデル共通の週次枠と Codex の週次枠がともに 98% 以上になると、ローカルの ollama で qwen が使える場合だけ退避します。Fable などのモデル別の枠だけを使い切っても、ローカルには退避しません。
-通知と退避は、ウィジェットに表示する整数に丸める前の使用率で判定します。利用履歴を読み取れない間はウィジェットを非表示にします。読み取りが復旧したときに同じ警告や退避を繰り返さないよう、直前の判定は維持します。
+残量は使用率を四捨五入してから100%から引きます。通知と退避は丸める前の使用率で判定します。利用履歴を読み取れない間はウィジェットを非表示にします。読み取りが復旧したときに同じ警告や退避を繰り返さないよう、直前の判定は維持します。
 現在の認証状態と quota はシェルで確認できます。
 
 ```bash
@@ -777,8 +779,7 @@ modelRoles:
 既定プロファイルで `/login` → Anthropic を 2 回実行し、ブラウザの同意画面でそれぞれチームの組織と個人の組織を選びます。
 同じメールアドレスでも組織ごとに別アカウントとして `~/.omp/agent/agent.db` に保存され、OMP が枠の残量を見て自動で選び分けます。
 Anthropic から Codex への退避も、OMP 本体がアカウントごとの残量を見て判定します。
-使用量の widget とプロンプトには、組織ごとの値が個別に表示されます。
-通常のターミナルでは、Starship のプロンプトに Claude（P は個人、T はチーム）、Codex、Grok、Google AI の**残量**を表示します。OMP の widget は使用率なので、使用率が 30% ならプロンプトには `left: 70%` と出ます。
+OMP の widget と通常のターミナルの Starship プロンプトには、Claude（P は個人、T はチーム）、Codex、Grok、Google AI の**残量**を表示します。使用率が 30% なら、どちらも `left: 70%` と出ます。
 Google AI の月間枠（`Ultra`）と agy の週次・5時間枠は別々に表示します。Grok と agy の記録が OMP にない場合、シェルは各 CLI にバックグラウンドで問い合わせます（[devvm](devvm.md) の Grok を除く）。`--` は残量を取得できていない状態です。
 その端末の OMP にログインしていない組織は表示されません。
 個人とチームは組織名で判定し、Anthropic 既定の `<メール>'s Organization` を個人、それ以外をチームとみなします。

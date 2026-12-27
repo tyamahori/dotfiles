@@ -48,6 +48,8 @@ async function loadUsageGuard(terminal: string): Promise<typeof usageGuard> {
 }
 
 const installUsageGuard = await loadUsageGuard("herdr");
+const codexLabel = process.platform === "linux" ? ">_ Codex" : "\uec81  Codex";
+const claudeIcon = process.platform === "linux" ? "✳" : "\uec82";
 
 type UsageRow = {
   provider: string;
@@ -225,16 +227,17 @@ test("a shared Grok week replaces old history without replacing local Codex or h
       writeFileSync(file, JSON.stringify([{ provider: "xai-oauth", fetchedAt, limits }]));
     process.env.HOME = fixtureDir;
     snapshot(now);
-    expect(await lines()).toEqual(["\uec81  3%(60m)", "𝕏  32%(60m)"]);
+    const codex = `${codexLabel}      left: 97%(60m)`;
+    expect(await lines()).toEqual([codex, "𝕏  Grok       left: 68%(60m)"]);
     snapshot(now - 301000);
-    expect(await lines()).toEqual(["\uec81  3%(60m)"]);
+    expect(await lines()).toEqual([codex]);
     rmSync(file);
-    expect(await lines()).toEqual(["\uec81  3%(60m)"]);
+    expect(await lines()).toEqual([codex]);
     const guest = new Database(fixtureDb);
     guest.run("INSERT INTO auth_credentials (provider, data) VALUES ('xai-oauth', '{}')");
     guest.close();
     snapshot(now);
-    expect(await lines()).toEqual(["\uec81  3%(60m)", "𝕏  90%(60m)"]);
+    expect(await lines()).toEqual([codex, "𝕏  Grok       left: 10%(60m)"]);
   } finally {
     if (home === undefined) delete process.env.HOME;
     else process.env.HOME = home;
@@ -245,7 +248,7 @@ test("a shared Grok week replaces old history without replacing local Codex or h
   }
 });
 
-test("shows one widget line per logged-in Claude organisation, then Codex, Grok and agy", async () => {
+test("shows remaining quota per Claude organisation, then Codex, Grok and Google AI", async () => {
   const guard = usageHarness(
     () => ({ provider: "anthropic", id: "claude-opus-5-5" }),
     () => undefined,
@@ -259,17 +262,18 @@ test("shows one widget line per logged-in Claude organisation, then Codex, Grok 
     { provider: "openai-codex", account: "codex", limitId: "openai-codex:primary", pct: 3 },
     { provider: "xai-oauth", account: "grok", limitId: "xai-oauth:product:grokbuild:1w", pct: 27 },
     { provider: "xai-oauth", account: "grok", limitId: "xai-oauth:credits:1w", pct: 32 },
+    { provider: "google-ai-ultra", account: "ultra", limitId: "monthly", pct: 44 },
     { provider: "antigravity-cli", account: "agy", limitId: "antigravity-cli:gemini-5h", pct: 51 },
     { provider: "antigravity-cli", account: "agy", limitId: "antigravity-cli:3p-weekly", pct: 0, resetsAt: null },
   ]);
   await guard.sessionStart();
   const lines = (guard.widgets.at(-1) ?? []).map(stripVTControlCharacters);
   expect(lines).toEqual([
-    "\uec82  \uf007  A:10%(60m)",
-    "\uec82  \uf0c0  A:60%(60m)",
-    "\uec81  3%(60m)",
-    "𝕏  32%(60m)",
-    "\uf1a0  G5:51%(60m) CW:0%(-)",
+    `${claudeIcon}  Claude P   left: A:90%(60m)`,
+    `${claudeIcon}  Claude T   left: A:40%(60m)`,
+    `${codexLabel}      left: 97%(60m)`,
+    "𝕏  Grok       left: 68%(60m)",
+    `${process.platform === "linux" ? "✦" : "\uf1a0"}  Google AI  left: Ultra:56%(60m) G5:49%(60m) CW:100%(-)`,
   ]);
 
   const antigravity = usageHarness(
@@ -279,11 +283,11 @@ test("shows one widget line per logged-in Claude organisation, then Codex, Grok 
   );
   await antigravity.sessionStart();
   expect(antigravity.widgets.at(-1)?.map(stripVTControlCharacters)).toEqual([
-    "✳ P  A:10%(60m)",
-    "✳ T  A:60%(60m)",
-    ">_  3%(60m)",
-    "𝕏  32%(60m)",
-    "G  G5:51%(60m) CW:0%(-)",
+    "✳  Claude P   left: A:90%(60m)",
+    "✳  Claude T   left: A:40%(60m)",
+    ">_ Codex      left: 97%(60m)",
+    "𝕏  Grok       left: 68%(60m)",
+    "✦  Google AI  left: Ultra:56%(60m) G5:49%(60m) CW:100%(-)",
   ]);
 });
 
@@ -387,7 +391,26 @@ test("shows each pool's newest usage sample, not an older higher one", async () 
   ]);
   await guard.sessionStart();
   const lines = (guard.widgets.at(-1) ?? []).map(stripVTControlCharacters);
-  expect(lines).toEqual(["\uec82  \uf007  A:10%(60m)"]);
+  expect(lines).toEqual([`${claudeIcon}  Claude P   left: A:90%(60m)`]);
+});
+
+test("colors remaining quota after rounding usage, including empty and full pools", async () => {
+  const guard = usageHarness(
+    () => ({}),
+    () => undefined,
+  );
+  for (const [pct, expected] of [
+    [0, "100%"],
+    [49, "51%"],
+    [49.5, "\x1b[33m50%\x1b[39m"],
+    [79, "\x1b[33m21%\x1b[39m"],
+    [80, "\x1b[31m20%\x1b[39m"],
+    [100, "\x1b[31m0%\x1b[39m"],
+  ] as const) {
+    seedUsage([{ provider: "openai-codex", limitId: "openai-codex:primary", pct }]);
+    await guard.sessionStart();
+    expect(guard.widgets.at(-1)?.[0]).toContain(`left: ${expected}`);
+  }
 });
 
 test("warns about the Codex weekly pool once each time it crosses the reserve line", async () => {
@@ -468,7 +491,7 @@ test.each([80, 98])(
       expect(guard.notifications, `${pct}%`).toHaveLength(Number(pct >= 80) + Number(pct >= 98));
       expect(guard.selected, `${pct}%`).toEqual(pct >= 98 ? [local] : []);
       const codexLine = stripVTControlCharacters(guard.widgets[0][1]);
-      expect(codexLine).toContain(`${Math.round(pct)}%`);
+      expect(codexLine).toContain(`left: ${100 - Math.round(pct)}%`);
     }
   },
 );
