@@ -958,10 +958,18 @@ at `~/.gemini/config/plugins/dotfiles`); OMP uses extensions in
   checks, review and merge state; `pr-comments 123` for unresolved threads
   with replies and the PR conversation; `pr-failures 123` for failed checks
   and failed-step logs from GitHub Actions; `pr-wait 123` to return the
-  status when the head, CI conclusion, reviews, comments or open threads
-  change. Closed and merged PRs return immediately. Append `-R owner/repo`
-  for another repository, then `--interval 60` to change the wait interval
-  (default 300 seconds). Each prints JSON; a nonzero exit means retrieval
+  status when the head, CI conclusion, reviews, comments, open threads or
+  draft state change, or a merge conflict appears. Closed and merged PRs
+  return immediately. On github.com, `pr-wait` uses `gh event listen` to
+  create or reuse a 24-hour subscription and rechecks the PR on connection
+  and notification. It also checks periodically for missed events and
+  thread replies, and uses only periodic checks if events are unavailable.
+  Append `-R owner/repo` for another repository. Use `pr-wait 123 --ci`
+  when you expect CI: it follows the latest head until CI finishes or the
+  PR closes, including when already finished. Check `ci` for success, not
+  the exit code. Put `--interval 60` last to change the periodic check
+  interval (default 300 seconds).
+  Each prints JSON; a nonzero exit means retrieval
   failed. A null CI state or log means no result is available. Cancelled
   and stale checks are not failed jobs; use `ci` for the overall result.
   For long logs, `log` and `tail` are excerpts with `omittedBytes` removed.

@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 
 const repo = "acme/2048";
 const target = ["7", "-R", repo];
+const url = `https://github.com/${repo}/pull/7`;
 const page = (nodes: unknown[], endCursor: string | null = null) => ({
   nodes,
   pageInfo: { hasNextPage: !!endCursor, endCursor },
@@ -19,6 +20,7 @@ const pr = (changes: Record<string, unknown> = {}) => ({
       nameWithOwner: repo,
       pullRequest: {
         id: "pr",
+        url,
         state: "OPEN",
         headRefOid: "abc",
         baseRefOid: "def",
@@ -38,7 +40,7 @@ const pr = (changes: Record<string, unknown> = {}) => ({
 });
 
 // Exercise the installed launcher in an unrelated checkout. Only the external gh process is replaced.
-function run(command: string, responses: unknown[], args = target) {
+function run(command: string, responses: unknown[], args = target, stream = "unsupported") {
   const dir = mkdtempSync(join(tmpdir(), "pr-cli-"));
   try {
     symlinkSync(join(import.meta.dir, "pr-cli"), join(dir, command));
@@ -50,9 +52,26 @@ function run(command: string, responses: unknown[], args = target) {
       join(dir, "gh"),
       `#!/bin/sh
 set -eu
+printf '%s\\0' "$@" >>calls
+if [ "$1" = event ]; then
+  case "$STREAM" in
+    unsupported) echo 'unknown command "event"' >&2; exit 1;;
+    attached) echo 'Listening' >&2;;
+    changes)
+      mkfifo ready
+      echo 'Listening' >&2
+      read -r signal <ready
+      printf '%s\\n' '{"data":{"conclusion":"failure"}}' '{"data":{"conclusion":"failure"}}'
+      ;;
+    silent) ;;
+  esac
+  mkfifo hold
+  read -r signal <hold
+  exit 0
+fi
 n=$(cat counter 2>/dev/null || echo 0)
 echo $((n+1)) >counter
-printf '%s\\0' "$@" >>calls
+if [ "$n" = 1 ] && [ -p ready ]; then echo go >ready; fi
 case $(cat "$n") in
   denied) echo 'HTTP 403' >&2; exit 1;;
   temporary) echo 'HTTP 503' >&2; exit 1;;
@@ -67,9 +86,9 @@ cat "$n"
     const result = Bun.spawnSync([join(dir, command), ...args], {
       cwd: dir,
       timeout: 5500,
-      env: { PATH: `${dir}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: dir },
+      env: { PATH: `${dir}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: dir, STREAM: stream },
     });
-    const calls = readFileSync(join(dir, "calls"), "utf8").split("\0").filter(Boolean);
+    const calls: string[] = readFileSync(join(dir, "calls"), "utf8").split("\0").filter(Boolean);
     return { code: result.exitCode, out: result.stdout.toString(), err: result.stderr.toString(), calls };
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -112,8 +131,74 @@ test("wait returns merged PRs immediately and keeps a numeric repository name a 
   const result = run("pr-wait", [pr({ state: "MERGED" })]);
   expect(result.code).toBe(0);
   expect(JSON.parse(result.out)).toMatchObject({ state: "MERGED", ci: null, unresolvedThreads: 0 });
+  expect(result.calls).not.toContain("listen");
   expect(result.calls).toContain("name=2048");
   expect(result.calls[result.calls.indexOf("name=2048") - 1]).toBe("-f");
+});
+
+test("wait rechecks on attachment even when a change predates the stream", () => {
+  for (const change of [{ isDraft: true }, { mergeable: "CONFLICTING" }]) {
+    const result = run("pr-wait", [pr(), pr(change)], ["7"], "attached");
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.out)).toMatchObject("isDraft" in change ? { draft: true } : { mergeable: "CONFLICTING" });
+    expect(result.calls).toContain(url);
+  }
+});
+
+test("CI wait reports an already finished rollup without needing another event", () => {
+  for (const state of ["SUCCESS", "FAILURE", "ERROR"]) {
+    const result = run("pr-wait", [pr({ commits: commits(ci(state)) })], [...target, "--ci"]);
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.out)).toMatchObject({ ci: state });
+    expect(result.calls).not.toContain("listen");
+  }
+});
+
+test("CI wait follows a new head past a review until checks finish or the PR closes", () => {
+  const updated = { headRefOid: "new", reviews: { totalCount: 1 } };
+  const pending = pr({ ...updated, commits: commits(ci("PENDING")) });
+  for (const last of [{ commits: commits(ci("FAILURE")) }, { state: "CLOSED" }]) {
+    const result = run("pr-wait", [pr(), pending, pr({ ...updated, ...last })], [...target, "--ci"], "changes");
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.out)).toMatchObject({
+      head: "new",
+      ...("state" in last ? { state: "CLOSED" } : { ci: "FAILURE" }),
+    });
+  }
+});
+
+test("wait uses the head rollup, not duplicate suite events, and stops the active listener", () => {
+  const pending = pr({ commits: commits(ci("PENDING")) });
+  const result = run("pr-wait", [pr(), pending, pr({ commits: commits(ci("SUCCESS")) })], target, "changes");
+  expect(result.code).toBe(0);
+  expect(JSON.parse(result.out)).toMatchObject({ ci: "SUCCESS", head: "abc" });
+  expect(result.calls.filter((arg) => arg === "listen")).toHaveLength(1);
+  expect(result.calls).toContain(url);
+});
+
+test("wait still finds an unannounced thread on a quiet stream", () => {
+  const result = run(
+    "pr-wait",
+    [pr(), pr({ reviewThreads: page([thread]) })],
+    [...target, "--interval", "1"],
+    "silent",
+  );
+  expect(result.code).toBe(0);
+  expect(JSON.parse(result.out)).toMatchObject({ unresolvedThreads: 1 });
+  expect(result.calls).toContain("listen");
+});
+
+test("wait never subscribes to a different host or PR", () => {
+  for (const other of ["https://example.org/acme/2048/pull/7", `${url}0`]) {
+    const result = run(
+      "pr-wait",
+      [pr({ url: other }), pr({ state: "CLOSED", url: other })],
+      [...target, "--interval", "1"],
+    );
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.out)).toMatchObject({ state: "CLOSED" });
+    expect(result.calls).not.toContain("listen");
+  }
 });
 
 test("wait ignores CI registration, survives a temporary outage and wakes on a push", () => {
@@ -126,6 +211,8 @@ test("wait ignores CI registration, survives a temporary outage and wakes on a p
   expect(result.code).toBe(0);
   expect(JSON.parse(result.out)).toMatchObject({ head: "new", ci: "PENDING" });
   expect(result.err).toContain("503");
+  expect(result.err).toContain("periodic checks");
+  expect(result.calls.filter((arg) => arg === "listen")).toHaveLength(1);
 }, 7000);
 
 test("wait retries DNS and rate limits but exits on permission denial", () => {

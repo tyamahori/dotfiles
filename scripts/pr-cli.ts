@@ -1,14 +1,16 @@
-import { spawnSync } from "node:child_process";
-import { setTimeout as sleep } from "node:timers/promises";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { isMatching, P } from "ts-pattern";
 
 const [command, number, ...args] = process.argv.slice(2);
-const usage = `Usage: ${command} NUMBER [-R OWNER/REPO]${command === "pr-wait" ? " [--interval SECONDS]" : ""}`;
+const usage = `Usage: ${command} NUMBER [-R OWNER/REPO]${command === "pr-wait" ? " [--ci] [--interval SECONDS]" : ""}`;
 if (number === "--help") {
   console.log(usage);
   process.exit(0);
 }
 const repo = args[0] === "-R" ? (args.splice(0, 2)[1] ?? "") : "{owner}/{repo}";
+const ciOnly = command === "pr-wait" && args[0] === "--ci";
+const watchChanges = command === "pr-wait" && !ciOnly;
+if (ciOnly) args.shift();
 const interval = command === "pr-wait" && args[0] === "--interval" ? args.splice(0, 2)[1] : "300";
 if (
   !/^[1-9]\d*$/.test(number) ||
@@ -24,13 +26,15 @@ if (
 
 class TemporaryFailure extends Error {}
 
+const ghEnv = { ...process.env, GH_PROMPT_DISABLED: "1", GH_PAGER: "cat" };
+
 function gh(...argv: string[]) {
   const result = spawnSync("gh", argv, {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
     timeout: 60000,
     maxBuffer: 64 * 1024 * 1024,
-    env: { ...process.env, GH_PROMPT_DISABLED: "1", GH_PAGER: "cat" },
+    env: ghEnv,
   });
   if (result.stderr) process.stderr.write(result.stderr);
   if (
@@ -165,9 +169,11 @@ function* unresolved(pr: { id: string; reviewThreads: Page }, fields: string) {
 
 const tally = "comments { totalCount }";
 function snapshot() {
-  const { pullRequest: pr, nameWithOwner } = pullRequest(`baseRefOid isDraft mergeable mergeStateStatus reviewDecision
+  const { pullRequest: pr, nameWithOwner } =
+    pullRequest(`url baseRefOid isDraft mergeable mergeStateStatus reviewDecision
     reviews { totalCount } reviewRequests { totalCount } ${tally} ${threads(tally)} ${ciFields}`);
   const summary = {
+    url: P.string,
     baseRefOid: P.string,
     isDraft: P.boolean,
     mergeable: P.string,
@@ -204,8 +210,20 @@ function snapshot() {
   };
   // Registration and pending checks after a push are not separate wake-ups.
   const terminal = ci === "SUCCESS" || ci === "FAILURE" || ci === "ERROR" ? ci : null;
-  const key = [status.state, status.head, terminal, status.reviews, status.reviewRequests, status.comments, open];
-  return { status, key };
+  const done = status.state !== "OPEN" || (ciOnly && terminal !== null);
+  const key = watchChanges
+    ? JSON.stringify([
+        status.state,
+        status.draft,
+        status.head,
+        terminal,
+        status.reviews,
+        status.reviewRequests,
+        status.comments,
+        open,
+      ])
+    : null;
+  return { status, key, url: pr.url, done };
 }
 
 const textFields = "author { login } body createdAt url";
@@ -259,7 +277,7 @@ function excerpt(log: string) {
   };
 }
 
-function failures() {
+function failureReport() {
   const { pullRequest: pr, nameWithOwner } = pullRequest(ciFields);
   const { ci, failures } = checks(pr);
   const jobs = failures.map(({ job, url, ...check }) => {
@@ -282,18 +300,82 @@ function failures() {
   return { repo: nameWithOwner, number: Number(number), head: pr.headRefOid, ci, jobs };
 }
 
+const events = [
+  "review.submitted",
+  "comment.created",
+  "state.changed",
+  "head.changed",
+  "merge_conflict",
+  "check_suite.status.changed",
+]
+  .map((type) => `com.github.pull_request.${type}.v1`)
+  .join(",");
+
+function listen(url: string, repository: string) {
+  if (!/^[\w-]+\/[\w.-]+$/.test(repository) || url !== `https://github.com/${repository}/pull/${number}`) return;
+  const child = spawn("gh", ["event", "listen", "--resource", url, "--event", events, "--follow"], {
+    stdio: ["ignore", "pipe", "pipe"],
+    env: ghEnv,
+  });
+  child.on("error", (error: Error) => console.error(`pr-wait: ${error.message}`));
+  child.once("close", () => {
+    if (!child.killed) console.error("pr-wait: gh event listen unavailable; using periodic checks");
+  });
+  // Cancelling the background wait must also stop the stream.
+  process.once("exit", () => child.kill());
+  process.once("SIGINT", () => process.exit(130));
+  process.once("SIGTERM", () => process.exit(143));
+  process.once("SIGHUP", () => process.exit(129));
+  return child;
+}
+
+function waitForSignal(child: ChildProcess | undefined) {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const poll = setTimeout(done, Number(interval) * 1000);
+  let burst: typeof poll | undefined;
+  function done() {
+    clearTimeout(poll);
+    clearTimeout(burst);
+    child?.stdout?.off("data", notify);
+    child?.stderr?.off("data", notify);
+    resolve();
+  }
+  function notify() {
+    // Coalesce nearby suite completions. Only a fresh snapshot can finish the wait.
+    burst ??= setTimeout(done, 250);
+  }
+  child?.stdout?.on("data", notify);
+  // gh announces each attachment on stderr. Events missed before (re)connecting are not replayed.
+  child?.stderr?.on("data", notify);
+  return promise;
+}
+
+function refresh() {
+  try {
+    return snapshot();
+  } catch (error) {
+    if (!(error instanceof TemporaryFailure)) throw error;
+  }
+}
+
 async function waitForChange() {
   const initial = snapshot();
-  if (initial.status.state !== "OPEN") return initial.status;
-  const key = JSON.stringify(initial.key);
-  for (;;) {
-    await sleep(Number(interval) * 1000);
-    try {
-      const current = snapshot();
-      if (JSON.stringify(current.key) !== key) return current.status;
-    } catch (error) {
-      if (!(error instanceof TemporaryFailure)) throw error;
+  if (initial.done) return initial.status;
+  const child = listen(initial.url, initial.status.repo);
+  try {
+    for (;;) {
+      await waitForSignal(child);
+      const current = refresh();
+      if (!current) continue;
+      if (current.done) return current.status;
+      if (ciOnly) continue;
+      if (current.key !== initial.key) return current.status;
+      // UNKNOWN is common while GitHub recalculates mergeability.
+      if (current.status.mergeable === "CONFLICTING" && initial.status.mergeable !== "CONFLICTING")
+        return current.status;
     }
+  } finally {
+    child?.kill();
   }
 }
 
@@ -306,7 +388,7 @@ try {
       console.log(JSON.stringify(comments()));
       break;
     case "pr-failures":
-      console.log(JSON.stringify(failures()));
+      console.log(JSON.stringify(failureReport()));
       break;
     case "pr-wait":
       console.log(JSON.stringify(await waitForChange()));

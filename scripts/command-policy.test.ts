@@ -349,7 +349,9 @@ test("sleeps of 10s or more are denied as polling; short readiness sleeps stay a
   ]) {
     expect(denyCommand(command, "omp")).toBeDefined();
   }
-  expect(denyCommand("sleep 30", "codex")).toContain("--watch");
+  for (const client of ["claude", "codex", "omp", "agy"] as const) {
+    expect(denyCommand("sleep 30", client)).toContain("pr-wait");
+  }
   for (const command of [
     "sleep 2 && curl -sf http://localhost:3000/health",
     "sleep 9",
