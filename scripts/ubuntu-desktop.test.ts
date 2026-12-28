@@ -77,6 +77,8 @@ test("only setup enables the official 1Password source; checks are read-only and
   expect(readFileSync(file("usr/share/keyrings/1password-archive-keyring.gpg"), "utf8").trim()).toBe(
     "3FEF9748469ADBE15DA7CA80AC2D62742012EA22",
   );
+  expect(first.calls).toContain("apt-get install --no-remove ");
+  expect(first.calls).not.toContain("--assume-yes");
   expect(first.calls).toContain("snap install discord");
   writeFileSync(source, "Enabled: no\n", { flag: "a" });
   for (const mode of ["check", "update"]) {
@@ -91,12 +93,16 @@ test("only setup enables the official 1Password source; checks are read-only and
   expect(readFileSync(file("sheprd-mode"), "utf8")).toBe("check\n");
   expect(check.err).toContain("Chrome also installed via Flatpak");
   expect(run("update", { FAIL: "update" })).toMatchObject({ code: 1, calls: "apt-get update --error-on=any\n" });
+  const refused = run("update", { FAIL: "install" });
+  expect(refused.code).toBe(1);
+  expect(refused.calls).toContain("apt-get install --no-remove --assume-yes ");
+  expect(refused.calls).not.toContain("snap refresh");
   expect(run("update", { FAIL: "sheprd" }).code).toBe(7);
   const updated = run("update");
   expect(updated.code, updated.err).toBe(0);
   expect(readFileSync(file("sheprd-mode"), "utf8")).toBe("update\n");
   expect(updated.calls).toBe(
-    "apt-get update --error-on=any\napt-get install --no-remove google-chrome-stable 1password claude-desktop ghostty ibus-mozc gnome-shell-extension-manager gnome-sushi desktop-file-utils libwebkit2gtk-4.1-0 libvulkan1 wl-clipboard xclip\nsnap refresh firefox chromium discord\nflatpak update --assumeyes --noninteractive\n",
+    "apt-get update --error-on=any\napt-get install --no-remove --assume-yes google-chrome-stable 1password claude-desktop ghostty ibus-mozc gnome-shell-extension-manager gnome-sushi desktop-file-utils libwebkit2gtk-4.1-0 libvulkan1 wl-clipboard xclip\nsnap refresh firefox chromium discord\nflatpak update --assumeyes --noninteractive\n",
   );
 });
 

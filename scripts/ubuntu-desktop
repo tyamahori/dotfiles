@@ -96,8 +96,12 @@ repository claude-desktop https://downloads.claude.ai/claude-desktop/apt/stable 
 	31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE https://downloads.claude.ai/claude-desktop/key.asc
 
 if [[ $mode != check ]]; then
+	apt_options=(--no-remove)
+	if [[ $mode == update ]]; then
+		apt_options+=(--assume-yes)
+	fi
 	sudo apt-get update --error-on=any
-	sudo apt-get install --no-remove "${packages[@]}"
+	sudo apt-get install "${apt_options[@]}" "${packages[@]}"
 fi
 for pkg in "${packages[@]}"; do
 	installed "$pkg" || die "not installed: $pkg"

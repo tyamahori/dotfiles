@@ -1615,7 +1615,9 @@ This command does not schedule updates or upgrade installed tools.
 `scripts/link`) updates machine-global tools in one pass.
 After `./scripts/ubuntu-desktop` setup, running `update-tools` in an Ubuntu
 GNOME terminal also updates the desktop apps listed above. Both update modes
-accept Flatpak updates without prompting. sudo and apt may still prompt.
+automatically confirm APT and Flatpak updates. APT stops if an update would
+remove packages. Initial setup still asks for confirmation, and sudo may
+still ask for your password.
 Close running Snap apps first. Headless sessions,
 devvm and non-interactive runs skip the privileged desktop step. They still
 update a previously installed user-local Sheprd without sudo.
