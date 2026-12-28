@@ -641,7 +641,8 @@ or a manual compiler switch. If the build fails, setup stops before the remainin
 and leaves the previous executable in place. An unrelated `~/.local/bin/ctxdu`
 also stops setup rather than being overwritten.
 
-`update-tools` checks for a stable Blood release only if Blood is installed.
+`update-tools` runs `scripts/blood-setup` to install the pinned version if
+Blood is missing. On subsequent runs it checks for a newer stable release.
 Unlike `blood update`, it tests the candidate before switching the default:
 the archive digest, bundled skill, ctxdu tests, release build and CLI tests
 must all pass. It updates the platform's pin locally only if both fields

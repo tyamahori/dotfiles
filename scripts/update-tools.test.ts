@@ -58,6 +58,7 @@ function sandbox() {
   stub(join(scripts, "cli-setup"), '[ "$FAIL" = cli-setup ] && exit 4; exit 0');
   for (const name of ["agy-linux", "grok-linux", "kiro-linux", "claude-linux"])
     stub(join(scripts, name), `[ "$FAIL" = ${name} ] && exit 7; exit 0`);
+  stub(join(scripts, "blood-setup"), '[ "$FAIL" = blood-setup ] && exit 8; exit 0');
   stub(join(scripts, "blood-tools-setup"), '[ "$FAIL" = blood-tools ] && exit 5; exit 0');
   stub(join(bin, "omp"), '[ "$FAIL" = omp ] && exit 3; exit 0');
   stub(
@@ -109,22 +110,26 @@ test.each([
   if (fail === "update") expect(log).toContain("upgrade --cask --greedy");
 });
 
-test.each([
-  ["Darwin", true, 6],
-  ["Darwin", false, 0],
-  ["Linux", true, 6],
-  ["Linux", false, 0],
-])("Blood on %s (installed: %p) reports failures without skipping later steps", (os, installed, status) => {
+test.each(["Darwin", "Linux"])("Blood on %s installs once and checks for updates on the next run", (os) => {
   const { home, run } = sandbox();
-  if (installed) {
-    mkdirSync(join(home, ".blood/bin"), { recursive: true });
-    stub(join(home, ".blood/bin/blood"), "exit 0");
-  }
-  stub(join(home, "scripts/blood-update"), 'echo update >> "$HOME/events"; exit 6');
-  stub(join(home, "scripts/omp-apply"), 'echo apply >> "$HOME/events"');
-  const result = run(os, "none");
-  expect(result.exitCode, result.stderr.toString()).toBe(status);
-  expect(readFileSync(join(home, "events"), "utf8")).toBe(status ? "update\napply\n" : "apply\n");
+  stub(
+    join(home, "scripts/blood-setup"),
+    'mkdir -p "$HOME/.blood/bin" && ln -s /usr/bin/true "$HOME/.blood/bin/blood"',
+  );
+  stub(join(home, "scripts/blood-update"), "exit 6");
+  const first = run(os, "none");
+  expect(first.exitCode, first.stderr.toString()).toBe(0);
+  expect(existsSync(join(home, ".blood/bin/blood"))).toBe(true);
+  stub(join(home, "scripts/omp-apply"), 'touch "$HOME/applied"');
+  expect(run(os, "none").exitCode).toBe(6);
+  expect(existsSync(join(home, "applied"))).toBe(true);
+});
+
+test("a failed Blood install reports the error without skipping later steps", () => {
+  const { home, run } = sandbox();
+  stub(join(home, "scripts/omp-apply"), 'touch "$HOME/applied"');
+  expect(run("Darwin", "blood-setup").exitCode).toBe(8);
+  expect(existsSync(join(home, "applied"))).toBe(true);
 });
 
 test.each([

@@ -148,7 +148,11 @@ run "$here/agent-tools"
 if $macos; then
 	run "$here/cli-setup"
 fi
-[[ ! -x $HOME/.blood/bin/blood ]] || run "$here/blood-update"
+if [[ -x $HOME/.blood/bin/blood ]]; then
+	run "$here/blood-update"
+else
+	run "$here/blood-setup"
+fi
 run "$here/blood-tools-setup"
 
 # Only Claude may prompt. The drift check reads vendored skills, not the
