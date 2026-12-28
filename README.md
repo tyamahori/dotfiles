@@ -73,10 +73,12 @@ repository definition instead of replacing it.
 
 | Owner | Desktop applications | Updates |
 | --- | --- | --- |
-| Vendor apt | Chrome stable, 1Password, Claude Desktop | `update-tools --ubuntu-desktop` |
-| Ubuntu archive | Ghostty, IBus Mozc, GNOME Extension Manager, Sushi (Space to preview in Files) | `update-tools --ubuntu-desktop` |
-| [Sheprd releases](https://github.com/sheprd-labs/sheprd/releases) | Sheprd GUI in `~/.local/opt/sheprd` | `update-tools` or `update-tools --ubuntu-desktop` |
-| Snap | Firefox, Chromium, Discord (Snapcrafters) | snapd automatic refresh |
+| Vendor apt | Chrome stable, 1Password, Claude Desktop | `update-tools` |
+| Ubuntu archive | Ghostty, IBus Mozc, GNOME Extension Manager, Sushi (Space to preview in Files) | `update-tools` |
+| [Sheprd releases](https://github.com/sheprd-labs/sheprd/releases) | Sheprd GUI in `~/.local/opt/sheprd` | `update-tools` |
+| Snap | Firefox, Chromium, Discord (Snapcrafters) | `update-tools` and snapd automatic refresh |
+| Flatpak | Installed user and system apps and runtimes | `update-tools` |
+| Optional Mac layout | Existing Vicinae and WhiteSur Nix profile | `update-tools` |
 
 Launch `claude-desktop`, sign in and select **Code**. The `claude` CLI is
 installed separately. If you opted out of Anthropic's apt repository, review
@@ -1611,10 +1613,13 @@ This command does not schedule updates or upgrade installed tools.
 
 `update-tools` (`scripts/update-tools`, linked into `~/.local/bin` by
 `scripts/link`) updates machine-global tools in one pass.
-`update-tools --ubuntu-desktop` runs only the workstation apt update,
-Sheprd update and desktop checks. It never publishes Nix changes.
-Ordinary runs update an existing user-local Sheprd without sudo and skip
-it on machines where it was never installed.
+After `./scripts/ubuntu-desktop` setup, running `update-tools` in an Ubuntu
+GNOME terminal also updates the desktop apps listed above. Expect sudo and
+package manager prompts. Close running Snap apps first. Headless sessions,
+devvm and non-interactive runs skip the privileged desktop step. They still
+update a previously installed user-local Sheprd without sudo.
+Use `update-tools --ubuntu-desktop` to run only the desktop updates and
+checks, without publishing Nix changes.
 
 1. Homebrew formulae and casks (`--greedy`) with install cleanup deferred, or
    `omp update` and a verified native update for `ax` on Linux.

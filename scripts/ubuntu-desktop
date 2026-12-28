@@ -14,11 +14,16 @@ if ! grep -Eq '^ID=(ubuntu|"ubuntu")$' /etc/os-release || [[ $(dpkg --print-arch
 	die 'requires an amd64 Ubuntu GNOME desktop'
 fi
 
-if [[ $mode == mac ]]; then
+profile="$HOME/.local/state/nix/profiles/ubuntu-mac"
+update_mac_profile() {
+	local root
 	root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-	profile="$HOME/.local/state/nix/profiles/ubuntu-mac"
 	mkdir -p "$(dirname "$profile")"
-	exec nix build --profile "$profile" --no-link --no-update-lock-file "path:$root/nix#ubuntu-mac"
+	nix build --profile "$profile" --no-link --no-update-lock-file "path:$root/nix#ubuntu-mac"
+}
+if [[ $mode == mac ]]; then
+	update_mac_profile
+	exit 0
 fi
 
 packages=(google-chrome-stable 1password claude-desktop ghostty ibus-mozc gnome-shell-extension-manager gnome-sushi
@@ -98,7 +103,7 @@ for pkg in "${packages[@]}"; do
 	installed "$pkg" || die "not installed: $pkg"
 done
 
-# Snap handles refreshes. A missing app is installed only by explicit setup.
+# A missing app is installed only by explicit setup.
 snap_list=$(snap list)
 for app in "${snaps[@]}"; do
 	if ! grep -q "^${app}[[:space:]]" <<<"$snap_list"; then
@@ -120,11 +125,28 @@ fi
 if [[ -x $HOME/.nix-profile/bin/extension-manager ]]; then
 	echo 'ubuntu-desktop: Extension Manager also installed via Nix' >&2
 fi
-profile=$HOME/.local/state/nix/profiles/dotfiles/bin
+bin=$HOME/.local/state/nix/profiles/dotfiles/bin
 for cli in act devbox direnv gh git task php vim; do
-	if [[ -x $profile/$cli && -x $HOME/.nix-profile/bin/$cli ]]; then
+	if [[ -x $bin/$cli && -x $HOME/.nix-profile/bin/$cli ]]; then
 		echo "ubuntu-desktop: $cli also installed in the personal Nix profile" >&2
 	fi
 done
 "$(dirname -- "${BASH_SOURCE[0]}")/sheprd-linux" "$mode"
+if [[ $mode == update ]]; then
+	if [[ -e $profile ]]; then
+		update_mac_profile
+	fi
+	# A running Snap can block its refresh. Still offer independent Flatpak updates.
+	refresh_status=0
+	sudo snap refresh "${snaps[@]}" || refresh_status=$?
+	if command -v flatpak >/dev/null; then
+		flatpak update || {
+			rc=$?
+			[[ $refresh_status != 0 ]] || refresh_status=$rc
+		}
+	fi
+	if ((refresh_status)); then
+		exit "$refresh_status"
+	fi
+fi
 echo "Ubuntu desktop: APT (${packages[*]}); Snap (${snaps[*]})"

@@ -348,6 +348,37 @@ test("plain update-tools updates only an installed Linux Sheprd and reports fail
   expect(run("Darwin", "none").exitCode).toBe(0);
 });
 
+test("interactive GNOME updates an enrolled desktop once and continues after its failure", async () => {
+  const { home, bin, run } = sandbox();
+  const script = join(home, "scripts/update-tools");
+  const source = join(home, "claude-desktop.sources");
+  writeFileSync(script, readFileSync(script, "utf8").replace("/etc/apt/sources.list.d/claude-desktop.sources", source));
+  stub(join(home, "scripts/ubuntu-desktop"), 'echo "$*" >>"$HOME/desktop"; exit 8');
+  stub(join(home, "scripts/sheprd-linux"), "exit 9");
+  stub(join(home, "scripts/omp-apply"), 'touch "$HOME/applied"');
+  const session = { XDG_CURRENT_DESKTOP: "ubuntu:GNOME", WAYLAND_DISPLAY: "wayland-0" };
+  const interactive = (os: string, desktop: Record<string, string>) =>
+    Bun.spawn(["/bin/bash", script], {
+      env: { HOME: home, PATH: `${bin}:${systemPath}`, OS: os, ...desktop },
+      terminal: { data() {} },
+    }).exited;
+
+  expect(await interactive("Linux", session)).toBe(0);
+  writeFileSync(source, "");
+  expect(run("Linux", "none", [], session).exitCode).toBe(0);
+  expect(await interactive("Linux", {})).toBe(0);
+  expect(await interactive("Darwin", session)).toBe(0);
+  mkdirSync(join(home, ".local/state/devvm"), { recursive: true });
+  expect(await interactive("Linux", session)).toBe(0);
+  rmSync(join(home, ".local/state/devvm"), { recursive: true });
+  mkdirSync(join(home, ".local/opt/sheprd/bin"), { recursive: true });
+  stub(join(home, ".local/opt/sheprd/bin/sheprd"), "exit 0");
+  rmSync(join(home, "applied"));
+  expect(await interactive("Linux", session)).toBe(8);
+  expect(readFileSync(join(home, "desktop"), "utf8")).toBe("update\n");
+  expect(existsSync(join(home, "applied"))).toBe(true);
+});
+
 test("desktop updates return their own failure without starting a global update", () => {
   const { home, bin } = sandbox();
   stub(join(home, "scripts/ubuntu-desktop"), "[[ $* == update ]] && exit 8; exit 2");

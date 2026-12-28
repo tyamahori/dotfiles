@@ -15,8 +15,7 @@
 # release review), but the first failure's status becomes the exit status.
 
 here=$(dirname "$(realpath "$0")")
-# Desktop updates are a separate, explicitly privileged operation. Never run
-# the global toolchain update or publish Nix pins in this mode.
+# Desktop-only runs never update the global toolchain or publish Nix pins.
 if [[ ${1:-} == --ubuntu-desktop ]]; then
 	[[ $# == 1 ]] || exit 2
 	exec "$here/ubuntu-desktop" update
@@ -101,13 +100,17 @@ if has nix; then
 fi
 
 # The release manifest check uses jq from the profile.
+desktop=false
 if ! $macos; then
 	run "$here/agy-linux"
 	run "$here/grok-linux"
 	run "$here/kiro-linux"
 	run "$here/claude-linux"
-	# Only explicit desktop setup opts into the user-local GUI.
-	if [[ -x $HOME/.local/opt/sheprd/bin/sheprd ]]; then
+	# Only desktop setup writes this source. Don't prompt for sudo in unattended runs.
+	if [[ -t 0 && :${XDG_CURRENT_DESKTOP:-}: == *:GNOME:* && -n ${WAYLAND_DISPLAY:-}${DISPLAY:-} &&
+		! -d $HOME/.local/state/devvm && -f /etc/apt/sources.list.d/claude-desktop.sources ]]; then
+		desktop=true
+	elif [[ -x $HOME/.local/opt/sheprd/bin/sheprd ]]; then
 		run "$here/sheprd-linux" update
 	fi
 fi
@@ -139,6 +142,11 @@ if $nix_ready; then
 	for dir in "$repo/tools/php" "$repo/tools/php/laravel"; do
 		run composer --working-dir="$dir" update --no-interaction --no-plugins --no-scripts
 	done
+fi
+
+# Refresh the optional desktop profile against the newly selected Nix pins.
+if $desktop; then
+	run "$here/ubuntu-desktop" update
 fi
 
 # Installs whatever agent tooling a newer checkout declares, and updates the

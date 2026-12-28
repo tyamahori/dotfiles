@@ -40,11 +40,17 @@ case $1 in
   apt-get) [[ $2 != "$FAIL" ]] ;;
   install) mkdir -p "$(dirname "\${!#}")"; cp "\${@: -2}" ;;
   sed) sed "$3" "$4" >"$4.new" && mv "$4.new" "$4" ;;
-  snap) exit 0 ;;
+  snap) [[ $FAIL != snap ]] || exit 6 ;;
   *) exit 99 ;;
 esac`,
     snap: 'printf "firefox 1\\nchromium 1\\n"; if [[ $MISSING != discord ]]; then echo "discord 1"; fi',
-    flatpak: "echo com.google.Chrome",
+    flatpak: `if [[ $1 == update ]]; then
+  echo "flatpak $*" >>"$HOME/log"
+  [[ $FAIL != flatpak ]] || exit 5
+else
+  echo com.google.Chrome
+fi`,
+    nix: 'echo "nix $*" >>"$HOME/log"',
   };
   for (const [name, command] of Object.entries(stubs)) {
     writeFileSync(file(name), `#!/bin/bash\n${command}\n`, { mode: 0o755 });
@@ -90,8 +96,22 @@ test("only setup enables the official 1Password source; checks are read-only and
   expect(updated.code, updated.err).toBe(0);
   expect(readFileSync(file("sheprd-mode"), "utf8")).toBe("update\n");
   expect(updated.calls).toBe(
-    "apt-get update --error-on=any\napt-get install --no-remove google-chrome-stable 1password claude-desktop ghostty ibus-mozc gnome-shell-extension-manager gnome-sushi desktop-file-utils libwebkit2gtk-4.1-0 libvulkan1 wl-clipboard xclip\n",
+    "apt-get update --error-on=any\napt-get install --no-remove google-chrome-stable 1password claude-desktop ghostty ibus-mozc gnome-shell-extension-manager gnome-sushi desktop-file-utils libwebkit2gtk-4.1-0 libvulkan1 wl-clipboard xclip\nsnap refresh firefox chromium discord\nflatpak update\n",
   );
+});
+
+test("desktop updates refresh an existing Mac layout and report Snap and Flatpak failures", () => {
+  const { run, file } = desktop();
+  const setup = run("install");
+  expect(setup.code, setup.err).toBe(0);
+  expect(setup.calls).not.toMatch(/snap refresh|flatpak update|nix build/);
+  mkdirSync(file(".local/state/nix/profiles/ubuntu-mac"), { recursive: true });
+  expect(run("check")).toMatchObject({ code: 0, calls: "" });
+  const snap = run("update", { FAIL: "snap" });
+  expect(snap.code).toBe(6);
+  expect(snap.calls).toContain(`nix build --profile ${file(".local/state/nix/profiles/ubuntu-mac")} `);
+  expect(snap.calls).toContain("flatpak update");
+  expect(run("update", { FAIL: "flatpak" }).code).toBe(5);
 });
 
 test("Claude Desktop respects an existing repository opt-out and checks the app and signing key", () => {
