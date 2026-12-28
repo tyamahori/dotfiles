@@ -65,6 +65,7 @@ id slackApplication(void) {
         if ([scenario isEqual:@"bgChannelJapanese"]) editor[@"AXDescription"] = @"#雑談 へのメッセージ";
         children = @[@"teams", @"sidebar", @"pane", @"editor"];
         if ([scenario isEqual:@"bgChannelOldHeader"]) children = [children arrayByAddingObject:@"oldHeader"];
+        if ([scenario isEqual:@"bgChannelSplit"]) children = [children arrayByAddingObject:@"pane"];
     }
     tree = @{@"slack": app,
              @"window": [@{@"AXTitle": scoped ? initialTitle : @"雑談 | Workspace",
@@ -119,8 +120,6 @@ id checkedAttribute(id element, NSString *name, BOOL *failed) {
         tree[@"window"][@"AXTitle"] = @"開発 - 第二 Team - Slack";
         editor[@"AXDescription"] = @"Message #dev";
     }
-    if ([scenario isEqual:@"bgChannelHidden"] && [element isEqual:@"pane"] && [name isEqual:@"AXChildren"] &&
-        NSProcessInfo.processInfo.systemUptime < visibleAt) return @[];
     if (pendingDraft && [element isEqual:@"editor"] && [name isEqual:@"AXValue"] &&
         NSProcessInfo.processInfo.systemUptime >= visibleAt) {
         editor[@"AXValue"] = pendingDraft;
@@ -129,16 +128,7 @@ id checkedAttribute(id element, NSString *name, BOOL *failed) {
     return element ? tree[element][name] : nil;
 }
 BOOL pressElement(id tab) {
-    if ([scenario hasPrefix:@"bgChannel"]) {
-        if (![tab isEqual:@"otherGroup"] || !([scenario isEqual:@"bgChannel"] || [scenario isEqual:@"bgChannelHidden"])) abort();
-        tree[@"window"][@"AXTitle"] = @"開発 (Channel) - First - Slack";
-        tree[@"otherRow"][@"AXDOMClassList"] = @[@"p-channel_sidebar__static_list__item", @"p-channel_sidebar__static_list__item--selected"];
-        tree[@"pane"][@"AXChildren"] = @[@"second"];
-        visibleAt = NSProcessInfo.processInfo.systemUptime + 0.4;
-        editor[@"AXDescription"] = @"Message to 開発";
-        return YES;
-    }
-    if ([scenario isEqual:@"bgWorkspaceNoPress"]) abort();
+    if ([scenario hasPrefix:@"bgChannel"] || [scenario isEqual:@"bgWorkspaceNoPress"]) abort();
     if (![tab isEqual:@"team2"] || ![tree[tab][@"AXEnabled"] boolValue] || [tree[tab][@"AXSelected"] boolValue]) abort();
     if ([scenario isEqual:@"bgWorkspaceFailed"]) return NO;
     tree[@"team1"][@"AXSelected"] = @NO;
@@ -160,13 +150,6 @@ BOOL canSetValue(id element) {
     return [element isEqual:@"editor"] && ![scenario isEqual:@"readonly"];
 }
 AXError setValue(id element, NSString *value) {
-    if ([element isEqual:@"filter"]) {
-        if (![scenario isEqual:@"bgChannelHidden"] || (value.length && ![value isEqual:@"開発"])) abort();
-        tree[@"filter"][@"AXValue"] = value;
-        tree[@"sidebar"][@"AXChildren"] = @[@"filter", @"otherRow"];
-        if (!value.length) fprintf(stderr, "sidebar filter cleared\n");
-        return kAXErrorSuccess;
-    }
     if (![element isEqual:@"editor"]) abort();
     puts(value.UTF8String);
     if ([scenario isEqual:@"uncertain"]) return kAXErrorCannotComplete;

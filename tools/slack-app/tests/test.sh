@@ -58,10 +58,9 @@ CASE=bgWorkspace ./slack-app workspace list | jq -e '
 CASE=bgWorkspace ./slack-app workspace use First
 CASE=bgWorkspace ./slack-app workspace use '第二 Team'
 target='開発 - 第二 Team - Slack'
-for state in bgWorkspace bgWorkspaceSuffix; do
-	CASE=$state ./slack-app read --workspace '第二 Team' |
-		jq -e --arg title "$target" '.window == $title and .composer == "Message #dev"' >/dev/null
-done
+CASE=bgWorkspaceSuffix ./slack-app workspace use '第二 Team'
+CASE=bgWorkspaceReady ./slack-app read --workspace '第二 Team' |
+	jq -e --arg title "$target" '.window == $title and .composer == "Message #dev"' >/dev/null
 CASE=bgWorkspaceReady ./slack-app write --workspace '第二 Team' "$target" 'Message #dev' <input >written
 cmp expected written
 refuse_workspace() {
@@ -72,8 +71,12 @@ refuse_workspace() {
 }
 refuse_workspace bgWorkspace workspace use Unknown
 refuse_workspace bgWorkspaceDuplicate read --workspace First
+refuse_workspace bgWorkspaceNoPress read --workspace '第二 Team'
+refuse_workspace bgWorkspaceSuffix read --workspace '第二 Team'
+refuse_workspace bgWorkspaceStale read --workspace '第二 Team'
+refuse_workspace bgChannel read --workspace '第二 Team' --channel 雑談
 refuse_workspace bgWorkspaceDisabled workspace use '第二 Team'
-refuse_workspace bgWorkspaceFailed read --workspace '第二 Team'
+refuse_workspace bgWorkspaceFailed workspace use '第二 Team'
 refuse_workspace bgWorkspaceMoved write --workspace '第二 Team' "$target" 'Message #dev'
 refuse_workspace bgWorkspaceNoPress write --workspace '第二 Team' "$target" 'Message #dev'
 refuse_workspace bgWorkspaceStale write --workspace '第二 Team' '雑談 - First - Slack' "$label"
@@ -88,11 +91,10 @@ printf 'slack-app: offline workspace selection and target checks passed\n'
 channel_window='雑談 (Channel) - First - Slack'
 CASE=bgChannel ./slack-app read --channel '#雑談' --workspace First |
 	jq -e --arg title "$channel_window" '.window == $title and .text == ["こんにちは"] and .composer == "Message to 雑談"' >/dev/null
-for state in bgChannel bgChannelHidden; do
-	CASE=$state ./slack-app read --workspace First --channel 開発 2>err |
-		jq -e '.window == "開発 (Channel) - First - Slack" and .text == ["quote: \"\n続き"] and .composer == "Message to 開発"' >/dev/null
-done
-grep -q 'sidebar filter cleared' err
+refuse_workspace bgChannel read --workspace First --channel 開発
+refuse_workspace bgChannelHidden read --channel 開発
+refuse_workspace bgChannelOldHeader read --channel 雑談
+refuse_workspace bgChannelSplit read --channel 雑談
 CASE=bgChannel ./slack-app write --workspace First --channel 雑談 "$channel_window" 'Message to 雑談' <input >written
 cmp expected written
 CASE=bgChannel ./slack-app write --channel '#雑談' "$channel_window" 'Message to 雑談' <input >written
@@ -113,5 +115,4 @@ refuse_workspace bgChannelNoPress write --channel 開発 "$channel_window" 'Mess
 refuse_workspace bgChannelNoPress write --channel 雑談 --workspace '第二 Team' "$channel_window" 'Message to 雑談'
 refuse_workspace bgChannelDM read --channel 開発
 grep -q 'channel not confirmed' err
-printf 'slack-app: offline channel selection, transcript, filter and draft checks passed\n'
-printf 'slack-app: offline read/write and refusal cases passed\n'
+printf 'slack-app: offline passive channel read, draft and refusal checks passed\n'

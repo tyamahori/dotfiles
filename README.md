@@ -711,28 +711,19 @@ slack-app workspace use 'Example Team'
 slack-app read --workspace 'Example Team' | jq '{window, composer}'
 ```
 
-`workspace use` changes Slack's selection, not a separate CLI setting.
-`read --workspace NAME` also switches Slack and leaves it on that workspace.
-This can affect read status. `write --workspace NAME WINDOW COMPOSER` never
-switches: it requires the selected workspace and window title to agree with
-the requested name. Inspect `read --workspace NAME` before writing.
-Missing or duplicate names stop the command. Slack can update the sidebar
-before the conversation. The CLI waits up to 30 seconds for the window title
-and the selected workspace to agree. If confirmation fails, check Slack before
-retrying: the switch may still complete.
-Without `--workspace`, commands use Slack's current window.
-If macOS doesn't expose Slack's main window, open that window and retry.
-The CLI does not bring Slack to the front to recover it.
+Only `workspace use` switches Slack's workspace. It may change read status.
+It waits up to 30 seconds for the title and selected workspace to agree.
+If confirmation fails, check Slack before retrying: the switch may still
+complete.
 
-To target a channel, open Home with the workspace sidebar visible in Slack.app.
-Pass the exact channel name, with or without `#`. Omit `--workspace` to use
-the current workspace. `read --channel`
-opens the channel, which may mark it read. It looks in the sidebar, using
-Slack's sidebar filter if the row isn't visible and the filter is empty.
-It doesn't join channels. `text` is limited to the rendered message pane.
-If the title changes but the conversation doesn't load, leave part of Slack
-visible behind the terminal and retry `read`.
-`write --channel` only checks the current destination; it never navigates.
+`read` and `write` never switch workspaces or channels, search the sidebar,
+or bring Slack forward. `--workspace` and `--channel` check the current
+selection. If Slack isn't already showing the requested conversation or
+the selection is ambiguous, the command fails. Slack itself controls the
+read status of conversations you display.
+
+With `--channel` (optional leading `#`), `read` returns only the rendered
+message pane in `text`. Omit `--workspace` to use the current workspace.
 
 ```sh
 ws='Example Team'

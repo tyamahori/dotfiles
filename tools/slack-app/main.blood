@@ -7,7 +7,7 @@ priv extern service Desktop {
 }
 
 priv fn usage() -> str {
-    "Usage: slack-app workspace list\n       slack-app workspace use NAME\n       slack-app read [--workspace NAME] [--channel NAME]\n       slack-app write [--workspace NAME] [--channel NAME] WINDOW COMPOSER < draft.txt\n\nRead switches to the exact channel in Slack's Home sidebar; a leading # is optional.\nWrite requires the workspace and channel to be selected already.\nRead returns JSON with rendered text (not full history).\nKeep one message box open in the background, or focus it when Slack is active.\nUse the decoded window and composer strings from read (jq -r).\nWrite fills the empty box only; no send, no clipboard. UTF-8, 1-40000 bytes.\n"
+    "Usage: slack-app workspace list\n       slack-app workspace use NAME\n       slack-app read [--workspace NAME] [--channel NAME]\n       slack-app write [--workspace NAME] [--channel NAME] WINDOW COMPOSER < draft.txt\n\nRead and write check the current workspace and channel without navigating; a leading # is optional.\nOnly workspace use changes Slack's selection and may mark messages read.\nRead returns JSON with rendered text (not full history).\nKeep one message box open in the background, or focus it when Slack is active.\nUse the decoded window and composer strings from read (jq -r).\nWrite fills the empty box only; no send, no clipboard. UTF-8, 1-40000 bytes.\n"
 }
 
 priv fn valid_body(body: str) -> bool {

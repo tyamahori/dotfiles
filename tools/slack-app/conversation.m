@@ -74,7 +74,6 @@ static NSString *rowName(id row) {
 @interface ChannelView : NSObject
 @property(nonatomic, copy) NSString *name;
 @property(nonatomic, strong) id row;
-@property(nonatomic, strong) id filter;
 @property(nonatomic, strong) id pane;
 @property(nonatomic) BOOL ambiguous;
 @property(nonatomic, copy) NSString *header;
@@ -85,13 +84,12 @@ static NSString *rowName(id row) {
     if ([role isEqual:@"AXRow"] && [self.name isEqual:rowName(node)]) {
         if (self.row) self.ambiguous = YES;
         self.row = node;
-    } else if ([role isEqual:@"AXTextField"] && hasClass(node, @"c-filter_input__input") &&
-               hasClass(attribute(node, @"AXParent"), @"p-sidebar_text_filter_input_header")) {
-        self.filter = node;
     } else if ([role isEqual:@"AXGroup"] && hasClass(node, @"p-message_pane") &&
                hasClass(attribute(node, @"AXParent"), @"p-workspace__primary_view_body")) {
+        if (self.pane) self.ambiguous = YES;
         self.pane = node;
     } else if ([role isEqual:@"AXButton"] && hasClass(node, @"p-view_header__big_button--channel")) {
+        if (self.header) self.ambiguous = YES;
         self.header = stringAttr(node, @"AXTitle");
     }
 }
@@ -298,54 +296,11 @@ static id currentTab(id window) {
     return selected;
 }
 
-static ChannelView *openChannel(id app, id window, id tab, NSString *name) {
-    if (!channelContext(app, window, tab)) return nil;
-    ChannelView *view = channelView(window, name);
-    if (!view || channelOpen(view, stringAttr(window, @"AXTitle"))) return view;
-
-    // Virtualized or collapsed rows may only appear after filtering the Home sidebar.
-    id filter = nil;
-    if (!view.row) {
-        filter = view.filter;
-        if (!filter || ![window isEqual:attribute(filter, @"AXWindow")] || !canSetValue(filter) ||
-            ![stringAttr(filter, @"AXValue") isEqual:@""] || !channelContext(app, window, tab)) return nil;
-        setValue(filter, name);
-        NSTimeInterval deadline = NSProcessInfo.processInfo.systemUptime + 3;
-        do {
-            [NSThread sleepForTimeInterval:0.1];
-            if ([name isEqual:stringAttr(filter, @"AXValue")]) {
-                view = channelView(window, name);
-                if (view.row) break;
-            }
-        } while (NSProcessInfo.processInfo.systemUptime < deadline);
-    }
-
-    id group = [attribute(view.row, @"AXChildren") firstObject];
-    BOOL pressed = group && channelContext(app, window, tab) && [window isEqual:attribute(group, @"AXWindow")] &&
-                   [name isEqual:rowName(view.row)] && (!filter || [name isEqual:stringAttr(filter, @"AXValue")]) &&
-                   pressElement(group);
-    if (filter) {
-        NSString *value = stringAttr(filter, @"AXValue");
-        if ([name isEqual:value] && [window isEqual:attribute(filter, @"AXWindow")]) {
-            setValue(filter, @"");
-            NSTimeInterval deadline = NSProcessInfo.processInfo.systemUptime + 1;
-            while ([name isEqual:(value = stringAttr(filter, @"AXValue"))] && NSProcessInfo.processInfo.systemUptime < deadline)
-                [NSThread sleepForTimeInterval:0.05];
-        }
-        if (![value isEqual:@""]) {
-            errorMessage("Slack sidebar filter changed or could not be cleared; inspect Slack");
-            return nil;
-        }
-    }
-    if (!pressed) return nil;
-    NSTimeInterval deadline = NSProcessInfo.processInfo.systemUptime + 10;
-    do {
-        [NSThread sleepForTimeInterval:0.15];
-        if (!channelContext(app, window, tab)) return nil;
-        view = channelView(window, name);
-        if (channelOpen(view, stringAttr(window, @"AXTitle"))) return view;
-    } while (NSProcessInfo.processInfo.systemUptime < deadline);
-    return nil;
+static id selectedWorkspace(id window, NSString *title, NSString *name) {
+    id tab = uniqueTab(window, name);
+    if (![attribute(tab, @"AXSelected") isEqual:@YES] || ![window isEqual:attribute(tab, @"AXWindow")] ||
+        !workspaceTitle(title, name)) return nil;
+    return tab;
 }
 
 uint8_t slack_read(const uint8_t *workspace, size_t workspaceSize, const uint8_t *channel, size_t channelSize) {
@@ -356,16 +311,16 @@ uint8_t slack_read(const uint8_t *workspace, size_t workspaceSize, const uint8_t
         if (!window) return errorMessage("Slack window unavailable; open the main Slack window and retry");
         NSString *name = channelSize ? channelName(channel, channelSize) : nil;
         if (channelSize && !name) return errorMessage("invalid channel name");
-        id tab = workspaceSize ? selectWorkspace(app, window, utf8(workspace, workspaceSize)) : nil;
-        if (workspaceSize && !tab) return 1;
+        NSString *title = stringAttr(window, @"AXTitle");
+        id tab = workspaceSize ? selectedWorkspace(window, title, utf8(workspace, workspaceSize)) : nil;
+        if (workspaceSize && !tab) return errorMessage("workspace not selected or ambiguous; read does not switch workspaces");
         if (name && !tab) {
             tab = currentTab(window);
             if (!tab) return errorMessage("show the Slack workspace sidebar and retry");
         }
-        ChannelView *view = name ? openChannel(app, window, tab, name) : nil;
-        NSString *title = stringAttr(window, @"AXTitle");
+        ChannelView *view = name ? channelView(window, name) : nil;
         if (name && (!channelOpen(view, title) || !channelContext(app, window, tab)))
-            return errorMessage("channel not confirmed; show Home, clear the sidebar filter and check the exact channel name");
+            return errorMessage("channel not confirmed; read does not switch channels");
         if (!title.length) return errorMessage("open a conversation in Slack.app");
         NSMutableArray *text = [NSMutableArray array];
         if (view) {
@@ -411,11 +366,8 @@ uint8_t slack_write(const uint8_t *titleBytes, size_t titleSize, const uint8_t *
         // Never switch during a write: Slack can leave the previous composer visible.
         id tab = nil;
         if (workspaceSize) {
-            NSString *name = utf8(workspace, workspaceSize);
-            tab = uniqueTab(window, name);
-            if (![attribute(tab, @"AXSelected") isEqual:@YES] || ![window isEqual:attribute(tab, @"AXWindow")] ||
-                !workspaceTitle(title, name))
-                return errorMessage("workspace must already be selected; run read --workspace NAME first");
+            tab = selectedWorkspace(window, title, utf8(workspace, workspaceSize));
+            if (!tab) return errorMessage("workspace must already be selected");
         }
         if (![title isEqualToString:stringAttr(window, @"AXTitle")]) return errorMessage("wrong window; run read again");
         if (channelSize) {
@@ -424,7 +376,7 @@ uint8_t slack_write(const uint8_t *titleBytes, size_t titleSize, const uint8_t *
             if (!tab) return errorMessage("show the Slack workspace sidebar and retry");
             if (!name || !channelContext(app, window, tab) || !channelComposer(name, label) ||
                 !channelOpen(channelView(window, name), title))
-                return errorMessage("channel must already be open; run read --channel NAME first");
+                return errorMessage("channel must already be open");
         }
         BOOL background = inBackground(app);
         id editor = findEditor(app, window, background, nil);
