@@ -1,0 +1,14 @@
+Package {
+    name: "slack_app"
+    version: "0.1.0"
+    entry: "slack_app.main"
+    caps: [.Env, .Stdio]
+    ffi: Ffi {
+        symbols: ["slack_workspace", "slack_read", "slack_write"]
+        macos: Link {
+            c_sources: ["mac.m", "conversation.m"]
+            c_flags: ["-fobjc-arc"]
+            frameworks: ["AppKit", "ApplicationServices", "Foundation"]
+        }
+    }
+}
