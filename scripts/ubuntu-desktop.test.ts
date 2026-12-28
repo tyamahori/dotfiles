@@ -96,7 +96,7 @@ test("only setup enables the official 1Password source; checks are read-only and
   expect(updated.code, updated.err).toBe(0);
   expect(readFileSync(file("sheprd-mode"), "utf8")).toBe("update\n");
   expect(updated.calls).toBe(
-    "apt-get update --error-on=any\napt-get install --no-remove google-chrome-stable 1password claude-desktop ghostty ibus-mozc gnome-shell-extension-manager gnome-sushi desktop-file-utils libwebkit2gtk-4.1-0 libvulkan1 wl-clipboard xclip\nsnap refresh firefox chromium discord\nflatpak update\n",
+    "apt-get update --error-on=any\napt-get install --no-remove google-chrome-stable 1password claude-desktop ghostty ibus-mozc gnome-shell-extension-manager gnome-sushi desktop-file-utils libwebkit2gtk-4.1-0 libvulkan1 wl-clipboard xclip\nsnap refresh firefox chromium discord\nflatpak update --assumeyes --noninteractive\n",
   );
 });
 

@@ -1614,8 +1614,9 @@ This command does not schedule updates or upgrade installed tools.
 `update-tools` (`scripts/update-tools`, linked into `~/.local/bin` by
 `scripts/link`) updates machine-global tools in one pass.
 After `./scripts/ubuntu-desktop` setup, running `update-tools` in an Ubuntu
-GNOME terminal also updates the desktop apps listed above. Expect sudo and
-package manager prompts. Close running Snap apps first. Headless sessions,
+GNOME terminal also updates the desktop apps listed above. Both update modes
+accept Flatpak updates without prompting. sudo and apt may still prompt.
+Close running Snap apps first. Headless sessions,
 devvm and non-interactive runs skip the privileged desktop step. They still
 update a previously installed user-local Sheprd without sudo.
 Use `update-tools --ubuntu-desktop` to run only the desktop updates and

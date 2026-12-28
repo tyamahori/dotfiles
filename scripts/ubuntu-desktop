@@ -136,11 +136,11 @@ if [[ $mode == update ]]; then
 	if [[ -e $profile ]]; then
 		update_mac_profile
 	fi
-	# A running Snap can block its refresh. Still offer independent Flatpak updates.
+	# A running Snap can block its refresh. Still update Flatpaks independently.
 	refresh_status=0
 	sudo snap refresh "${snaps[@]}" || refresh_status=$?
 	if command -v flatpak >/dev/null; then
-		flatpak update || {
+		flatpak update --assumeyes --noninteractive || {
 			rc=$?
 			[[ $refresh_status != 0 ]] || refresh_status=$rc
 		}
