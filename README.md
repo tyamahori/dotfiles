@@ -681,6 +681,96 @@ It lists the ten largest outputs and the ten most frequently reread paths.
 Reports omit commands and result bodies but include file paths and session
 filenames. Check them before sharing.
 
+### Slack.app CLI (Apple Silicon)
+
+Build separately with Blood and Xcode Command Line Tools (macOS 27.3 SDK or newer):
+
+```sh
+cd tools/slack-app
+blood build --release -o "$HOME/.local/bin/slack-app"
+```
+
+In **System Settings → Privacy & Security**, grant access to the terminal
+running the CLI, not to Slack itself:
+
+- macOS 27.3 or later: **System & App Protection Override → +**. Pick your
+  terminal, then **Choose Apps → Slack**. Use the info button to edit an
+  existing list of allowed apps. To [switch from full control to specific
+  apps](https://support.apple.com/149699), remove the terminal's entry and
+  add it again. This also affects other tools running in that terminal.
+- macOS 27.0–27.2: **Device Control and Data Access**.
+- Earlier versions: **Accessibility**.
+
+To switch workspaces, show the workspace sidebar in Slack.app and use the
+exact name from `workspace list`. The list is JSON with `name` and `current`
+for each signed-in workspace visible to Slack's accessibility interface.
+
+```sh
+slack-app workspace list
+slack-app workspace use 'Example Team'
+slack-app read --workspace 'Example Team' | jq '{window, composer}'
+```
+
+`workspace use` changes Slack's selection, not a separate CLI setting.
+`read --workspace NAME` also switches Slack and leaves it on that workspace.
+This can affect read status. `write --workspace NAME WINDOW COMPOSER` never
+switches: it requires the selected workspace and window title to agree with
+the requested name. Inspect `read --workspace NAME` before writing.
+Missing or duplicate names stop the command. Slack can update the sidebar
+before the conversation. The CLI waits up to 30 seconds for the window title
+and the selected workspace to agree. If confirmation fails, check Slack before
+retrying: the switch may still complete.
+Without `--workspace`, commands use Slack's current window.
+If macOS doesn't expose Slack's main window, open that window and retry.
+The CLI does not bring Slack to the front to recover it.
+
+To target a channel, open Home with the workspace sidebar visible in Slack.app.
+Pass the exact channel name, with or without `#`. Omit `--workspace` to use
+the current workspace. `read --channel`
+opens the channel, which may mark it read. It looks in the sidebar, using
+Slack's sidebar filter if the row isn't visible and the filter is empty.
+It doesn't join channels. `text` is limited to the rendered message pane.
+If the title changes but the conversation doesn't load, leave part of Slack
+visible behind the terminal and retry `read`.
+`write --channel` only checks the current destination; it never navigates.
+
+```sh
+ws='Example Team'
+channel='general'
+target=$(slack-app read --workspace "$ws" --channel "$channel" | jq -ce '{window, composer}')
+printf '%s\n' "$target"  # inspect the channel and workspace
+window=$(jq -er '.window' <<<"$target")
+composer=$(jq -er '.composer // empty' <<<"$target")
+printf '%s' 'Draft for review' | slack-app write --workspace "$ws" --channel "$channel" "$window" "$composer"
+```
+
+Without `--channel`, the CLI reads the whole window as before.
+Open a channel or DM in `/Applications/Slack.app`. You can switch to another app:
+`slack-app` uses the single recognized message box in Slack's current window
+without bringing Slack forward. If a thread leaves two boxes open, close it
+before running the command. When Slack is frontmost, focus the intended box.
+
+Run `slack-app read` to see JSON for that window. `text` contains rendered static
+text in accessibility order, including UI and sidebar text, not a message archive.
+If the CLI can't identify one target, `composer` and `draft` are null and
+`write` refuses to change anything. Treat the output as private.
+
+```sh
+target=$(slack-app read | jq -ce '{window, composer}')
+printf '%s\n' "$target"       # inspect the destination before continuing
+window=$(jq -er '.window' <<<"$target")
+composer=$(jq -er '.composer // empty' <<<"$target")
+printf '%s' 'Draft for review' | slack-app write "$window" "$composer"
+```
+
+Use `jq` to decode the names rather than pasting JSON into the shell.
+The CLI recognizes English and Japanese message labels. It checks
+for an empty field, sets the text once and reads it back. Don't switch windows
+or type during the write. If confirmation fails, inspect Slack before retrying.
+Slack may sync drafts. Send manually in the app. No Web API, clipboard or
+keystrokes are used. Run `blood test` and `bash tests/test.sh` in
+`tools/slack-app` for offline checks.
+
 ### Sentry CLI (macOS)
 
 Nix installs the pinned upstream `sentry` binary. `scripts/agent-tools`
