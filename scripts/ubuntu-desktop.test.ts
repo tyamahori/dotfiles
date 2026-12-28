@@ -113,11 +113,18 @@ test("desktop updates refresh an existing Mac layout and report Snap and Flatpak
   expect(setup.calls).not.toMatch(/snap refresh|flatpak update|nix build/);
   mkdirSync(file(".local/state/nix/profiles/ubuntu-mac"), { recursive: true });
   expect(run("check")).toMatchObject({ code: 0, calls: "" });
-  const snap = run("update", { FAIL: "snap" });
+  const marker = file("apt-refreshed");
+  const update = (FAIL: string) => run("update", { FAIL, UPDATE_TOOLS_DIR: file(".") });
+  expect(update("update").code).toBe(1);
+  expect(existsSync(marker)).toBe(false);
+  const snap = update("snap");
   expect(snap.code).toBe(6);
+  expect(existsSync(marker)).toBe(true);
   expect(snap.calls).toContain(`nix build --profile ${file(".local/state/nix/profiles/ubuntu-mac")} `);
   expect(snap.calls).toContain("flatpak update");
-  expect(run("update", { FAIL: "flatpak" }).code).toBe(5);
+  rmSync(marker);
+  expect(update("flatpak").code).toBe(5);
+  expect(existsSync(marker)).toBe(true);
 });
 
 test("Claude Desktop respects an existing repository opt-out and checks the app and signing key", () => {

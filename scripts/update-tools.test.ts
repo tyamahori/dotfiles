@@ -68,6 +68,8 @@ function sandbox() {
   stub(join(home, ".bun/bin/bun"), '[ "$FAIL" = bun ] && exit 3; exit 0');
   stub(join(bin, "brew"), 'echo "$*" >>"$HOME/brew.log"; [ "$FAIL" = "$1" ] && exit 3; exit 0');
   stub(join(bin, "uname"), 'echo "$OS"');
+  stub(join(bin, "dpkg-query"), "exit 1");
+  stub(join(bin, "sudo"), "exit 99");
   symlinkSync(Bun.which("jq")!, join(bin, "jq"));
   const run = (os: string, fail: string, extraPath: string[] = [], extraEnv: Record<string, string> = {}) =>
     Bun.spawnSync(["/bin/bash", join(scripts, "update-tools")], {
@@ -346,6 +348,98 @@ test("plain update-tools updates only an installed Linux Sheprd and reports fail
   stub(join(dir, "sheprd"), "exit 0");
   expect(run("Linux", "none").exitCode).toBe(8);
   expect(run("Darwin", "none").exitCode).toBe(0);
+});
+
+function dockerHost() {
+  const { home, bin, run } = sandbox();
+  const script = join(home, "scripts/update-tools");
+  const log = join(home, "apt.log");
+  writeFileSync(join(home, "os-release"), "ID=ubuntu\n");
+  writeFileSync(
+    script,
+    readFileSync(script, "utf8")
+      .replace("/etc/os-release", `${home}/os-release`)
+      .replace("/etc/apt/sources.list.d/claude-desktop.sources", `${home}/desktop.sources`),
+  );
+  stub(join(bin, "dpkg-query"), "[[ $3 == docker-ce && $FAIL != absent ]] && echo installed");
+  stub(
+    join(bin, "docker"),
+    `[[ -z $DOCKER_HOST$DOCKER_CONTEXT && $* == "--host unix:///var/run/docker.sock ps --quiet" ]] || exit 9
+case $FAIL in
+  unreachable) exit 1 ;;
+  busy) echo container ;;
+  started) if [[ -f $HOME/apt.log ]]; then echo container; fi ;;
+esac`,
+  );
+  stub(join(bin, "timeout"), 'shift; exec "$@"');
+  stub(
+    join(bin, "sudo"),
+    `if [[ $1 == -n ]]; then shift; elif [[ ! -t 0 ]]; then exit 99; fi
+if [[ $1 == true ]]; then [[ $FAIL != denied ]]; exit; fi
+echo "$*" >>"$HOME/apt.log"
+if [[ $2 == "$FAIL" ]]; then exit 7; fi`,
+  );
+  const env = { DOCKER_HOST: "tcp://remote.invalid", DOCKER_CONTEXT: "remote" };
+  return { home, bin, log, script, update: (fail: string) => run("Linux", fail, [], env) };
+}
+
+const dockerUpgrade =
+  "apt-get install --only-upgrade --no-remove --assume-yes docker-ce docker-ce-cli docker-ce-rootless-extras containerd.io docker-buildx-plugin docker-compose-plugin\n";
+
+test("headless Ubuntu upgrades installed Docker packages only and rechecks after refreshing apt", () => {
+  const { update, log } = dockerHost();
+  for (const fail of ["absent", "busy", "unreachable", "denied"]) {
+    const result = update(fail);
+    expect(result.exitCode, result.stderr.toString()).toBe(0);
+    if (fail !== "absent") expect(result.stderr.toString()).toContain("Docker update deferred");
+    expect(existsSync(log)).toBe(false);
+  }
+  for (const fail of ["started", "update", "install", "none"]) {
+    const result = update(fail);
+    expect(result.exitCode, result.stderr.toString()).toBe(["update", "install"].includes(fail) ? 7 : 0);
+    const upgrade = ["started", "update"].includes(fail) ? "" : dockerUpgrade;
+    expect(readFileSync(log, "utf8")).toBe(`apt-get update --error-on=any\n${upgrade}`);
+    rmSync(log);
+  }
+});
+
+test("interactive GNOME reuses the desktop apt refresh and defers only Docker when busy", async () => {
+  const { home, bin, script, log } = dockerHost();
+  writeFileSync(join(home, "desktop.sources"), "");
+  stub(
+    join(home, "scripts/ubuntu-desktop"),
+    `sudo apt-get update --error-on=any || exit $?
+touch "$UPDATE_TOOLS_DIR/apt-refreshed"
+if [[ $FAIL == snap ]]; then exit 6; fi`,
+  );
+  for (const [fail, status, upgrade] of [
+    ["none", 0, dockerUpgrade],
+    ["busy", 0, ""],
+    ["update", 7, ""],
+    ["snap", 6, dockerUpgrade],
+  ] as const) {
+    let output = "";
+    const child = Bun.spawn(["/bin/bash", script], {
+      env: {
+        HOME: home,
+        PATH: `${bin}:${systemPath}`,
+        OS: "Linux",
+        XDG_CURRENT_DESKTOP: "GNOME",
+        DISPLAY: ":0",
+        FAIL: fail,
+      },
+      terminal: {
+        data(_terminal, data) {
+          output += Buffer.from(data).toString();
+        },
+      },
+      timeout: 3000,
+    });
+    expect(await child.exited, output).toBe(status);
+    if (!upgrade) expect(output).toContain("Docker update deferred");
+    expect(readFileSync(log, "utf8")).toBe(`apt-get update --error-on=any\n${upgrade}`);
+    rmSync(log);
+  }
 });
 
 test("interactive GNOME updates an enrolled desktop once and continues after its failure", async () => {

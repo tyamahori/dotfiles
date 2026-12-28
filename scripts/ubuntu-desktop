@@ -101,6 +101,9 @@ if [[ $mode != check ]]; then
 		apt_options+=(--assume-yes)
 	fi
 	sudo apt-get update --error-on=any
+	if [[ $mode == update && -n ${UPDATE_TOOLS_DIR:-} ]]; then
+		touch "$UPDATE_TOOLS_DIR/apt-refreshed"
+	fi
 	sudo apt-get install "${apt_options[@]}" "${packages[@]}"
 fi
 for pkg in "${packages[@]}"; do

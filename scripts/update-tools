@@ -144,9 +144,51 @@ if $nix_ready; then
 	done
 fi
 
-# Refresh the optional desktop profile against the newly selected Nix pins.
+# A remote or rootless context says nothing about the system daemon apt may restart.
+docker_idle() {
+	local running
+	if ! running=$(env -u DOCKER_CONTEXT -u DOCKER_HOST timeout 10s docker --host unix:///var/run/docker.sock ps --quiet); then
+		echo "update-tools: Docker update deferred; cannot inspect the local daemon" >&2
+		return 1
+	fi
+	if [[ -n $running ]]; then
+		echo "update-tools: Docker update deferred; stop running containers and rerun update-tools" >&2
+		return 1
+	fi
+}
+
+update_docker() {
+	if $desktop && [[ ! -f $job_dir/apt-refreshed ]]; then
+		echo "update-tools: Docker update deferred; desktop apt refresh did not complete" >&2
+		return 0
+	fi
+	docker_idle || return 0
+	local elevate=(sudo)
+	if [[ ! -t 0 ]]; then
+		elevate+=(-n)
+		if ! sudo -n true; then
+			echo "update-tools: Docker update deferred; rerun update-tools in a terminal for sudo" >&2
+			return 0
+		fi
+	fi
+	if ! $desktop; then
+		"${elevate[@]}" apt-get update --error-on=any || return $?
+		# A container may have started during authentication or the index refresh.
+		docker_idle || return 0
+	fi
+	"${elevate[@]}" apt-get install --only-upgrade --no-remove --assume-yes \
+		docker-ce docker-ce-cli docker-ce-rootless-extras containerd.io docker-buildx-plugin docker-compose-plugin
+}
+
+# A later Snap or Flatpak failure doesn't invalidate refreshed apt lists.
 if $desktop; then
-	run "$here/ubuntu-desktop" update
+	UPDATE_TOOLS_DIR=$job_dir run "$here/ubuntu-desktop" update
+fi
+if ! $macos && grep -Eq '^ID=(ubuntu|"ubuntu")$' /etc/os-release &&
+	[[ $(dpkg-query -W -f='${db:Status-Status}' docker-ce 2>/dev/null) == installed ]]; then
+	docker_start=$SECONDS
+	update_docker || fail $? "Docker update"
+	record_time Docker "$((SECONDS - docker_start))"
 fi
 
 # Installs whatever agent tooling a newer checkout declares, and updates the

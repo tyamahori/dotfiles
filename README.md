@@ -1624,6 +1624,14 @@ update a previously installed user-local Sheprd without sudo.
 Use `update-tools --ubuntu-desktop` to run only the desktop updates and
 checks, without publishing Nix changes.
 
+On Ubuntu, plain `update-tools` also upgrades installed Docker CE packages,
+containerd, Buildx and Compose through apt, including on headless hosts.
+It checks the local system daemon regardless of your Docker context. If
+containers are running or the check fails, it defers Docker and prints a
+notice. Rerun after stopping the containers or restoring daemon access.
+Non-interactive runs defer Docker if sudo needs a password. Avoid starting
+containers during the upgrade: apt may restart Docker.
+
 1. Homebrew formulae and casks (`--greedy`) with install cleanup deferred, or
    `omp update` and a verified native update for `ax` on Linux.
 2. If Nix is installed but the `dotfiles` profile is missing, `update-tools`
