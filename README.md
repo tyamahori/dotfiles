@@ -1797,7 +1797,7 @@ duplicate silently shadows the brew copy and forks behavior.
   shared check runs. The CLI checks whole files, skips symlinks, dependencies
   and build output, and never asks a linter to fix files. The edit and Git
   hooks keep their narrower policy above.
-  Agents run `ts-js-check --changed` after coding and `ts-js-check --staged`
+  Run `ts-js-check --changed` after coding and `ts-js-check --staged`
   on the exact candidate before committing. For selective commits, use a
   matching temporary `GIT_INDEX_FILE` without changing the user's staging.
   Inspect findings, fix in-scope issues yourself and rerun the same check.
@@ -1810,8 +1810,8 @@ duplicate silently shadows the brew copy and forks behavior.
   checks (e.g. `php-check phpstan mago`). Use `php-check --changed` for the
   working copies of staged, unstaged and non-ignored untracked PHP files, or
   `php-check --staged` for an index snapshot with the installed `vendor/`.
-  The shared agent instructions call for `--changed` after implementation
-  and `--staged` just before committing PHP. For selective commits, check
+  Run `--changed` after implementation and `--staged` just before
+  committing PHP. For selective commits, check
   the proposed contents with a matching temporary `GIT_INDEX_FILE` without
   changing the user's staging. Keep project checks not covered by `php-check`.
   The edit and Git hooks still run their own narrower checks.
