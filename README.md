@@ -53,6 +53,10 @@ native module linked against Nix glibc.
 7. `scripts/agent-tools` — refresh the bundled [Sentry CLI](#sentry-cli-macos) and Google Workspace CLI skills on macOS and install missing Playwright tooling, Plannotator, OpenHack, the `global_skills` set, and the Codex ponytail plugin
 8. `scripts/omp-plugins` — install the declared OMP plugin set (`omp plugin install`)
 
+When `sheprd` is on `PATH`, `scripts/link` sets Caffeine to keep the system
+awake while allowing the display to sleep and lock. It does not turn Caffeine
+on or off. If it was already on, toggle it off and back on to use the new scope.
+
 Spotlight indexing is no longer disabled by setup; run `scripts/disable-spotlight`
 to opt in (undo with `sudo mdutil -a -i on`).
 `scripts/touchid-sudo` (also opt-in) lets sudo accept Touch ID, including inside

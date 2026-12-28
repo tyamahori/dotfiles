@@ -382,6 +382,12 @@ fi
 mkdir -p "$HOME/.config/herdr"
 ln -snfv "${REPO_ROOT}/herdr/config.toml" "$HOME/.config/herdr/config.toml"
 
+# Unlike `config get`, search also reports supported but unset keys on first install.
+if command -v sheprd >/dev/null 2>&1 &&
+	sheprd config search keep_awake_scope --json | jq -e '.[] | select(.key == "status_bar.keep_awake_scope" and .value != "system")' >/dev/null; then
+	sheprd config set status_bar.keep_awake_scope system
+fi
+
 # Sheprd mods: link the whole gpui-mods directory. Sheprd ignores a mod whose
 # folder or files are symlinks (measured: "no mod.toml"), but follows a
 # symlinked gpui-mods itself. A real directory there holds the user's own
