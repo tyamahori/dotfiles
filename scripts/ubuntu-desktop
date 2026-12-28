@@ -21,7 +21,7 @@ if [[ $mode == mac ]]; then
 	exec nix build --profile "$profile" --no-link --no-update-lock-file "path:$root/nix#ubuntu-mac"
 fi
 
-packages=(google-chrome-stable 1password ghostty ibus-mozc gnome-shell-extension-manager gnome-sushi
+packages=(google-chrome-stable 1password claude-desktop ghostty ibus-mozc gnome-shell-extension-manager gnome-sushi
 	desktop-file-utils libwebkit2gtk-4.1-0 libvulkan1 wl-clipboard xclip)
 snaps=(firefox chromium discord)
 work=$(mktemp -d)
@@ -82,6 +82,13 @@ if [[ ! -e $sigkey && $mode == install ]]; then
 	sudo install -Dm644 "$keys/1password-archive-keyring.gpg" "$sigkey"
 fi
 check_key "$sigkey" "$onepass"
+
+# https://code.claude.com/docs/en/desktop-linux — respect an existing repository opt-out.
+if [[ ! -e $sources/claude-desktop.sources && -s /etc/default/claude-desktop ]]; then
+	die 'review /etc/default/claude-desktop before enabling the Claude Desktop repository'
+fi
+repository claude-desktop https://downloads.claude.ai/claude-desktop/apt/stable "$keys/claude-desktop.gpg" \
+	31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE https://downloads.claude.ai/claude-desktop/key.asc
 
 if [[ $mode != check ]]; then
 	sudo apt-get update --error-on=any

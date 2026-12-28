@@ -65,17 +65,23 @@ tmux/herdr; undo with `sudo rm /etc/pam.d/sudo_local`.
 On an **Ubuntu 26.04 amd64 GNOME workstation**, run `./scripts/ubuntu-desktop`
 after setup. Neither setup nor devvm installs these desktop packages. This
 command uses sudo to refresh apt and install or update only the listed apps
-and their dependencies. It checks the [Google](https://www.google.com/linuxrepositories/)
-and [1Password](https://support.1password.com/install-linux/) signing keys and
+and their dependencies. It checks the [Google](https://www.google.com/linuxrepositories/),
+[1Password](https://support.1password.com/install-linux/) and
+[Anthropic](https://code.claude.com/docs/en/desktop-linux) signing keys and
 can re-enable the standard disabled `1password.sources`. It stops for a custom
 repository definition instead of replacing it.
 
 | Owner | Desktop applications | Updates |
 | --- | --- | --- |
-| Vendor apt | Chrome stable, 1Password | `update-tools --ubuntu-desktop` |
+| Vendor apt | Chrome stable, 1Password, Claude Desktop | `update-tools --ubuntu-desktop` |
 | Ubuntu archive | Ghostty, IBus Mozc, GNOME Extension Manager, Sushi (Space to preview in Files) | `update-tools --ubuntu-desktop` |
 | [Sheprd releases](https://github.com/sheprd-labs/sheprd/releases) | Sheprd GUI in `~/.local/opt/sheprd` | `update-tools` or `update-tools --ubuntu-desktop` |
 | Snap | Firefox, Chromium, Discord (Snapcrafters) | snapd automatic refresh |
+
+Launch `claude-desktop`, sign in and select **Code**. The `claude` CLI is
+installed separately. If you opted out of Anthropic's apt repository, review
+`/etc/default/claude-desktop` before setup. Setup stops rather than overriding
+an existing configuration when adding the repository.
 
 Sheprd uses the stable Ubuntu package without installing it system-wide.
 Desktop setup installs its runtime libraries and clipboard tools through apt.

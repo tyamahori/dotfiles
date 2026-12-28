@@ -90,8 +90,30 @@ test("only setup enables the official 1Password source; checks are read-only and
   expect(updated.code, updated.err).toBe(0);
   expect(readFileSync(file("sheprd-mode"), "utf8")).toBe("update\n");
   expect(updated.calls).toBe(
-    "apt-get update --error-on=any\napt-get install --no-remove google-chrome-stable 1password ghostty ibus-mozc gnome-shell-extension-manager gnome-sushi desktop-file-utils libwebkit2gtk-4.1-0 libvulkan1 wl-clipboard xclip\n",
+    "apt-get update --error-on=any\napt-get install --no-remove google-chrome-stable 1password claude-desktop ghostty ibus-mozc gnome-shell-extension-manager gnome-sushi desktop-file-utils libwebkit2gtk-4.1-0 libvulkan1 wl-clipboard xclip\n",
   );
+});
+
+test("Claude Desktop respects an existing repository opt-out and checks the app and signing key", () => {
+  const { run, file } = desktop();
+  const defaults = file("etc/default/claude-desktop");
+  mkdirSync(file("etc/default"));
+  writeFileSync(defaults, 'CLAUDE_DESKTOP_ADD_REPO="false"\n');
+  const refused = run("install");
+  expect(refused.code).toBe(1);
+  expect(refused.calls).not.toContain("apt-get");
+  expect(existsSync(file("etc/apt/sources.list.d/claude-desktop.sources"))).toBe(false);
+  expect(readFileSync(defaults, "utf8")).toBe('CLAUDE_DESKTOP_ADD_REPO="false"\n');
+
+  rmSync(defaults);
+  const setup = run("install");
+  expect(setup.code, setup.err).toBe(0);
+  expect(setup.calls).toContain(" claude-desktop ");
+  expect(run("check", { MISSING: "claude-desktop" })).toMatchObject({ code: 1, calls: "" });
+  const key = file("usr/share/keyrings/claude-desktop.gpg");
+  expect(readFileSync(key, "utf8").trim()).toBe("31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE");
+  writeFileSync(key, "other");
+  expect(run("update")).toMatchObject({ code: 1, calls: "" });
 });
 
 test("foreign signing keys and customized repositories stop setup before sudo", () => {
