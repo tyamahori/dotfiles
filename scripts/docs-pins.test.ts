@@ -1,11 +1,16 @@
 import { expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { namedPaths } from "./measured-notes.ts";
 import { skillDirectories } from "./skill-directories.ts";
 
 const root = resolve(import.meta.dir, "..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
+const skillFiles = (prefix: string) =>
+  readdirSync(join(root, "agents/skills"))
+    .filter((name) => name.startsWith(prefix) && existsSync(join(root, "agents/skills", name, "SKILL.md")))
+    .map((name) => `agents/skills/${name}/SKILL.md`);
 
 type HookFile = { hooks: Record<string, Array<{ hooks: Array<{ command: string; onFailure?: string }> }>> };
 
@@ -515,8 +520,109 @@ test("docs/devvm.md's troubleshooting rows and quoted status lines are ones devv
   for (const status of statuses) expect(omp).toContain(status.replace(/^OMP Gateway: /, ""));
 });
 
-test("README states the Blood version blood-setup installs first", () => {
-  const version = /^\tversion=(\d+\.\d+\.\d+)$/m.exec(read("scripts/blood-setup"))?.[1];
-  expect(version).toBeDefined();
-  expect(read("README.md")).toContain(`The first install uses\n${version} because`);
+test("README names the pin files blood-setup reads on the first install", () => {
+  const setup = read("scripts/blood-setup");
+  // blood-setup reads blood-version on macOS and blood-version-<platform> elsewhere.
+  expect(setup).toContain("pin=$here/blood-version\n");
+  expect(setup).toContain("|| pin=$pin-$platform");
+  const platforms = [...setup.matchAll(/platform=((?:macos|linux)-[a-z0-9_]+)/g)].map((match) => match[1]);
+  const pins = platforms.map((platform) =>
+    platform.startsWith("macos") ? "scripts/blood-version" : `scripts/blood-version-${platform}`,
+  );
+  const named =
+    /in `(scripts\/blood-version)`\non macOS or `(scripts\/blood-version-linux-)\{([a-z0-9_,]+)\}` on Ubuntu/.exec(
+      read("README.md"),
+    );
+  expect(named).not.toBeNull();
+  const [, mac, prefix, arches] = named ?? [];
+  expect([mac, ...arches.split(",").map((arch) => prefix + arch)].sort()).toEqual(pins.sort());
+  for (const pin of pins) expect(read(pin)).toMatch(/^\d+\.\d+\.\d+ [0-9a-f]{64}\n$/);
+});
+
+// The deny reasons, README and PR skills tell agents how to call the pr-* commands. An invocation the
+// parser rejects (a flag renamed, or put in an order it does not take) would exit 2 in every session.
+test("each pr-* invocation the rules, README and skills quote is one pr-cli accepts", () => {
+  const sources = ["agents/command-rules.json", "README.md", ...skillFiles("github-pr-")];
+  const quoted = new Set(
+    sources.flatMap((path) =>
+      [...read(path).matchAll(/pr-(?:wait|status|comments|failures) (?:123|<N>|<PR>)[^`"\n]*/g)].map((match) =>
+        match[0].trim(),
+      ),
+    ),
+  );
+  expect(quoted.size).toBeGreaterThan(5);
+  const dir = mkdtempSync(join(tmpdir(), "pr-quote-"));
+  try {
+    writeFileSync(join(dir, "gh"), "#!/bin/sh\necho 'HTTP 403' >&2\nexit 1\n", { mode: 0o755 });
+    const rejected = [...quoted].filter((invocation) => {
+      // `[-R owner/repo]` and `[--interval 秒]` are written as optional; try the line with them.
+      const [command, ...args] = invocation
+        .replace(/[[\]]/g, "")
+        .replace(/123|<N>|<PR>/, "7")
+        .replace("秒", "60")
+        .split(/\s+/);
+      const result = Bun.spawnSync(
+        [
+          process.execPath,
+          "run",
+          "--config=/dev/null",
+          "--no-env-file",
+          join(root, "scripts/pr-cli.ts"),
+          command,
+          ...args,
+        ],
+        { cwd: dir, env: { PATH: `${dir}:/usr/bin:/bin`, HOME: dir } },
+      );
+      // 1 is the stub gh refusing; 2 is pr-cli's own usage error.
+      return result.exitCode !== 1;
+    });
+    expect(rejected).toEqual([]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("README and github-pr-respond state the interval pr-wait polls at by default", () => {
+  const seconds = /args\[0\] === "--interval" \? args\.splice\(0, 2\)\[1\] : "(\d+)"/.exec(
+    read("scripts/pr-cli.ts"),
+  )?.[1];
+  expect(seconds).toBeDefined();
+  expect(read("README.md")).toMatch(new RegExp(`interval \\(default ${seconds} seconds\\)`));
+  expect(read("agents/skills/github-pr-respond/SKILL.md")).toContain(`既定は${seconds}秒`);
+});
+
+// The guides name subcommands and options for a reader to type. One the CLI no longer has ends in its usage text.
+test("the guides name only done-contract subcommands and agent-batch options the CLIs take", () => {
+  const contract = read("scripts/done-contract.ts");
+  const subcommands = new Set([
+    ...[...contract.matchAll(/^ {4}case "([a-z]+)":/gm)].map((match) => match[1]),
+    ...[...contract.matchAll(/command === "([a-z]+)"/g)].map((match) => match[1]),
+  ]);
+  const prose = [
+    "README.md",
+    "agents/global-instructions.md",
+    "agents/references/task-procedures.md",
+    "omp/APPEND_SYSTEM.md",
+    ...readdirSync(join(root, "docs"))
+      .filter((name) => name.endsWith(".md"))
+      .map((name) => `docs/${name}`),
+    ...skillFiles(""),
+  ];
+  const cited = prose.flatMap((path) =>
+    [...read(path).matchAll(/`done-contract ([a-z]+)/g)].map((match) => `${path}: ${match[1]}`),
+  );
+  expect(cited.length).toBeGreaterThan(5);
+  expect(cited.filter((entry) => !subcommands.has(entry.split(": ")[1]))).toEqual([]);
+
+  const guide = read("docs/agent-batch.md");
+  const rows = [...guide.matchAll(/^\| `(--[a-z-]+)(?:\\\||[^|])*\| `?([^`|]+?)`? \|/gm)].map((match) => [
+    match[1],
+    match[2],
+  ]);
+  expect(rows.map(([option]) => option).sort()).toEqual(["--agent", "--agent-cmd", "--jobs", "--timeout-minutes"]);
+  const usage = read("scripts/agent-batch.ts");
+  for (const [option, value] of rows) {
+    expect(usage).toContain(`[${option} `);
+    if (value !== "なし") expect(usage).toMatch(new RegExp(`Defaults:[^.]*${option} ${value}[,.]`));
+  }
 });
