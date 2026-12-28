@@ -1,4 +1,5 @@
 #import "mac.h"
+#import <unistd.h>
 
 static uint8_t errorMessage(const char *reason) {
     fprintf(stderr, "slack-app: %s\n", reason);
@@ -248,6 +249,21 @@ static NSString *channelName(const uint8_t *bytes, size_t size) {
         [name rangeOfCharacterFromSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].location != NSNotFound ||
         [name rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].location != NSNotFound) return nil;
     return name;
+}
+
+// Embed the reader so an installed CLI never loads code from the working directory.
+uint8_t slack_watch(const uint8_t *workspace, size_t workspaceSize, const uint8_t *channel, size_t channelSize) {
+    static const char reader[] = {
+#embed "watch.py"
+        , 0
+    };
+    @autoreleasepool {
+        NSString *name = channelName(channel, channelSize);
+        if (!name) return errorMessage("invalid channel name");
+        NSString *team = utf8(workspace, workspaceSize);
+        execl("/usr/bin/python3", "python3", "-I", "-S", "-c", reader, team.UTF8String, name.UTF8String, NULL);
+        return errorMessage("watch requires Python 3 from Xcode Command Line Tools");
+    }
 }
 
 static ChannelView *channelView(id window, NSString *name) {

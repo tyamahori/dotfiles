@@ -3,11 +3,12 @@ namespace slack_app
 priv extern service Desktop {
     fn workspace(name: [u8]) -> u8 = "slack_workspace";
     fn read(workspace: [u8], channel: [u8]) -> u8 = "slack_read";
+    fn watch(workspace: [u8], channel: [u8]) -> u8 = "slack_watch";
     fn write(window: [u8], composer: [u8], body: [u8], workspace: [u8], channel: [u8]) -> u8 = "slack_write";
 }
 
 priv fn usage() -> str {
-    "Usage: slack-app workspace list\n       slack-app workspace use NAME\n       slack-app read [--workspace NAME] [--channel NAME]\n       slack-app write [--workspace NAME] [--channel NAME] WINDOW COMPOSER < draft.txt\n\nRead and write check the current workspace and channel without navigating; a leading # is optional.\nOnly workspace use changes Slack's selection and may mark messages read.\nRead returns JSON with rendered text (not full history).\nKeep one message box open in the background, or focus it when Slack is active.\nUse the decoded window and composer strings from read (jq -r).\nWrite fills the empty box only; no send, no clipboard. UTF-8, 1-40000 bytes.\n"
+    "Usage: slack-app workspace list\n       slack-app workspace use NAME\n       slack-app read [--workspace NAME] [--channel NAME]\n       slack-app watch --workspace NAME --channel NAME\n       slack-app write [--workspace NAME] [--channel NAME] WINDOW COMPOSER < draft.txt\n\nWatch emits JSON lines for newly cached posts (posted_at, observed_at); best effort, Ctrl-C to stop.\nRead and write check the current workspace and channel without navigating; a leading # is optional.\nOnly workspace use changes Slack's selection and may mark messages read.\nRead returns JSON with rendered text (not full history).\nKeep one message box open in the background, or focus it when Slack is active.\nUse the decoded window and composer strings from read (jq -r).\nWrite fills the empty box only; no send, no clipboard. UTF-8, 1-40000 bytes.\n"
 }
 
 priv fn valid_body(body: str) -> bool {
@@ -47,6 +48,9 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
             start += 2
         }
         if args.len() == start && args[0] == "read" { return Desktop.read(workspace, channel) }
+        if args.len() == start && args[0] == "watch" && !workspace.is_empty() && !channel.is_empty() {
+            return Desktop.watch(workspace, channel)
+        }
         if args.len() != start + 2 || args[0] != "write" || args[start].trim_view().is_empty() || args[start + 1].trim_view().is_empty() {
             std.sys.Stdio.eprintln(usage())
             return 2

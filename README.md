@@ -690,6 +690,33 @@ cd tools/slack-app
 blood build --release -o "$HOME/.local/bin/slack-app"
 ```
 
+`watch` only reads Slack's local cache. It uses the Python 3 included with
+Xcode Command Line Tools, without Accessibility, an API token or a Slack app
+registration. Keep Slack running; the channel need not be selected.
+
+```sh
+slack-app watch --workspace 'Example Team' --channel general |
+  while IFS= read -r event; do
+    printf '%s\n' "$event"  # replace with your local command
+  done
+```
+
+Wait for `watching` on stderr. Each new post found in the cache then produces
+one JSON line on stdout with UTC `posted_at` and `observed_at` timestamps,
+without message text or account IDs. Only the loop body runs per event.
+Press Ctrl-C to stop. Restarts begin with a fresh baseline, not a replay.
+
+This is best effort: Slack can delay or skip caching posts, especially for
+channels you haven't opened. The watcher checks for changes every two seconds.
+Startup requires a unique cached target and a supported local snapshot.
+If the cache log rotates or the snapshot disappears, the watcher reports
+the gap on stderr and waits for the same account and channel to return.
+Only posts still cached on return can be detected. A changed target or
+an unsupported snapshot causes an error instead of switching channels.
+Do not use it where missing a post is unacceptable.
+
+For the other commands, grant the following permissions.
+
 In **System Settings → Privacy & Security**, grant access to the terminal
 running the CLI, not to Slack itself:
 

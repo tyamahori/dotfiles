@@ -4,7 +4,7 @@ Package {
     entry: "slack_app.main"
     caps: [.Env, .Stdio]
     ffi: Ffi {
-        symbols: ["slack_workspace", "slack_read", "slack_write"]
+        symbols: ["slack_workspace", "slack_read", "slack_watch", "slack_write"]
         macos: Link {
             c_sources: ["mac.m", "conversation.m"]
             c_flags: ["-fobjc-arc"]

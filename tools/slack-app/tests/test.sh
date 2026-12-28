@@ -7,10 +7,11 @@ trap 'rm -rf "$work"' EXIT
 /usr/bin/clang -fobjc-arc -framework AppKit -framework ApplicationServices -framework Foundation \
 	tests/access.m -o "$work/access"
 "$work/access"
-cp main.blood package.blood mac.h conversation.m "$work/"
+cp main.blood package.blood mac.h conversation.m watch.py tests/watch_test.py "$work/"
 cp tests/fixture.m "$work/mac.m"
 cd "$work"
 blood build --dev -o "$work/slack-app"
+HOME="$work" uv run --offline --no-project --no-config --python /usr/bin/python3 watch_test.py
 window='雑談 | Workspace'
 body=$'下書き\n$(whoami) "test"'
 snapshot=$(CASE=draft ./slack-app read)
