@@ -626,3 +626,127 @@ test("the guides name only done-contract subcommands and agent-batch options the
     if (value !== "なし") expect(usage).toMatch(new RegExp(`Defaults:[^.]*${option} ${value}[,.]`));
   }
 });
+
+// README's Slack.app section restates a CLI that CI cannot build (macOS, Blood), so its
+// examples and numbers are compared with the sources as text.
+test("README's Slack.app examples, intervals, JSON fields and paths are the ones tools/slack-app has", () => {
+  const readme = read("README.md");
+  const start = readme.indexOf("### Slack.app CLI");
+  const section = readme.slice(start, readme.indexOf("\n#", start + 1));
+  expect(start).toBeGreaterThan(-1);
+  const source = (name: string) => read(`tools/slack-app/${name}`).replace(/(^|\s)(\/\/|#) .*$/gm, "");
+  const [conversation, mac, watch] = ["conversation.m", "mac.m", "watch.py"].map(source);
+
+  // Each usage line gives a command's words, the options it takes, the ones it requires and its operand count.
+  const usage = /fn usage\(\) -> str \{\s*"((?:[^"\\]|\\.)*)"/.exec(read("tools/slack-app/main.blood"))?.[1] ?? "";
+  const forms = [...usage.split("\\n\\n")[0].matchAll(/slack-app ([^\\<]+)/g)].map(([, form]) => {
+    const words = form.replace(/[[\]]/g, "").trim().split(/\s+/);
+    const command = words.filter((word) => /^[a-z]+$/.test(word)).join(" ");
+    const options = [...form.matchAll(/(\[)?(--[a-z]+) NAME/g)];
+    return {
+      command,
+      options: options.map((option) => option[2]),
+      required: options.filter((option) => !option[1]).map((option) => option[2]),
+      operands: words.filter((word) => /^[A-Z]+$/.test(word)).length - options.length,
+    };
+  });
+  expect(forms.map((form) => form.command).sort()).toEqual([
+    "read",
+    "watch",
+    "workspace list",
+    "workspace use",
+    "write",
+  ]);
+  const examples = [...section.matchAll(/```sh\n([\s\S]*?)```/g)].flatMap(([, block]) =>
+    [...block.matchAll(/slack-app ((?:'[^']*'|"[^"]*"|[^|;)\n])*)/g)].map(([, call]) => call.trim()),
+  );
+  expect(examples.length).toBeGreaterThan(5);
+  const rejected = examples.filter((example) => {
+    const args = example.match(/'[^']*'|"[^"]*"|\S+/g) ?? [];
+    const form = forms
+      .filter((candidate) => `${args.join(" ")} `.startsWith(`${candidate.command} `))
+      .sort((a, b) => b.command.length - a.command.length)[0];
+    if (!form) return true;
+    const rest = args.slice(form.command.split(" ").length);
+    const given: string[] = [];
+    while (rest[0]?.startsWith("--")) given.push(...rest.splice(0, 2).slice(0, 1));
+    return (
+      given.some((option) => !form.options.includes(option)) ||
+      form.required.some((option) => !given.includes(option)) ||
+      rest.length !== form.operands
+    );
+  });
+  expect(rejected).toEqual([]);
+
+  const words: Record<string, string> = { two: "2", thirty: "30" };
+  const stated = (pattern: RegExp) => {
+    const value = pattern.exec(section)?.[1] ?? "";
+    return words[value] ?? value;
+  };
+  expect(stated(/checks for changes every (\w+) seconds/)).toBe(
+    /time\.sleep\(([\d.]+)\)\s+if __name__/.exec(watch)?.[1],
+  );
+  expect(stated(/waits up to (\w+) seconds/)).toBe(/deadline = [\w.]+systemUptime \+ (\d+);/.exec(conversation)?.[1]);
+
+  // Field names the reader's jq filters and loops depend on.
+  const keys = (text: string | undefined, quote: string) =>
+    [...(text ?? "").matchAll(new RegExp(`${quote}(\\w+)${quote.replace("@", "")}:`, "g"))]
+      .map((match) => match[1])
+      .sort();
+  const event = keys(/json\.dumps\(\{([^}]*)\}/.exec(watch)?.[1], "'");
+  expect(event).toEqual(["observed_at", "posted_at"]);
+  for (const key of event) expect(section).toContain(`\`${key}\``);
+  const workspaces = keys(/addObject:@\{([^}]*)\}/.exec(conversation)?.[1], '@"');
+  expect(/JSON with `(\w+)` and `(\w+)`/.exec(section)?.slice(1).sort()).toEqual(workspaces);
+  const snapshot = keys(/NSDictionary \*result = @\{([^}]*)\}/.exec(conversation)?.[1], '@"');
+  expect(snapshot).toEqual(["composer", "draft", "text", "window"]);
+  const named = [...section.matchAll(/`(composer|draft|text|window)`|jq (?:-\w+ )?'\{(\w+), (\w+)\}'/g)].flatMap(
+    (match) => match.slice(1).filter(Boolean),
+  );
+  expect([...new Set(named)].sort()).toEqual(snapshot);
+
+  expect(watch).toContain(`slack-app: ${/Wait for `(\w+)` on stderr/.exec(section)?.[1]} (`);
+  const app = /in `(\/Applications\/[\w.]+)`/.exec(section)?.[1];
+  expect(app).toBeDefined();
+  expect(mac).toContain(`isEqualToString:@"${app}"`);
+  // The permission steps differ by macOS version; the code branches at the same versions.
+  expect([...mac.matchAll(/@available\(macOS ([\d.]+),/g)].map((match) => match[1])).toContain(
+    /macOS ([\d.]+) or later/.exec(section)?.[1] ?? "",
+  );
+  expect(mac).toContain(`@available(macOS ${/macOS ([\d.]+)–[\d.]+:/.exec(section)?.[1]},`);
+  const script = /`bash (tests\/[\w.]+)`/.exec(section)?.[1] ?? "";
+  expect(existsSync(join(root, "tools/slack-app", script))).toBe(true);
+});
+
+// docs/omp.md explains which model each role runs on. A model bump edits omp/config.yml and
+// claude/settings.json; the explanation then names models no role uses.
+test("docs/omp.md names the models omp/config.yml and claude/settings.json pin", () => {
+  const guide = read("docs/omp.md");
+  const config = read("omp/config.yml");
+  const roles = Object.fromEntries(
+    [...config.slice(0, config.indexOf("\nretry:")).matchAll(/^ {2}(\w+): (\S+)$/gm)].map(([, role, value]) => [
+      role,
+      value.split(","),
+    ]),
+  );
+  const ids = [...guide.matchAll(/`((?:openai-codex|anthropic|google-ai-ultra)\/[a-z0-9.-]+)`/g)].map(([, id]) => id);
+  expect(ids.length).toBeGreaterThan(3);
+  expect(ids.filter((id) => !config.includes(id))).toEqual([]);
+  expect(/メインセッション（`([^`]+)`）/.exec(guide)?.[1]).toBe(roles.default[0]);
+  expect(/`([^`]+)`（`slow` と reviewer 系）/.exec(guide)?.[1]).toBe(roles.slow[0]);
+  const advisor = /advisor と plan の `([^`]+)`/.exec(guide)?.[1];
+  expect([roles.advisor[0], roles.plan[0]]).toEqual([advisor, advisor]);
+
+  // "Opus 5.6" in prose is `claude-opus-5-6` in the settings.
+  const id = (name: string) => `claude-${name.toLowerCase().replace(/[ .]/g, "-")}`;
+  const settings = JSON.parse(read("claude/settings.json"));
+  const claude = /Claude Code の既定は (\w+ [\d.]+)、advisor は (\w+ [\d.]+) です/.exec(guide);
+  expect(claude?.slice(1).map(id)).toEqual([settings.model, settings.advisorModel]);
+  const efforts = /`modelSettings` で (\w+ [\d.]+) に `(\w+)`、(\w+ [\d.]+) に `(\w+)` を指定/.exec(guide);
+  expect(efforts).not.toBeNull();
+  for (const [name, effort] of [efforts!.slice(1, 3), efforts!.slice(3, 5)]) {
+    expect(settings.modelSettings[id(name)]?.effortLevel).toBe(effort);
+  }
+  const fallback = /`vision` は (\w+ [\d.]+)、`task` は \S+ \S+ が使えないときに (\w+ [\d.]+) を使います/.exec(guide);
+  expect(fallback?.slice(1).map((name) => `anthropic/${id(name)}`)).toEqual([roles.vision[0], roles.task[1]]);
+});
