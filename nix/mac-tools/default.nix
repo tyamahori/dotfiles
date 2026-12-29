@@ -5,6 +5,11 @@ let
     url = "https://github.com/yusukebe/ax/releases/download/v${pins.ax.version}/ax-darwin-arm64";
     inherit (pins.ax) hash;
   };
+  nuDir = "nu-${pins.nu.version}-aarch64-apple-darwin";
+  nu = pkgs.fetchurl {
+    url = "https://github.com/nushell/nushell/releases/download/${pins.nu.version}/${nuDir}.tar.gz";
+    inherit (pins.nu) hash;
+  };
   sentry = pkgs.fetchurl {
     url = "https://github.com/getsentry/toolkit/releases/download/cli@${pins.sentry.version}/sentry-darwin-arm64.gz";
     inherit (pins.sentry) hash;
@@ -34,11 +39,14 @@ in pkgs.runCommand "mac-tools-v1" {
   # nixpkgs omits this completion to avoid a collision with tmuxp.
   installShellCompletion --cmd tmuxp --zsh ${pkgs.zsh-completions.src}/src/_tmuxp
   install -m755 ${ax} "$out/bin/ax"
+  tar -xzf ${nu} ${nuDir}/nu
+  install -m755 ${nuDir}/nu "$out/bin/nu"
   install -m755 ${sonar} "$out/bin/sonar"
   gzip -dc ${sentry} > "$out/bin/sentry"
   chmod +x "$out/bin/sentry"
   ln -s sentry "$out/bin/sentry-cli"
   export HOME="$TMPDIR"
+  test "$("$out/bin/nu" --version)" = "${pins.nu.version}"
   for shell in bash zsh fish; do
     "$out/bin/sentry" cli completion "$shell" > "sentry.$shell"
     installShellCompletion --cmd sentry "--$shell" "sentry.$shell"

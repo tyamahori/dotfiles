@@ -2081,8 +2081,11 @@ duplicate silently shadows the brew copy and forks behavior.
 - **Zsh plugins and Hunk** — Nix supplies both on macOS and Linux. Run
   `scripts/nix-setup` and then `scripts/link` to switch the `hunk-review` links
   before retiring the Homebrew copies. Open a new Zsh pane to load the plugins.
-- **Apple Silicon** — `update-tools` tracks `ax`, `sentry` and `sonar`
-  in `nix/mac-tools` and checks for newer GNU coreutils, sed and diffutils
+- **Apple Silicon** — `update-tools` tracks `ax`, `nu`, `sentry` and `sonar`
+  in `nix/mac-tools`. Run `nu` to start Nushell and `exit` to return to
+  your shell. Nushell follows stable GitHub releases without changing your
+  login shell. See [When to use Nushell](#when-to-use-nushell).
+  `update-tools` also checks for newer GNU coreutils, sed and diffutils
   through `macPkgs` even when those apps are unchanged. Use `gdiff -Z`
   to ignore trailing whitespace, `gdate -d` for GNU date parsing and `gsed`
   for GNU sed. The unprefixed `diff`, `date`, `sed` and `ls` stay native.
@@ -2098,3 +2101,17 @@ duplicate silently shadows the brew copy and forks behavior.
   sed and `awk`; Nix adds `gawk` without replacing `awk`. The Homebrew
   version of Mole is Mac-only. Install the separate [Linux edition](https://github.com/tw93/Mole/tree/linux#install)
   manually if needed.
+
+### When to use Nushell
+
+Use `nu -n -c` for a one-off join of small JSON and CSV files on Apple Silicon.
+For example, to list failed CI jobs with their PR titles, match the CSV's
+`number` column to the numeric PR number in the JSON array:
+
+```sh
+nu -n -c 'open ci.csv | where status == failed | into int number | join (open prs.json) number | select number title job | to tsv'
+```
+
+Use `to tsv` for flat rows and `to json -r` when you need nested values or
+types. For a text search, a JSON filter or a count in one file, stick with
+`rg`, `jq` or `awk`. Keep shared scripts on the tools their project requires.

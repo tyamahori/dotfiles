@@ -55,6 +55,26 @@ test("Sentry skips unrelated releases and uses the compressed macOS asset", asyn
   });
 });
 
+test("Nushell requires the stable tag's Apple Silicon archive and digest", async () => {
+  const url = "https://api.github.com/repos/nushell/nushell/releases/latest";
+  const asset = { name: "nu-0.120.0-aarch64-apple-darwin.tar.gz", digest: `sha256:${hex}` };
+  const release = {
+    tag_name: "0.120.0",
+    draft: false,
+    prerelease: false,
+    assets: [{ name: "nu-0.120.0-x86_64-apple-darwin.tar.gz", digest: `sha256:${"22".repeat(32)}` }, asset],
+  };
+  await withResponses({ [url]: release }, async () => {
+    expect(await releaseFeed("nu", "darwin", current)).toEqual({ version: "0.120.0", hash });
+    await expect(releaseFeed("nu", "linux", current)).rejects.toThrow("Unsupported Linux");
+    release.prerelease = true;
+    await expect(releaseFeed("nu", "darwin", current)).rejects.toThrow("stable");
+    release.prerelease = false;
+    asset.digest = "";
+    await expect(releaseFeed("nu", "darwin", current)).rejects.toThrow("digest");
+  });
+});
+
 test("GitHub feed rejects a missing digest for the exact architecture", async () => {
   const url = "https://api.github.com/repos/duckdb/duckdb/releases/latest";
   await withResponses(

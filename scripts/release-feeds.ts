@@ -47,7 +47,16 @@ function assetHash(release: Release, asset: string): string {
   return sri(digest.slice(7));
 }
 
+async function nushell(): Promise<Pin> {
+  const release = await json<Release>("https://api.github.com/repos/nushell/nushell/releases/latest");
+  const version = release.tag_name;
+  if (release.draft !== false || release.prerelease !== false || !stable(version))
+    throw new Error("Expected a stable Nushell release");
+  return { version, hash: assetHash(release, `nu-${version}-aarch64-apple-darwin.tar.gz`) };
+}
+
 async function github(name: string, platform: Platform, arch = "arm64"): Promise<Pin> {
+  if (name === "nu") return nushell();
   const specs: Record<string, string[]> = {
     duckdb: ["duckdb/duckdb", "v", `duckdb-cli-${platform === "darwin" ? "osx" : "linux"}-arm64.tar.gz`],
     "ast-grep": [
@@ -94,11 +103,11 @@ async function dotnet(platform: Platform): Promise<Pin> {
 }
 
 export async function releaseFeed(name: string, platform: Platform, current: Pin): Promise<Pin> {
-  if (platform === "linux" && ["ax", "sentry", "sonar"].includes(name))
+  if (platform === "linux" && ["ax", "nu", "sentry", "sonar"].includes(name))
     throw new Error(`Unsupported Linux tool: ${name}`);
   if (platform === "darwin" && name === "harfbuzz") throw new Error("macOS HarfBuzz requires CoreText tests");
   if (["gawk", "harfbuzz", "poppler", "ffmpeg"].includes(name)) return formula(name);
-  if (["duckdb", "ast-grep", "ax", "sentry"].includes(name)) return github(name, platform);
+  if (["duckdb", "ast-grep", "ax", "nu", "sentry"].includes(name)) return github(name, platform);
   if (name === "dotnet") return dotnet(platform);
   if (name === "gopls") return goplsRelease(current);
   if (["zsh", "go", "php", "composer"].includes(name)) return runtimeRelease(name);
