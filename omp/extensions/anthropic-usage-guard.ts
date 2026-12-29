@@ -290,10 +290,11 @@ const AGY_LIMITS: [string, string][] = [
   ["antigravity-cli:3p-5h", "C5"],
 ];
 
-// .zshrc と同じく Linux と Antigravity 内蔵端末では Nerd Font の欠字を避ける。
+// .zshrc と同じく、Nerd Font のロゴが表示できない端末では標準文字を使う。
 // Herdr でロゴが2セルに広がっても名前と重ならないように空白を取る。
 const ICONS =
   process.platform === "linux" ||
+  process.env.TERM_PROGRAM === "Apple_Terminal" ||
   (process.env.AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP === "1" && !process.env.TERM_PROGRAM)
     ? { claude: "✳", codex: ">_", agy: "✦" }
     : { claude: "\uec82", codex: "\uec81 ", agy: "\uf1a0" };

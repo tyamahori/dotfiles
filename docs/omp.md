@@ -479,7 +479,7 @@ Anthropic 側はモデル別枠（`anthropic:7d:fable` など）も本体が判�
 同 extension は入力欄の下に各枠の残量を `left:` で表示します。残り50%以下は黄色、20%以下は赤です。Claude は個人（P）とチーム（T）で行を分け、その端末でログインしている組織だけを表示します。F はモデル別の7日枠、A は全モデルの7日枠、S は5時間枠です。
 続いて Codex の週次枠、Grok の週次クレジット（Sheprd の Weekly と同じ枠）、Google AI の枠を1行ずつ表示します。Google AI の行には Ultra の月間枠と agy の各枠が並びます。agy の G は Gemini、C は Claude・GPT、W は週次、5 は5時間を表します。
 
-アイコンとサービス名は通常のターミナルと同じです。Linux と Antigravity アプリの内蔵端末では、Nerd Font に依存しない `✳  Claude P`、`✳  Claude T`、`>_ Codex`、`𝕏  Grok`、`✦  Google AI` を使います。それ以外の端末では Claude、Codex、Google AI に Symbols Nerd Font のロゴを使います。
+アイコンとサービス名は通常のターミナルと同じです。Linux、macOS 標準の「ターミナル」、Antigravity アプリの内蔵端末では、Nerd Font に依存しない `✳  Claude P`、`✳  Claude T`、`>_ Codex`、`𝕏  Grok`、`✦  Google AI` を使います。それ以外の端末では Claude、Codex、Google AI に Symbols Nerd Font のロゴを使います。
 OMP 本体には agy（`antigravity-cli`）の usage provider が無いため、同 extension が登録して補います。Google の非公開 API（`daily-cloudcode-pa.googleapis.com` の `retrieveUserQuotaSummary`）を使うので、API の仕様が変わると表示が消えることがあります。`omp usage --provider antigravity-cli` でも同じ値を確認できます。
 agy の利用履歴がない場合、既定のプロファイルでは通常のターミナルと同じ `agy usage --json` の結果を表示します。取得はバックグラウンドで行い、10分以上前の結果やリセット時刻を過ぎた枠は表示しません。
 表示は Claude Code / Codex の GUI にある Usage 表示と同じ窓で、session_start と5分毎のチェックのたびに更新されます。

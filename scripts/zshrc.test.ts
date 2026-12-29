@@ -196,6 +196,7 @@ test.skipIf(!zsh || !sqlite3)("the prompt shows remaining quota from the newest 
   const normal =
     process.platform === "linux" ? portable : portable.replace("✳", "").replace(">_", "").replace("✦", "");
   expect(prompt()).toBe(normal);
+  expect(prompt({ TERM_PROGRAM: "Apple_Terminal" })).toBe(portable);
   const antigravity = { AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP: "1" };
   expect(prompt(antigravity)).toBe(portable);
   expect(prompt({ ...antigravity, TERM_PROGRAM: "herdr" })).toBe(normal);

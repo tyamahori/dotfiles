@@ -133,8 +133,9 @@ _agent_usage_refresh() {
   local -a personal team agy parts cached_agy recent
   local acct key pct age reset_mins tok reset codex grok cached_grok ultra cli
   local claude_icon='' codex_icon=' ' agy_icon=''
-  # Ubuntu の Cica と Antigravity 内蔵端末には cod-claude / cod-openai がない。
-  if [[ $OSTYPE == linux* || ( ${AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP:-} == 1 && -z ${TERM_PROGRAM:-} ) ]]; then
+  # OMP と同じく、Nerd Font のロゴが表示できない端末では標準文字を使う。
+  if [[ $OSTYPE == linux* || ${TERM_PROGRAM:-} == Apple_Terminal ||
+        ( ${AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP:-} == 1 && -z ${TERM_PROGRAM:-} ) ]]; then
     claude_icon='✳'
     codex_icon='>_'
     agy_icon='✦'

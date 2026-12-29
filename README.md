@@ -227,8 +227,9 @@ Kiro desktop app without closing the terminal.
 Run `./scripts/nix-setup` and `./scripts/link`, then `reload` in existing shells
 or open a new pane. `scripts/link` links `starship/starship.toml` to
 `~/.config/starship.toml`. The Git and status segments use plain-text symbols;
-quota labels pair icons with names. Linux and Antigravity's built-in terminal
-use standard characters instead of relying on Nerd Font glyphs.
+quota labels pair icons with names. On Linux, in macOS Terminal, and in
+Antigravity's built-in terminal, the icons use standard characters instead
+of Nerd Font glyphs.
 
 The prompt shows three parts:
 

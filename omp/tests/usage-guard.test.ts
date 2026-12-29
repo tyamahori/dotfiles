@@ -36,11 +36,12 @@ db.run(
 );
 db.close();
 
-// A static import would cache the first terminal's icons for both cases.
+// A static import would cache the first terminal's icons for every case.
 async function loadUsageGuard(terminal: string): Promise<typeof usageGuard> {
   const { AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP: agy, TERM_PROGRAM: program } = process.env;
   try {
-    process.env.AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP = "1";
+    if (terminal === "Apple_Terminal") delete process.env.AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP;
+    else process.env.AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP = "1";
     process.env.TERM_PROGRAM = terminal;
     return (await import(`../extensions/anthropic-usage-guard.ts?terminal=${terminal}`)).default;
   } finally {
@@ -280,19 +281,21 @@ test("shows remaining quota per Claude organisation, then Codex, Grok and Google
     `${process.platform === "linux" ? "✦" : "\uf1a0"}  Google AI  left: Ultra:56%(60m) G5:49%(60m) CW:100%(-)`,
   ]);
 
-  const antigravity = usageHarness(
-    () => ({ provider: "anthropic", id: "claude-opus-5-5" }),
-    () => undefined,
-    await loadUsageGuard(""),
-  );
-  await antigravity.sessionStart();
-  expect(antigravity.widgets.at(-1)?.map(stripVTControlCharacters)).toEqual([
-    "✳  Claude P   left: A:90%(60m)",
-    "✳  Claude T   left: A:40%(60m)",
-    ">_ Codex      left: 97%(60m)",
-    "𝕏  Grok       left: 68%(60m)",
-    "✦  Google AI  left: Ultra:56%(60m) G5:49%(60m) CW:100%(-)",
-  ]);
+  for (const terminal of ["", "Apple_Terminal"]) {
+    const portable = usageHarness(
+      () => ({ provider: "anthropic", id: "claude-opus-5-5" }),
+      () => undefined,
+      await loadUsageGuard(terminal),
+    );
+    await portable.sessionStart();
+    expect(portable.widgets.at(-1)?.map(stripVTControlCharacters)).toEqual([
+      "✳  Claude P   left: A:90%(60m)",
+      "✳  Claude T   left: A:40%(60m)",
+      ">_ Codex      left: 97%(60m)",
+      "𝕏  Grok       left: 68%(60m)",
+      "✦  Google AI  left: Ultra:56%(60m) G5:49%(60m) CW:100%(-)",
+    ]);
+  }
 });
 
 test("the default profile shows fresh terminal agy quotas alongside Ultra only when OMP lacks agy data", async () => {
