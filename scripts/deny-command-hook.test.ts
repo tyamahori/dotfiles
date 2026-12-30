@@ -97,11 +97,16 @@ test("Copilot view/grep never reach .env-style files or restricted $HOME dirs; g
     symlinkSync(join(dir, "sample.env"), join(dir, "link.txt"));
     symlinkSync(join(fakeHome, ".ssh/id_ed25519"), join(dir, "ssh-key.txt"));
     mkdirSync(join(dir, "src"));
+    mkdirSync(join(dir, "nested/deep"), { recursive: true });
+    mkdirSync(join(dir, "nested/sub"), { recursive: true });
+    symlinkSync(join(dir, "nested/deep"), join(dir, "hop"));
+    symlinkSync(join(dir, "sample.env"), join(dir, "nested/sub/cfg"));
     const copilot = (toolName: string, toolArgs: unknown) =>
       denyCommandHook("copilot", JSON.stringify({ cwd: dir, toolName, toolArgs }))?.permissionDecisionReason;
     for (const [toolName, toolArgs, expected] of [
       ["view", { path: join(dir, ".env") }, "credential"],
       ["view", { path: join(dir, "link.txt") }, "credential"],
+      ["view", { path: "hop/../sub/cfg" }, "credential"],
       ["view", { path: "~/.ssh/id_ed25519" }, "Credential directories"],
       ["view", { path: join(dir, "ssh-key.txt") }, "Credential directories"],
       ["grep", { pattern: "FAKE", paths: ["ssh-key.txt"] }, "Credential directories"],
@@ -320,6 +325,71 @@ test("Antigravity PreToolUse denies secret/policy violations, asks on flag-order
     else process.env.HOME = origHome;
     rmSync(dir, { recursive: true, force: true });
     rmSync(outside, { recursive: true, force: true });
+    rmSync(fakeHome, { recursive: true, force: true });
+  }
+});
+
+test("Claude and Codex shell hooks share .env, restricted-$HOME, symlink, and wrapper guards while allowing .env search patterns", () => {
+  const dir = mkdtempSync(join(tmpdir(), "shared-secret-"));
+  const fakeHome = mkdtempSync(join(tmpdir(), "shared-home-"));
+  const origHome = process.env.HOME;
+  process.env.HOME = fakeHome;
+  try {
+    mkdirSync(join(fakeHome, ".ssh"), { recursive: true });
+    mkdirSync(join(fakeHome, ".config/gh"), { recursive: true });
+    writeFileSync(join(fakeHome, ".ssh/id_ed25519"), "FAKE_KEY\n");
+    writeFileSync(join(fakeHome, ".config/gh/hosts.yml"), "FAKE_GH\n");
+    writeFileSync(join(dir, "app.ts"), "export const ok = 1;\n");
+    writeFileSync(join(dir, ".env.production"), "FAKE_SECRET=1\n");
+    symlinkSync(join(dir, ".env.production"), join(dir, "prod-link.log"));
+    symlinkSync(join(fakeHome, ".ssh/id_ed25519"), join(dir, "key-link.log"));
+
+    const decision = (client: "claude" | "codex", command: string) =>
+      denyCommandHook(client, JSON.stringify({ cwd: dir, tool_input: { command } }))?.hookSpecificOutput
+        .permissionDecision;
+
+    const denied = [
+      "rg SECRET .env.production",
+      "rg -- -i .env.production",
+      "rg -uug .env.production SECRET .",
+      "rg -uug.env.production SECRET .",
+      "grep -if .env.production app.ts",
+      "grep --include=.env.production -rn SECRET .",
+      "base64 --input=.env.production",
+      "head -n 20 prod-link.log",
+      "head -n 20 key-link.log",
+      "rg . ~/.ssh/id_ed25519",
+      'rg . "$HOME/.ssh/id_ed25519"',
+      'git grep --no-index . "${HOME}/.config/gh/hosts.yml"',
+      "awk 1 ~/.s?h/id_ed25519",
+      "awk 1 ~/.config/gh/hosts.yml",
+      "cd ~/.config/gh && awk 1 hosts.yml",
+      "env -C ~/.config/gh awk 1 hosts.yml",
+      "git -C ~/.ssh diff --no-index /dev/null id_ed25519",
+      "git -C . grep SECRET -- .env.production",
+      "env op item list",
+      "env a-b=1 op item list",
+      'env -S "op item list"',
+      "nice -n 10 -- op item list",
+      "nice --adjustment 10 op item list",
+      "timeout 5 python3 app.py",
+    ];
+    for (const client of ["claude", "codex"] as const) {
+      for (const cmd of denied) expect(decision(client, cmd)).toBe("deny");
+      // Literal ".env" pattern and wrapped commands with explicit stdin/pipe/redirect stay allowed.
+      expect(decision(client, "rg .env app.ts")).toBeUndefined();
+      expect(decision(client, "rg -- .env app.ts")).toBeUndefined();
+      expect(decision(client, 'timeout 120 codex exec -s read-only "review" </dev/null')).toBeUndefined();
+      expect(decision(client, "printf x | env -u CLAUDECODE claude -p")).toBeUndefined();
+      expect(decision(client, "env FOO=1 cat >/tmp/out.txt")).toBeUndefined();
+    }
+    // Repo deletion is denied in Claude (matching permissions.deny) and left to user policy in Codex.
+    expect(decision("claude", "gh -R owner/repo repo delete")).toBe("deny");
+    expect(decision("codex", "gh -R owner/repo repo delete")).toBeUndefined();
+  } finally {
+    if (origHome === undefined) delete process.env.HOME;
+    else process.env.HOME = origHome;
+    rmSync(dir, { recursive: true, force: true });
     rmSync(fakeHome, { recursive: true, force: true });
   }
 });

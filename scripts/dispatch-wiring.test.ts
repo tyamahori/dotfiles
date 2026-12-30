@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, readlinkSync } from "node:fs";
 import { resolve } from "node:path";
 
 // Regression guard: git/global-hooks/dispatch must reference every script in
@@ -15,3 +15,11 @@ for (const check of checks) {
     expect(dispatch).toContain(`checks/${check}"`);
   });
 }
+
+test("repository git hooks delegate commit-msg, pre-push, and pre-commit through global-hooks dispatch", () => {
+  expect(readlinkSync(resolve(root, "git/hooks/commit-msg"))).toBe("../global-hooks/dispatch");
+  expect(readlinkSync(resolve(root, "git/hooks/pre-push"))).toBe("../global-hooks/dispatch");
+  expect(readFileSync(resolve(root, "git/hooks/pre-commit"), "utf8")).toContain(
+    'exec "$repo_root/git/global-hooks/pre-commit" "$@"',
+  );
+});

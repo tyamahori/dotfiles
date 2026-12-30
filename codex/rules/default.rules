@@ -84,9 +84,8 @@ prefix_rule(pattern=["sonar-quality-gate"], decision="allow")
 prefix_rule(pattern=["scripts/semgrep-quality-gate"], decision="allow")
 prefix_rule(pattern=["scripts/link"], decision="allow")
 
-# Read-only inspection that the model escalates when a path is outside cwd.
+# Read-only process inspection that the model escalates outside the sandbox.
+# File readers (head, rg, jq) stay out of allow so outside-sandbox escalations
+# cannot bypass .env and $HOME credential-directory denies without review.
 prefix_rule(pattern=["ps"], decision="allow")
 prefix_rule(pattern=["top"], decision="allow")
-prefix_rule(pattern=["head"], decision="allow")
-prefix_rule(pattern=["rg"], decision="allow")
-prefix_rule(pattern=["jq"], decision="allow")

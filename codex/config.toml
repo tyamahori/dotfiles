@@ -57,6 +57,15 @@ default_permissions = "dev"
 [permissions.dev]
 extends = ":workspace"
 
+[permissions.dev.filesystem]
+"~/.aws" = "deny"
+"~/.config/gcloud" = "deny"
+"~/.config/gh" = "deny"
+"~/.config/op" = "deny"
+"~/.config/sonar-quality-gate" = "deny"
+"~/.gnupg" = "deny"
+"~/.ssh" = "deny"
+
 [permissions.dev.filesystem.":workspace_roots"]
 ".env" = "deny"
 ".env.local" = "deny"

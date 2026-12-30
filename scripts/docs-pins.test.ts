@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { RESTRICTED_HOME_DIRS } from "./deny-command-hook.ts";
 import { namedPaths } from "./measured-notes.ts";
 import { skillDirectories } from "./skill-directories.ts";
 
@@ -61,7 +62,7 @@ test("the command guard blocks when its hook fails, in Claude Code and Codex", (
   }
 });
 
-test("Codex config sets no sandbox_mode and keeps the Playwright MCP arguments of omp/mcp.json", () => {
+test("Codex and Antigravity configs match omp/mcp.json's Playwright MCP entry, omitting --output-dir in the plugin", () => {
   for (const name of readdirSync(join(root, "codex")).filter((file) => file.endsWith(".toml"))) {
     const config = Bun.TOML.parse(read(`codex/${name}`)) as Record<string, unknown>;
     expect(Object.keys(config)).not.toContain("sandbox_mode");
@@ -72,6 +73,19 @@ test("Codex config sets no sandbox_mode and keeps the Playwright MCP arguments o
   };
   const omp = JSON.parse(read("omp/mcp.json")) as { mcpServers: { playwright: { command: string; args: string[] } } };
   expect(codex.mcp_servers.playwright).toEqual(omp.mcpServers.playwright);
+
+  // Relative --output-dir resolves against playwright-mcp's daemon process.cwd()
+  // instead of MCP workspace roots, polluting antigravity/plugins/dotfiles/.
+  const agy = JSON.parse(read("antigravity/plugins/dotfiles/mcp_config.json")) as {
+    mcpServers: { playwright: { command: string; args: string[] } };
+  };
+  const ompArgs = omp.mcpServers.playwright.args;
+  const outIdx = ompArgs.indexOf("--output-dir");
+  const expectedAgyArgs = outIdx >= 0 ? [...ompArgs.slice(0, outIdx), ...ompArgs.slice(outIdx + 2)] : ompArgs;
+  expect(agy.mcpServers.playwright).toEqual({
+    command: omp.mcpServers.playwright.command,
+    args: expectedAgyArgs,
+  });
 });
 
 // Skills with a `local.patch` are vendored copies; their prose follows upstream.
@@ -389,9 +403,18 @@ test("the severity thresholds the review skills state are the ones review-flow.p
   }
 });
 
-// The same credential directories are fenced in three hosts; a directory added to one
-// config and not the others, or left out of a guide, is a hole nobody sees.
-test("the credential directories are the same in OMP, Claude Code and Antigravity, and in the guides", () => {
+function codexDeniedHomeDirs(tomlText: string): string[] {
+  const codex = Bun.TOML.parse(tomlText) as {
+    permissions?: { dev?: { filesystem?: Record<string, unknown> } };
+  };
+  return Object.entries(codex.permissions?.dev?.filesystem ?? {})
+    .filter(([key, value]) => key.startsWith("~/.") && value === "deny")
+    .map(([key]) => key);
+}
+
+// The same credential directories are fenced across hosts and hooks; a directory added to
+// one config and not the others, or left out of a guide, is a hole nobody sees.
+test("the credential directories are the same in OMP, Claude Code, Codex, Antigravity, the shell hook, and the guides", () => {
   const sorted = (dirs: Iterable<string>) => [...new Set(dirs)].sort();
   const omp = sorted(
     (/^ {2}restrictedFolders:\n((?: {4}- .+\n)+)/m.exec(read("omp/config.yml"))?.[1] ?? "")
@@ -406,6 +429,8 @@ test("the credential directories are the same in OMP, Claude Code and Antigravit
     sorted(claude.permissions.deny.flatMap((rule) => /^Read\((~\/\.[^*]+)\/\*\*\)$/.exec(rule)?.[1] ?? [])),
   ).toEqual(omp);
 
+  expect(sorted(codexDeniedHomeDirs(read("codex/config.toml")))).toEqual(omp);
+
   const agy = JSON.parse(read("antigravity/permissions.json")) as { permissions: { deny: string[] } };
   expect(
     sorted(
@@ -414,6 +439,8 @@ test("the credential directories are the same in OMP, Claude Code and Antigravit
         .map((dir) => `~${dir}`),
     ),
   ).toEqual(omp);
+
+  expect(sorted(RESTRICTED_HOME_DIRS.map((dir) => `~/${dir}`))).toEqual(omp);
 
   const named = (text: string) => sorted(text.match(/~\/\.[a-z][\w/.-]*/g) ?? []);
   const guide = read("docs/omp.md").split("\n");

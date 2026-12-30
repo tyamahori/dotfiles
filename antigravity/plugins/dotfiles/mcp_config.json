@@ -15,9 +15,7 @@
         "--browser",
         "chrome",
         "--headless",
-        "--isolated",
-        "--output-dir",
-        ".agent-msgs/screenshots/playwright-mcp"
+        "--isolated"
       ],
       "command": "playwright-mcp"
     }

@@ -388,6 +388,7 @@
       "Bash(git push -f*)",
       "Bash(op *)",
       "Read(//**/*.env)",
+      "Read(//**/.env)",
       "Read(//**/.env.*)",
       "Read(~/.aws/**)",
       "Read(~/.config/gcloud/**)",
@@ -418,8 +419,17 @@
     ],
     "filesystem": {
       "denyRead": [
+        "~/**/*.env",
         "~/**/.env",
-        "~/**/.env.local"
+        "~/**/.env.*",
+        "~/**/.env.local",
+        "~/.aws/**",
+        "~/.config/gcloud/**",
+        "~/.config/gh/**",
+        "~/.config/op/**",
+        "~/.config/sonar-quality-gate/**",
+        "~/.gnupg/**",
+        "~/.ssh/**"
       ]
     }
   },

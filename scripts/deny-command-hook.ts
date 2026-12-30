@@ -1,4 +1,4 @@
-import { accessSync, constants, existsSync, realpathSync, statSync } from "node:fs";
+import { accessSync, constants, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { isEnvPath } from "../omp/extensions/deny-env-reads.ts";
@@ -43,11 +43,15 @@ const AGY_ENV_READ_REASON =
   "`.env`-style credential files are blocked from read_file and shell readers. These files hold plaintext secrets — don't load one into context unless the user explicitly asked you to inspect that exact file.";
 const AGY_RESTRICTED_READ_REASON =
   "Credential directories under $HOME (.ssh, .aws, .gnupg, .config/gh, .config/gcloud, .config/op, .config/sonar-quality-gate) are blocked from read_file.";
+const SHELL_ENV_READ_REASON =
+  "`.env`-style credential files are blocked from shell readers. These files hold plaintext secrets — don't load one into context unless the user explicitly asked you to inspect that exact file.";
+const SHELL_RESTRICTED_READ_REASON =
+  "Credential directories under $HOME (.ssh, .aws, .gnupg, .config/gh, .config/gcloud, .config/op, .config/sonar-quality-gate) are blocked from shell readers.";
 const AGY_OP_REASON = "1Password CLI (`op`) is blocked for agents on this machine.";
 const AGY_GH_REPO_DELETE_REASON = "`gh repo delete` is blocked for agents on this machine.";
 const ENV_NAME = /(?:^|\/)(?:\.env(?:\.[^/]*)?|[^/]+\.env)$/i;
 const SHELL_ENV_READERS = new Set(["grep", "egrep", "fgrep", "zgrep", "rg", "awk", "gawk", "sed", "gsed"]);
-const RESTRICTED_HOME_DIRS = [
+export const RESTRICTED_HOME_DIRS = [
   ".ssh",
   ".aws",
   ".config/gcloud",
@@ -73,31 +77,45 @@ const DOCKER_VALUE_FLAGS = new Set(["-c", "--context", "-H", "--host", "--config
 // because no glob can be shown to exclude every .env name: copilot 1.0.91 sent
 // the directory in `paths` and the file in `glob`, and globs such as `[.]e[n]v`
 // or `.{e,x}{n,x}{v,x}.staging` defeat any filename match.
-function copilotEnvRead(toolName: string, args: unknown, cwd: unknown): string | undefined {
-  if (!isPlainObject(args)) throw new TypeError("hook input toolArgs must be a JSON object");
-  const targets = [args.path, args.paths].flat().filter((value): value is string => typeof value === "string");
-  const base = typeof cwd === "string" ? cwd : process.cwd();
-  if (targets.some((target) => isEnvPath(target, base) || ENV_NAME.test(target))) return COPILOT_ENV_READ_REASON;
-  if (toolName !== "view" && targets.length === 0) return COPILOT_GREP_SCOPE_REASON;
-  for (const target of targets) {
-    const { expanded, kernel, lexical } = resolveBothPaths(base, target, userHome());
-    if (isAnyRestrictedPath(expanded, kernel, lexical)) return COPILOT_RESTRICTED_READ_REASON;
-    const real = existsSync(expanded) ? realpathSync(expanded) : undefined;
-    if (real && ENV_NAME.test(real)) return COPILOT_ENV_READ_REASON;
-    if (toolName !== "view" && (real === undefined || !statSync(real).isFile())) return COPILOT_GREP_SCOPE_REASON;
+function copilotSingleTargetReason(toolName: string, target: string, base: string): string | undefined {
+  if (isEnvPath(target, base) || ENV_NAME.test(target)) return COPILOT_ENV_READ_REASON;
+  const { expanded, kernel, lexical } = resolveBothPaths(base, target, userHome());
+  if (isAnyEnvName(target, expanded, kernel, lexical)) return COPILOT_ENV_READ_REASON;
+  if (isAnyRestrictedPath(expanded, kernel, lexical)) return COPILOT_RESTRICTED_READ_REASON;
+  if (
+    toolName !== "view" &&
+    (kernel === undefined || kernel !== lexical || !statSync(kernel, { throwIfNoEntry: false })?.isFile())
+  ) {
+    return COPILOT_GREP_SCOPE_REASON;
   }
   return undefined;
 }
 
-function commandReason(command: string, client: HookClient, cwd: unknown): string | undefined {
+function copilotEnvRead(toolName: string, args: unknown, cwd: unknown): string | undefined {
+  if (!isPlainObject(args)) throw new TypeError("hook input toolArgs must be a JSON object");
+  const targets = [args.path, args.paths].flat().filter((value): value is string => typeof value === "string");
+  if (toolName !== "view" && targets.length === 0) return COPILOT_GREP_SCOPE_REASON;
+  const base = typeof cwd === "string" ? cwd : process.cwd();
+  for (const target of targets) {
+    const hit = copilotSingleTargetReason(toolName, target, base);
+    if (hit) return hit;
+  }
+  return undefined;
+}
+
+function baseCommandReason(command: string, client: HookClient | "omp"): string | undefined {
   // Copilot shares Codex's rule set and wording, plus its own rules for the
   // shell paths its native tools already cover.
-  const reason =
-    client === "copilot"
-      ? (denyCommand(command, "codex") ?? denyCommand(command, "copilot"))
-      : denyCommand(command, client);
+  return client === "copilot"
+    ? (denyCommand(command, "codex") ?? denyCommand(command, "copilot"))
+    : denyCommand(command, client);
+}
+
+function commandReason(command: string, client: HookClient, cwd: unknown): string | undefined {
+  const base = typeof cwd === "string" ? cwd : process.cwd();
+  const reason = baseCommandReason(command, client) ?? shellGuardDenyReason(command, client, base);
   if (reason) return reason;
-  const missing = missingTemplateHeadings(command, typeof cwd === "string" ? cwd : process.cwd());
+  const missing = missingTemplateHeadings(command, base);
   return missing.length > 0 ? templateReason(missing) : undefined;
 }
 
@@ -191,16 +209,35 @@ function agyReadDecision(args: Record<string, unknown>, base: string): AgyDecisi
   return fallback;
 }
 
+function matchesRestrictedGlobUnder(root: string, patternPath: string): boolean {
+  const prefix = `${root}/`;
+  if (!patternPath.startsWith(prefix)) return false;
+  const relParts = patternPath.slice(prefix.length).split("/");
+  return RESTRICTED_HOME_DIRS.some((rel) => {
+    const depth = rel.split("/").length;
+    if (relParts.length < depth) return false;
+    return new Bun.Glob(relParts.slice(0, depth).join("/")).match(rel);
+  });
+}
+
+function matchesRestrictedGlob(patternPath: string): boolean {
+  const home = userHome();
+  const realHome = canonicalPath(home) ?? home;
+  return matchesRestrictedGlobUnder(home, patternPath) || matchesRestrictedGlobUnder(realHome, patternPath);
+}
+
 function secretOperandReason(word: string, base: string): string | undefined {
-  const clean = word.replace(/^--?[^=]*=/, "");
-  if (ENV_NAME.test(clean)) return AGY_ENV_READ_REASON;
-  if (/[*?[{]/.test(clean)) {
-    const glob = new Bun.Glob(clean.slice(clean.lastIndexOf("/") + 1).toLowerCase());
-    if ([".env", ".env.local", "x.env"].some((sample) => glob.match(sample))) return AGY_ENV_READ_REASON;
-  }
+  const stripped = word.replace(/^--?[^=]*=/, "");
+  const clean = stripped.replace(/^\$(?:HOME|\{HOME\})(?=\/|$)/, () => userHome());
+  if (ENV_NAME.test(clean)) return SHELL_ENV_READ_REASON;
   const { expanded, kernel, lexical } = resolveBothPaths(base, clean, userHome());
-  if (isAnyEnvName(kernel, lexical)) return AGY_ENV_READ_REASON;
-  if (isAnyRestrictedPath(expanded, kernel, lexical)) return AGY_RESTRICTED_READ_REASON;
+  if (/[*?[{]/.test(clean)) {
+    const baseGlob = new Bun.Glob(clean.slice(clean.lastIndexOf("/") + 1).toLowerCase());
+    if ([".env", ".env.local", "x.env"].some((sample) => baseGlob.match(sample))) return SHELL_ENV_READ_REASON;
+    if (matchesRestrictedGlob(expanded)) return SHELL_RESTRICTED_READ_REASON;
+  }
+  if (isAnyEnvName(kernel, lexical)) return SHELL_ENV_READ_REASON;
+  if (isAnyRestrictedPath(expanded, kernel, lexical)) return SHELL_RESTRICTED_READ_REASON;
   return undefined;
 }
 
@@ -217,15 +254,38 @@ function skipGlobalFlags(args: string[], valueFlags: Set<string>): string[] {
   return [];
 }
 
-const ENV_WRAPPER_VALUE_FLAGS = new Set(["-u", "--unset", "-C", "--chdir", "-P", "-S", "--split-string"]);
+const ENV_WRAPPER_VALUE_FLAGS = new Set(["-u", "--unset", "-C", "--chdir", "-P"]);
 const TIMEOUT_VALUE_FLAGS = new Set(["-k", "--kill-after", "-s", "--signal"]);
+
+function splitEnvPayload(payload: string): string[] {
+  return segments(payload)[0]?.words ?? [];
+}
+
+function splitEnvOption(w: string, next: string | undefined): { words: string[]; skip: number } | undefined {
+  if (w === "-S" || w === "--split-string") return { words: splitEnvPayload(next ?? ""), skip: 2 };
+  if (w.startsWith("-S") && w.length > 2) return { words: splitEnvPayload(w.slice(2)), skip: 1 };
+  if (w.startsWith("--split-string=")) return { words: splitEnvPayload(w.slice(15)), skip: 1 };
+  return undefined;
+}
 
 function unwrapEnv(rest: string[]): string[] {
   for (let i = 0; i < rest.length; i += 1) {
     const w = rest[i] ?? "";
+    const split = splitEnvOption(w, rest[i + 1]);
+    if (split) return [...split.words, ...rest.slice(i + split.skip)];
     if (ENV_WRAPPER_VALUE_FLAGS.has(w)) i += 1;
     else if (w === "--") return rest.slice(i + 1);
-    else if (!w.startsWith("-") && !/^[A-Za-z_]\w*=/.test(w)) return rest.slice(i);
+    else if (!w.startsWith("-") && !w.includes("=")) return rest.slice(i);
+  }
+  return [];
+}
+
+function unwrapNice(rest: string[]): string[] {
+  for (let i = 0; i < rest.length; i += 1) {
+    const w = rest[i] ?? "";
+    if (w === "-n" || w === "--adjustment") i += 1;
+    else if (w === "--") return rest.slice(i + 1);
+    else if (!w.startsWith("-")) return rest.slice(i);
   }
   return [];
 }
@@ -253,7 +313,7 @@ function unwrapTimeout(rest: string[]): string[] {
 const WRAPPER_UNWRAPPERS: Record<string, (rest: string[]) => string[]> = {
   command: unwrapCommandBuiltin,
   env: unwrapEnv,
-  nice: (rest) => (rest[0] === "-n" ? rest.slice(2) : rest.filter((_, i) => i > 0 || !rest[0]?.startsWith("-"))),
+  nice: unwrapNice,
   nohup: (rest) => (rest[0] === "--" ? rest.slice(1) : rest),
   timeout: unwrapTimeout,
 };
@@ -317,9 +377,9 @@ function checkAttachedSearchFlag(w: string, base: string): { isPattern: boolean;
   if (/^--(?:i?glob|include|file)=/.test(w)) {
     return { isPattern: w.startsWith("--file="), hit: secretOperandReason(w, base) };
   }
-  if (/^-g.+/.test(w) || /^-[A-Za-z]*f.+/.test(w)) {
-    const idx = w.startsWith("-g") ? 2 : w.indexOf("f") + 1;
-    return { isPattern: !w.startsWith("-g"), hit: secretOperandReason(w.slice(idx), base) };
+  const shortMatch = /^-[A-Za-z]*?([gf])(.+)$/.exec(w);
+  if (shortMatch) {
+    return { isPattern: shortMatch[1] === "f", hit: secretOperandReason(shortMatch[2] ?? "", base) };
   }
   return { isPattern: /^-(?:[A-Za-z]*e|--?(?:regexp|expression)=)/.test(w) };
 }
@@ -334,13 +394,16 @@ function checkDirectOperands(operands: string[], base: string): string | undefin
 
 type SearchTokenStep = { skip: number; isPattern: boolean; hit?: string; operand?: string };
 
+const isSearchPatternFlag = (w: string) => SEARCH_PATTERN_FLAGS.has(w) || /^-[A-Za-z]+e$/.test(w);
+const isSearchFileGlobFlag = (w: string) => SEARCH_FILE_GLOB_FLAGS.has(w) || /^-[A-Za-z]+[gf]$/.test(w);
+
 function stepSearchToken(tokens: string[], i: number, base: string): SearchTokenStep {
   const w = tokens[i] ?? "";
-  if (SEARCH_PATTERN_FLAGS.has(w)) return { skip: 1, isPattern: true };
-  if (SEARCH_FILE_GLOB_FLAGS.has(w)) {
+  if (isSearchPatternFlag(w)) return { skip: 1, isPattern: true };
+  if (isSearchFileGlobFlag(w)) {
     return {
       hit: secretOperandReason(tokens[i + 1] ?? "", base),
-      isPattern: w === "-f" || w === "--file",
+      isPattern: w === "--file" || w.endsWith("f"),
       skip: 1,
     };
   }
@@ -376,40 +439,111 @@ function shellQuote(word: string): string {
   return `'${word.replaceAll("'", "'\\''")}'`;
 }
 
+function expandHomeToken(raw: string): string {
+  return raw.replace(/^\$(?:HOME|\{HOME\})(?=\/|$)/, () => userHome());
+}
+
+function resolveDirShift(base: string, target: string): string {
+  return resolveBothPaths(base, expandHomeToken(target), userHome()).expanded;
+}
+
+function directReaderOperands(rest: string[]): string[] {
+  const out: string[] = [];
+  for (const w of rest) {
+    if (!w.startsWith("-") || /^--[^=]+=/.test(w)) out.push(w);
+    else if (/^-i.+/.test(w)) out.push(w.slice(2));
+  }
+  return out;
+}
+
+function gitEffectiveBase(rest: string[], base: string): string {
+  let current = base;
+  for (let i = 0; i < rest.length; i += 1) {
+    const w = rest[i] ?? "";
+    if (w === "-C" && rest[i + 1]) {
+      current = resolveDirShift(current, rest[i + 1] ?? "");
+      i += 1;
+    } else if (GIT_VALUE_FLAGS.has(w)) i += 1;
+    else if (!w.startsWith("-")) break;
+  }
+  return current;
+}
+
+function stepEnvChdir(start: string[], i: number, current: string): { nextBase: string; skip: number; stop: boolean } {
+  const w = start[i] ?? "";
+  if ((w === "-C" || w === "--chdir") && start[i + 1]) {
+    return { nextBase: resolveDirShift(current, start[i + 1] ?? ""), skip: 1, stop: false };
+  }
+  if (w.startsWith("--chdir=")) return { nextBase: resolveDirShift(current, w.slice(8)), skip: 0, stop: false };
+  if (ENV_WRAPPER_VALUE_FLAGS.has(w)) return { nextBase: current, skip: 1, stop: false };
+  return { nextBase: current, skip: 0, stop: w === "--" || (!w.startsWith("-") && !w.includes("=")) };
+}
+
+function envChdirBase(words: string[], base: string): string {
+  const start = initialSegmentWords(words);
+  const exe = (start[0] ?? "").slice((start[0] ?? "").lastIndexOf("/") + 1);
+  if (exe !== "env") return base;
+  let current = base;
+  for (let i = 1; i < start.length; i += 1) {
+    const step = stepEnvChdir(start, i, current);
+    current = step.nextBase;
+    i += step.skip;
+    if (step.stop) break;
+  }
+  return current;
+}
+
 function shellSecretReadReason(exe: string, rest: string[], base: string): string | undefined {
-  if (SHELL_DIRECT_READERS.has(exe))
-    return checkDirectOperands(
-      rest.filter((w) => !w.startsWith("-")),
-      base,
-    );
+  if (SHELL_DIRECT_READERS.has(exe)) return checkDirectOperands(directReaderOperands(rest), base);
   if (SHELL_ENV_READERS.has(exe)) return checkSearchTokens(rest, base);
   if (exe !== "git") return undefined;
+  const gitBase = gitEffectiveBase(rest, base);
   const gitRest = skipGlobalFlags(rest, GIT_VALUE_FLAGS);
-  if (gitRest[0] === "grep") return checkSearchTokens(gitRest.slice(1), base);
+  if (gitRest[0] === "grep") return checkSearchTokens(gitRest.slice(1), gitBase);
   if (gitRest[0] === "diff" && gitRest.includes("--no-index")) {
-    return checkDirectOperands(
-      gitRest.slice(1).filter((w) => !w.startsWith("-")),
-      base,
-    );
+    return checkDirectOperands(directReaderOperands(gitRest.slice(1)), gitBase);
   }
   return undefined;
 }
 
-function agyShellDenyReason(command: string, base: string): string | undefined {
-  for (const { words } of segments(command)) {
-    const unwrapped = unwrapSegmentWords(words);
-    const head = unwrapped[0] ?? "";
-    const exe = head.slice(head.lastIndexOf("/") + 1);
-    const rest = unwrapped.slice(1);
-    if (exe === "op") return AGY_OP_REASON;
-    if (isGhRepoDelete(exe, rest)) return AGY_GH_REPO_DELETE_REASON;
-    const wrappedPolicy =
-      head !== (words[commandIndex(words)] ?? "")
-        ? commandReason(unwrapped.map(shellQuote).join(" "), "agy", base)
-        : undefined;
-    if (wrappedPolicy) return wrappedPolicy;
-    const secretHit = shellSecretReadReason(exe, rest, base);
-    if (secretHit) return secretHit;
+type GuardSegment = { words: string[]; followsPipe: boolean; redirected: boolean; stdin: boolean };
+
+function wrappedPolicyReason(
+  seg: GuardSegment,
+  unwrapped: string[],
+  client: HookClient | "omp",
+  base: string,
+): string | undefined {
+  const head = unwrapped[0] ?? "";
+  if (head === (seg.words[commandIndex(seg.words)] ?? "")) return undefined;
+  const quoted = unwrapped.map(shellQuote).join(" ");
+  const synthetic = `${seg.followsPipe ? "true | " : ""}${quoted}${seg.stdin && !seg.followsPipe ? " </dev/null" : ""}${seg.redirected ? " >/dev/null" : ""}`;
+  const policy = baseCommandReason(synthetic, client);
+  if (policy) return policy;
+  const missing = missingTemplateHeadings(quoted, base);
+  return missing.length > 0 ? templateReason(missing) : undefined;
+}
+
+function segmentGuardDenyReason(seg: GuardSegment, client: HookClient | "omp", base: string): string | undefined {
+  const segBase = envChdirBase(seg.words, base);
+  const unwrapped = unwrapSegmentWords(seg.words);
+  const head = unwrapped[0] ?? "";
+  const exe = head.slice(head.lastIndexOf("/") + 1);
+  const rest = unwrapped.slice(1);
+  if (exe === "op") return AGY_OP_REASON;
+  if ((client === "agy" || client === "claude") && isGhRepoDelete(exe, rest)) return AGY_GH_REPO_DELETE_REASON;
+  return wrappedPolicyReason(seg, unwrapped, client, segBase) ?? shellSecretReadReason(exe, rest, segBase);
+}
+
+export function shellGuardDenyReason(command: string, client: HookClient | "omp", base: string): string | undefined {
+  let currentBase = base;
+  for (const seg of segments(command)) {
+    const hit = segmentGuardDenyReason(seg, client, currentBase);
+    if (hit) return hit;
+    const unwrapped = unwrapSegmentWords(seg.words);
+    if (unwrapped[0] === "cd" && unwrapped[1] && !unwrapped[1].startsWith("-")) {
+      currentBase = resolveDirShift(currentBase, unwrapped[1]);
+    }
   }
   return undefined;
 }
@@ -505,7 +639,7 @@ function agyRunCommandDecision(args: Record<string, unknown>, base: string, work
   if (typeof args.CommandLine !== "string") {
     throw new TypeError("hook input toolCall.args.CommandLine must be a string");
   }
-  const reason = commandReason(args.CommandLine, "agy", base) ?? agyShellDenyReason(args.CommandLine, base);
+  const reason = commandReason(args.CommandLine, "agy", base);
   if (reason) return { decision: "deny", reason };
   if (needsAgyConfirmation(args.CommandLine)) return { decision: "ask" };
   return evaluateAgyWorkspaceCommand(args.CommandLine, base, workspacePaths, unwrapSegmentWords);

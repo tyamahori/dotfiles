@@ -7,9 +7,8 @@
  * that opens the file itself (e.g. `read_text(".env")` in a Python one-liner)
  * still gets through; see docs/omp.md.
  */
-import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { resolve } from "node:path";
+import { resolveBothPaths } from "../../scripts/agy-workspace-permissions.ts";
 
 // Case-insensitive: APFS is, so `.ENV` opens `.env`.
 const ENV_FILE_PATTERN = /(?:^|\/)(?:\.env(?:\..+)?|[^/]*\.env)$/i;
@@ -26,17 +25,15 @@ function isEnvPart(part: string): boolean {
 }
 
 function isEnvPath(raw: string, cwd = process.cwd()): boolean {
+  const home = process.env.HOME || homedir();
   return raw.split(";").some((segment) => {
     const noQuery = segment.trim().split("?")[0];
     // Selectors (`.env:1-5:raw`) and archive members (`a.zip:.env.local`)
     // follow colons, as do URI schemes (`local://`): test every part.
     if (noQuery.split(":").some(isEnvPart)) return true;
-    // A symlink can give a credential file an innocent name.
-    try {
-      return ENV_FILE_PATTERN.test(realpathSync(resolve(cwd, noQuery.split(":")[0].replace(/^~(?=\/|$)/, homedir()))));
-    } catch {
-      return false;
-    }
+    // A symlink or dir_symlink/.. traversal can give a credential file an innocent name.
+    const { expanded, kernel, lexical } = resolveBothPaths(cwd, noQuery.split(":")[0] ?? "", home);
+    return [expanded, kernel, lexical].some((candidate) => candidate !== undefined && ENV_FILE_PATTERN.test(candidate));
   });
 }
 

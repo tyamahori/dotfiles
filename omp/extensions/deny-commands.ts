@@ -1,4 +1,5 @@
 import { denyCommand } from "../../scripts/command-policy.ts";
+import { shellGuardDenyReason } from "../../scripts/deny-command-hook.ts";
 import { missingTemplateHeadings, templateReason } from "../../scripts/pr-template-check.ts";
 import { slackNoticeViolation } from "../../scripts/slack-notice.ts";
 
@@ -21,9 +22,10 @@ export default function denyCommands(pi: ExtensionApi) {
     }
     const command = event.input?.command;
     if (typeof command !== "string") return;
-    const reason = denyCommand(command, "omp");
+    const base = ctx?.cwd || process.cwd();
+    const reason = denyCommand(command, "omp") ?? shellGuardDenyReason(command, "omp", base);
     if (reason) return { block: true, reason };
-    const missing = missingTemplateHeadings(command, ctx?.cwd || process.cwd());
+    const missing = missingTemplateHeadings(command, base);
     if (missing.length > 0) return { block: true, reason: templateReason(missing) };
   });
 }

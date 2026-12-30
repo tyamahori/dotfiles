@@ -14,6 +14,7 @@ git/sensitive-patterns.local
 # 実行していない checkout(クラウドセッション、CI)にはその設定がない
 .agent-msgs/
 .playwright-cli/
+.playwright-mcp/
 .DS_Store
 # このリポジトリで起動した Claude Code のプロジェクト設定(settings.local.json など)
 .claude/
