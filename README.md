@@ -63,64 +63,9 @@ to opt in (undo with `sudo mdutil -a -i on`).
 tmux/herdr; undo with `sudo rm /etc/pam.d/sudo_local`.
 
 On an **Ubuntu 26.04 amd64 GNOME workstation**, run `./scripts/ubuntu-desktop`
-after setup. Neither setup nor devvm installs these desktop packages. This
-command uses sudo to refresh apt and install or update only the listed apps
-and their dependencies. It checks the [Google](https://www.google.com/linuxrepositories/),
-[1Password](https://support.1password.com/install-linux/) and
-[Anthropic](https://code.claude.com/docs/en/desktop-linux) signing keys and
-can re-enable the standard disabled `1password.sources`. It stops for a custom
-repository definition instead of replacing it.
-
-| Owner | Desktop applications | Updates |
-| --- | --- | --- |
-| Vendor apt | Chrome stable, 1Password, Claude Desktop | `update-tools` |
-| Ubuntu archive | Ghostty, IBus Mozc, GNOME Extension Manager, Sushi (Space to preview in Files) | `update-tools` |
-| [Sheprd releases](https://github.com/sheprd-labs/sheprd/releases) | Sheprd GUI in `~/.local/opt/sheprd` | `update-tools` |
-| Snap | Firefox, Chromium, Discord (Snapcrafters) | `update-tools` and snapd automatic refresh |
-| Flatpak | Installed user and system apps and runtimes | `update-tools` |
-| Optional Mac layout | Existing Vicinae and WhiteSur Nix profile | `update-tools` |
-
-Launch `claude-desktop`, sign in and select **Code**. The `claude` CLI is
-installed separately. If you opted out of Anthropic's apt repository, review
-`/etc/default/claude-desktop` before setup. Setup stops rather than overriding
-an existing configuration when adding the repository.
-
-Sheprd uses the stable Ubuntu package without installing it system-wide.
-Desktop setup installs its runtime libraries and clipboard tools through apt.
-Run `./scripts/sheprd-linux` to install or update just the GUI if those
-dependencies are present. It checks the release SHA-256 before switching
-versions. Reopen Sheprd after an update; existing Herdr sessions keep running.
-
-Run `./scripts/ubuntu-desktop check` without sudo to check sources, keys and
-installed apps, and report overlapping Nix and Flatpak copies. It does not
-uninstall anything. Keep an existing Home Manager profile intact when it also
-provides IDEs or other apps. Review browser profiles before removing a second
-copy. The desktop installer does not change the default browser or input method.
-
-On Ubuntu GNOME Wayland, choose **one** desktop profile. `./scripts/gnome`
-applies the original Cica, IBus Mozc and Workspace Matrix preferences.
-For the Mac layout, run these as the desktop user instead:
-
-```sh
-./scripts/ubuntu-desktop mac  # install/update Vicinae and WhiteSur in a separate Nix profile
-./scripts/gnome mac           # save the original settings and apply the layout
-```
-
-The Mac layout puts the Dock at the bottom, moves window buttons to the left
-and uses a single row of workspaces. Swipe up with three fingers for the
-overview or sideways to change workspaces. Use Alt+Space for Vicinae,
-Alt+Tab for apps, Super+Tab for windows, Alt+F3 for the window menu and
-Super+Left/Right/Up to tile or maximize. Editing and terminal Ctrl shortcuts
-stay unchanged. If Fcitx5 is already running when you apply the layout, it
-keeps Ctrl+Space. Otherwise GNOME uses it to switch input sources.
-The profile does not install a keyboard remapper,
-switch input frameworks or enable clipboard monitoring.
-
-Reapply with `./scripts/gnome mac`. `./scripts/gnome restore` stops the
-managed launcher and restores the affected preferences from the first run
-(`~/.local/state/ubuntu-mac/`). It keeps installed packages, launcher data
-and unrelated extensions and shortcuts. Restore before moving this checkout.
-Neither profile runs during setup or in headless guests.
+after setup, then apply `./scripts/gnome` or `./scripts/gnome mac`. Package
+owners, Sheprd GUI installation, checks, and desktop profile restore are in
+[`docs/ubuntu-desktop.md`](docs/ubuntu-desktop.md).
 
 Versions: Nix packages are pinned by `nix/flake.lock` and the modules'
 JSON files. npm OMP plugins are pinned
@@ -524,19 +469,22 @@ macOS では「システム設定 → 通知 → terminal-notifier」で通知�
 
 例外は `[[skills.config]]`（skill 単位の有効/無効）で、system 層では無視され
 user 層でしか効かない（0.153.2 で実測）。`scripts/link` が
-`~/.codex/config.toml` へ一度だけ追記し、terminal-browser の default 版
-（`~/.agents/skills`）と、Claude Code / OMP でも抑止している `freee-api-skill`・
-`claude-api`・`mcp-builder` を無効化して、二重掲載と不要な説明文による枠の圧迫を防ぐ。パスは
+`~/.codex/config.toml` 末尾の管理ブロックを `agents/skill-policy.json` から収束させ、
+terminal-browser の default 版（`~/.agents/skills`）と、無効・廃止・手動パック・
+OMP 専用スキルを無効化して、二重掲載と不要な説明文による枠の圧迫を防ぐ。パスは
 Codex 側で `~` を展開するので home の場所に依存しない。
 
 通常は permission profile `dev`（`:workspace` を継承し、ネットワークを許可）を
 `default_permissions` にし、`approval_policy = "on-request"` と
 `approvals_reviewer = "auto_review"` で承認要求を自動レビューへ送る。`dev` は
-workspace 直下と `apps/*/` の `.env`・`.env.local` を読み書きとも拒否する。
+`$HOME` 配下の7つの資格情報ディレクトリ（`~/.ssh`、`~/.aws`、`~/.gnupg`、
+`~/.config/gh`、`~/.config/gcloud`、`~/.config/op`、`~/.config/sonar-quality-gate`）と、
+workspace 直下および `apps/*/` の `.env`・`.env.local` を読み書きとも拒否する。
 `**/.env` にしないのは、glob の deny がその前方一致に当たる全ディレクトリの
 削除・改名まで止め、`rm -rf` や `pnpm install` が失敗するため。それ以外の場所の
 `.env`（`sub/.env` など）は sandbox 内のコマンドから読める。`agents/command-rules.json`
-の `env-file-read` は `cat` などの呼び出しを止めるだけで、node や python が開くのは
+の `env-file-read` と `scripts/deny-command-hook.ts` のパス検査は `cat`・`rg`・
+`grep` などの呼び出しを止めるだけで、node や python が直接開くのは
 止めない。ツール状態（`~/.semgrep`、`~/.cache` など）への書き込みは許さない。
 sandbox 内から symlink に差し替えられ、sandbox 外で動く semgrep や docker が
 それ越しに書き込むため。macOS の Codex sandbox では、`UV_CACHE_DIR` が未設定なら
@@ -684,111 +632,11 @@ filenames. Check them before sharing.
 
 ### Slack.app CLI (Apple Silicon)
 
-Build separately with Blood and Xcode Command Line Tools (macOS 27.3 SDK or newer):
-
-```sh
-cd tools/slack-app
-blood build --release -o "$HOME/.local/bin/slack-app"
-```
-
-`watch` only reads Slack's local cache. It uses the Python 3 included with
-Xcode Command Line Tools, without Accessibility, an API token or a Slack app
-registration. Keep Slack running; the channel need not be selected.
-
-```sh
-slack-app watch --workspace 'Example Team' --channel general |
-  while IFS= read -r event; do
-    printf '%s\n' "$event"  # replace with your local command
-  done
-```
-
-Wait for `watching` on stderr. Each new post found in the cache then produces
-one JSON line on stdout with UTC `posted_at` and `observed_at` timestamps,
-without message text or account IDs. Only the loop body runs per event.
-Press Ctrl-C to stop. Restarts begin with a fresh baseline, not a replay.
-
-This is best effort: Slack can delay or skip caching posts, especially for
-channels you haven't opened. The watcher checks for changes every two seconds.
-Startup requires a unique cached target and a supported local snapshot.
-If the cache log rotates or the snapshot disappears, the watcher reports
-the gap on stderr and waits for the same account and channel to return.
-Only posts still cached on return can be detected. A changed target or
-an unsupported snapshot causes an error instead of switching channels.
-Do not use it where missing a post is unacceptable.
-
-For the other commands, grant the following permissions.
-
-In **System Settings → Privacy & Security**, grant access to the terminal
-running the CLI, not to Slack itself:
-
-- macOS 27.3 or later: **System & App Protection Override → +**. Pick your
-  terminal, then **Choose Apps → Slack**. Use the info button to edit an
-  existing list of allowed apps. To [switch from full control to specific
-  apps](https://support.apple.com/149699), remove the terminal's entry and
-  add it again. This also affects other tools running in that terminal.
-- macOS 27.0–27.2: **Device Control and Data Access**.
-- Earlier versions: **Accessibility**.
-
-To switch workspaces, show the workspace sidebar in Slack.app and use the
-exact name from `workspace list`. The list is JSON with `name` and `current`
-for each signed-in workspace visible to Slack's accessibility interface.
-
-```sh
-slack-app workspace list
-slack-app workspace use 'Example Team'
-slack-app read --workspace 'Example Team' | jq '{window, composer}'
-```
-
-Only `workspace use` switches Slack's workspace. It may change read status.
-It waits up to 30 seconds for the title and selected workspace to agree.
-If confirmation fails, check Slack before retrying: the switch may still
-complete.
-
-`read` and `write` never switch workspaces or channels, search the sidebar,
-or bring Slack forward. `--workspace` and `--channel` check the current
-selection. If Slack isn't already showing the requested conversation or
-the selection is ambiguous, the command fails. Slack itself controls the
-read status of conversations you display.
-
-With `--channel` (optional leading `#`), `read` returns only the rendered
-message pane in `text`. Omit `--workspace` to use the current workspace.
-
-```sh
-ws='Example Team'
-channel='general'
-target=$(slack-app read --workspace "$ws" --channel "$channel" | jq -ce '{window, composer}')
-printf '%s\n' "$target"  # inspect the channel and workspace
-window=$(jq -er '.window' <<<"$target")
-composer=$(jq -er '.composer // empty' <<<"$target")
-printf '%s' 'Draft for review' | slack-app write --workspace "$ws" --channel "$channel" "$window" "$composer"
-```
-
-Without `--channel`, the CLI reads the whole window as before.
-Open a channel or DM in `/Applications/Slack.app`. You can switch to another app:
-`slack-app` uses the single recognized message box in Slack's current window
-without bringing Slack forward. If a thread leaves two boxes open, close it
-before running the command. When Slack is frontmost, focus the intended box.
-
-Run `slack-app read` to see JSON for that window. `text` contains rendered static
-text in accessibility order, including UI and sidebar text, not a message archive.
-If the CLI can't identify one target, `composer` and `draft` are null and
-`write` refuses to change anything. Treat the output as private.
-
-```sh
-target=$(slack-app read | jq -ce '{window, composer}')
-printf '%s\n' "$target"       # inspect the destination before continuing
-window=$(jq -er '.window' <<<"$target")
-composer=$(jq -er '.composer // empty' <<<"$target")
-printf '%s' 'Draft for review' | slack-app write "$window" "$composer"
-```
-
-Use `jq` to decode the names rather than pasting JSON into the shell.
-The CLI recognizes English and Japanese message labels. It checks
-for an empty field, sets the text once and reads it back. Don't switch windows
-or type during the write. If confirmation fails, inspect Slack before retrying.
-Slack may sync drafts. Send manually in the app. No Web API, clipboard or
-keystrokes are used. Run `blood test` and `bash tests/test.sh` in
-`tools/slack-app` for offline checks.
+Build `tools/slack-app` with Blood (`blood build --release -o "$HOME/.local/bin/slack-app"`)
+to watch local cache notifications (`slack-app watch`) or inspect and draft in
+`/Applications/Slack.app` (`slack-app workspace`, `read`, `write`) without a
+Web API token. Build prerequisites, macOS privacy permissions, and command
+examples are in [`docs/slack-app.md`](docs/slack-app.md).
 
 ### Sentry CLI (macOS)
 
@@ -1220,125 +1068,12 @@ were rebuilt this way.
 
 ### Tool restarts
 
-`scripts/tool-restart` (`tool-restart` once `scripts/link` has run) finds OMP,
-Herdr, Sheprd, Claude Code, Codex, and Grok processes still running something
-older than what is installed, and restarts them through Herdr's native session
-restore after one approval. It compares the executable each process actually
-maps (`lsof` path and inode, plus Herdr's and Sheprd's own status) with the
-installed one, so it needs no baseline and also catches self-updates made
-outside `update-tools`. A process whose executable cannot be identified,
-including one `lsof` reports without an inode, is reported as unknown, never as
-current or as an update to restart for.
-
-The Antigravity CLI (`agy`) is detected but never restarted: an old one shows
-in `--status` and notifications, holds `brew cleanup`, and defers its session
-until you quit and reopen it yourself, since Herdr's restore of its
-conversations is unmeasured. Google AI (`google-ai-ultra`) runs inside OMP, so
-an OMP restart covers it.
-
-| Command | What it does |
-| --- | --- |
-| `tool-restart`, `--status`, `--json` | Reports installed and running versions, pending and unknown processes, each affected session, and why it would be deferred. The JSON carries no conversation references or argv. |
-| `--notify` | Sends one `terminal-notifier` alert per stale state and stops nothing. `launchd/com.tyamahori.tool-restart.plist` runs it at load and every 30 minutes. |
-| `--cleanup-check` | Exits nonzero while an old or unidentifiable executable could still be using a Homebrew keg. `update-tools` skips `brew cleanup` then, and the window it opens inside Herdr runs it after the restart. |
-| `--apply` | Shows the plan, asks for `yes` once, and restarts what is ready. There is no unattended form. |
-| `--apply --session <name>` | The same for one local session; other sessions and the GUI are left alone even when stale. |
-
-Run `--apply` from a separate terminal such as Terminal.app, outside Herdr and
-Sheprd; it refuses to run under either, because stopping the server would end
-the command itself. It exits 0 when nothing remains, 3 when something was
-deferred or declined, and 1 on a failure.
-
-A restart covers a whole local Herdr session: an updated agent or Herdr binary
-stops every pane of that session with `herdr session stop`, and Herdr brings
-the same panes and conversations back once a client attaches. The command
-attaches a short-lived client of its own, closes only that client, and checks
-that the pane IDs, directories, and conversation references match on current
-executables. Conversations come back; commands that were running do not, and
-start flags are not kept. So a session is deferred before anything stops when
-any of its panes is working or waiting for approval, has no saved conversation,
-was started with flags other than a resume, runs a foreground command or
-background job, or has a process under the agent that cannot be identified.
-An update to Sheprd alone quits and reopens the GUI and leaves the servers
-running; fullscreen and log windows may not return. Remote servers are never
-stopped.
-
-A process group says nothing about what a process is doing, so each process
-under an agent needs its own identification or the session is deferred. Two
-things count. OMP's own `omp ps` listing names it as infrastructure
-(`owner: null`, or the broker). Or the agent started it directly, the exact
-argument list Herdr reports for it (`herdr pane process-info`) matches a stdio
-MCP server in that agent's user-level configuration, and the file it maps (`lsof`
-path and inode) is the file that configuration resolves to. The configurations
-are `~/.claude.json`, `~/.codex/config.toml`, `~/.omp/agent/mcp.json`, and
-`~/.grok/config.toml` (Grok also takes Claude's). The file is the command as
-found on this command's `PATH`, the interpreter a script's shebang names, or what
-a launcher that only `exec`s goes on to run. Nothing configured is ever run to
-find this out, and a command that does not resolve, a `PATH` that finds another
-file, or a missing mapping leaves the process unidentified. Each exempts that
-process only, so a job under an identified process still defers the session.
-Shared stdin and stdout prove nothing, because a quiet job inherits them too.
-`ps` text proves nothing either, because it joins arguments with spaces and
-different commands can print alike. Configured arguments and environment are
-only compared, never printed or saved.
-
-An unidentified child holds only its own session; other ready sessions still
-restart. So ordinary MCP setups can need a manual restart. Whatever a wrapper
-runs stays unidentified (the `perl` and binary under the `jbcontext` launcher,
-for example). So does a server in its own process group, which Herdr does not
-list, a server an agent inherits from another tool's configuration or a plugin,
-one from a repository's `.mcp.json` (the repository controls that file), a server
-an agent started under a different `PATH`, and a browser opened by an MCP server.
-Wait for the child to exit, or check that the session holds no work you need,
-stop it from outside Herdr with `herdr session stop <name>`, and attach a client
-to bring it back.
-
-Approval covers what the plan showed, including the update it was for. Before
-each stop the command does the slow part once: version checks, recovery records,
-MCP configuration, and saved conversations. It then reads the Codex daemon state,
-OMP's and Grok's inventories of detached work, and the restore setting. After
-those it reads the socket owner, the mapped executables, the native pane state,
-each pane's argument lists, the process table, and the path and inode of each
-installed tool. It judges the session on those newest reads and on the answers
-from the slow part, and reads no configuration or saved conversation while
-judging: a pane the slow part could not ask about, because its process list or
-directory was missing at that moment, defers the session even if it has since
-returned. It stops nothing if a blocker appears or anything differs from what was
-approved, such as an argument list, a parent or process group, or an installed
-file that was replaced, removed, or rolled back.
-
-`herdr session stop` has no conditional form, so no check is atomic with the stop.
-Whatever changes after its own read still stops with the session: a job started
-after the last process table read, a state change after the native state read, a
-detached service after the inventories, an exec after the argument lists, and an
-edit to MCP configuration or a saved conversation after the slow part. The restart
-also accepts whatever is installed once the session has stopped, so an update
-rolled back during the restore is checked against the rolled-back version.
-
-A target that changes after approval is skipped while the other approved targets
-still restart, and the run exits 3 even if the final report no longer shows it. A
-failed stop or restore ends the run with 1 and touches nothing further. For the
-GUI, approval covers the running process and the executable it maps, and a missing,
-inode-less, or replaced mapping refuses the quit even when its version report shows
-an update.
-Concurrent `--apply` runs are excluded with `flock(2)` on
-`~/.local/state/tool-restart/apply.lock`; the kernel releases it however the run
-ends, so there is no stale lock to clear, and the file stays in place.
-
-Some things stay with you. An old Codex app-server daemon defers the sessions
-with Codex panes; run `codex app-server daemon update` yourself when no work
-depends on it, since it may interrupt running work. A daemon whose state cannot
-be read defers them too; only its own report of not running counts as absent.
-A stale process outside Herdr is listed but left alone.
-
-If a postcheck fails, the command exits 1 and keeps the expected panes and
-conversation references in
-`~/.local/state/tool-restart/recovery/<session>.json` (mode 0600). Rerunning
-`--apply` compares the session with that record, attaches a client if needed,
-and never stops the session again; the record clears once the session matches.
-The record is only ever compared, never used to decide what to stop. If you
-resolve a session by hand and it no longer matches, inspect the record and
-delete it, and the session becomes eligible again.
+`scripts/tool-restart` (`tool-restart` once `scripts/link` has run) detects
+OMP, Herdr, Sheprd, Claude Code, Codex, and Grok processes running older
+executables (`agy` is reported without auto-restart) and restarts ready Herdr
+sessions after one interactive approval (`tool-restart --apply` from outside
+Herdr/Sheprd). Subcommands, child-process identification, race conditions, and
+recovery files are documented in [`docs/tool-restart.md`](docs/tool-restart.md).
 
 ### Model migration review
 
@@ -1414,221 +1149,25 @@ contract, tags/templates, lifecycle, validator, and Herdr transport live in
 
 ## OrbStack VM (Ubuntu 24.04)
 
-Reproduces this dev environment in an OrbStack Linux VM via cloud-init.
-
-```bash
-orb create --isolated --isolate-network --forward-ssh-agent -c cloud-init/ubuntu.yaml ubuntu:24.04 dev
-orb -m dev   # default user inherits from the macOS host
-```
-
-cloud-init installs zsh and build tools, clones this repo, and runs
-`./scripts/setup` as the default user, so the VM gets the same steps as macOS
-minus the Brewfile; `scripts/apps` adds Docker CE and the `docker` group.
-After setup the login shell becomes the Nix profile's Zsh for native fzf-tab support.
-The unattended VM bootstrap needs passwordless sudo. On a standalone Ubuntu
-machine, follow [Setup](#setup) instead and enter your password when prompted.
-
-Some parts stay macOS-only by design, and Linux skips them: the Brewfile
-(apps, Keychain/GUI tools) and the launchd jobs (`scripts/link` has no systemd
-equivalent, so the weekly/quarterly reviews do not run). The Linux
-`scripts/sonar-quality-gate` client needs a reachable server and a token.
-For isolated project VMs, [run the analysis on the Mac](docs/sonarqube.md).
-On Linux, Ghostty comes from the Ubuntu archive rather than Nix: the
-nixpkgs build needs the host's mesa through `LD_LIBRARY_PATH`, which leaked
-into every shell and broke nix binaries once nixpkgs' glibc was newer than the
-host's.
-
-> Note: the docker group membership only takes effect after the next login —
-> reconnect with `orb -m dev` or run `newgrp docker` once.
+Reproduces this dev environment in an isolated OrbStack Ubuntu 24.04 VM via
+`cloud-init/ubuntu.yaml`. See [`docs/orbstack-vm.md`](docs/orbstack-vm.md) for
+architecture details and [`docs/devvm.md`](docs/devvm.md) for daily Japanese
+operations.
 
 ### One VM per project (`devvm`)
 
-[VM setup, sign-in and daily operations (日本語)](docs/devvm.md)
-
-`scripts/devvm` (linked as `devvm`) gives each project its own clone of a
-golden VM. For daily development, open the project's VM pane in Herdr,
-change to `~/project/<repo>` and run `omp` there. Use OMP on the Mac for
-cross-project coordination, shared tools and settings, VM management and
-Mac-only work. Projects that stay on the Mac can skip `devvm` entirely.
-
-Run these management commands on the Mac:
-
-```bash
-devvm base   # once: build dev-base from cloud-init
-devvm doctor --base  # while running; no project credentials required
-cd ~/projects/<repo>
-devvm up     # clone dev-base as <repo>, clone origin to ~/project/<repo>, seed its .worktreeinclude files, log gh in, pre-trust it for claude, register with Herdr
-devvm doctor # check the running VM without repairing it or logging in
-devvm update # retry the published tool update across running managed VMs
-devvm allow  # refresh the VM firewall after changing devvm.allow or container addresses
-devvm down   # stop; devvm rm deletes the VM and its Herdr machine
-```
-
-In a managed VM's interactive zsh, `claude`, `codex` and `agy` skip tool
-approval prompts by default. Codex also runs without its sandbox. Use
-`command claude`, `command codex` or `command agy` for the CLI's usual
-policy. Explicit permission options, scripts and Mac shells keep their
-existing behavior.
-
-Optionally, start a separate agent from the Mac with one of these commands.
-You can watch and interrupt it in the VM pane.
-
-```bash
-herdr --machine <repo> agent start <name> --kind claude --pane <pane>
-herdr --machine <repo> agent start <name> --kind codex --pane <pane>
-herdr --machine <repo> agent start <name> --kind agy --pane <pane>
-```
-
-Use `orb -m <repo> zsh -lc '<command>'` only for short commands whose exit
-code and output are the result, such as tests, git, and package installs.
-
-Keep the Herdr client, desktop apps, Keychain and sign-in browser on
-the Mac. In the VM, use the Herdr server, local agent skills and hooks,
-`tsc --lsp --stdio`, `php-check`, `ts-js-check` and isolated headless
-Chromium. A Mac login or an IDE language server does not establish VM access.
-Sign in to Claude, Codex, Grok (`grok login --device-auth`) and Antigravity
-(`agy login --no-browser`) in each project VM, never in the template.
-For OMP, sign in on the Mac. `devvm up`
-connects an unconfigured project VM to a dedicated, loopback-only SSH forward
-to the Mac's OMP Gateway. The VM gets a temporary grant, not the provider
-tokens, for the Codex, Anthropic, Google AI Ultra and xAI models that the Mac's
-`omp/config.yml` names. Any process with access to the guest user's files can
-use that grant. Both isolation settings stay on. The Mac's `agy` is never
-shared: sign in to it in each VM, and run `/login antigravity-cli` in the VM's
-OMP to use it as a fallback there. An existing guest model file, or an active
-guest OMP login to Codex or Anthropic, keeps the VM off the Gateway. A guest
-login to Google AI Ultra or xAI replaces only that provider. After changing
-the grant or a Mac login, run `devvm down` and `devvm up` for the VM. After
-updating `scripts/devvm-omp*`, first run `devvm down` for every connected VM.
-See [OMP in the VM](docs/devvm.md#プロジェクト-vm-の-omp-を使う).
-The diagnostic does not send model requests.
-
-`devvm doctor` returns nonzero for missing prerequisites or failed probes.
-It reports files and executables separately from running browser navigation,
-Herdr's pane API and project login status. It does not start stopped machines.
-`devvm up` installs the project Herdr user service if absent. For a missing
-socket, check `systemctl --user status herdr.service` in the VM.
-
-`devvm up` also starts Playwright Dashboard in the isolated project VM.
-Open the printed `https://dashboard.<repo>.orb.local/` URL on the Mac.
-For Japanese input, select the tab, enable interactive mode and click the
-remote field. The Mac IME handles conversion; only committed text goes to the VM.
-Press `⌘V` there to paste plain text from the Mac. The Dashboard does not
-sync the two clipboards.
-New `playwright-cli` Chromium sessions stream at three times the pixel density
-without changing the page layout. `devvm up` seeds the VM's
-`~/.playwright/cli.config.json` only if absent. The launch flag applies to
-all CLI browsers; see [the VM guide](docs/devvm.md) for existing settings
-and how to restore a project's `<vm>-auto` browser command on a new VM.
-This requires OrbStack Docker, automatic HTTPS and LAN domain sharing off.
-The first run may pull the pinned nginx image. A relay failure leaves the VM
-usable; `devvm doctor` checks the connection and `devvm up` retries it.
-`devvm down` and confirmed `devvm rm` close the SSH tunnel and remove the
-temporary relay container. Start project apps and databases separately.
-
-For project VMs, `devvm doctor` checks SonarQube health on the Mac only.
-Run `sonar-quality-gate` in a clean Mac checkout of the same commit. Changes
-that exist only in the VM are not analyzed. Keep network isolation enabled
-and LAN sharing disabled. `devvm up` no longer issues or copies SonarQube
-tokens. It does not remove or revoke tokens already in a VM.
-
-The VM inherits `--isolated --isolate-network --forward-ssh-agent` from
-dev-base: the Mac's files are not mounted, `host.orb.internal` is refused, and
-GitHub writes go through the forwarded SSH agent. Run the project's containers
-inside its VM. `devvm allow` has no default exceptions. To add one, run
-`git config --local --add devvm.allow <domain>` in the Mac checkout, then
-`devvm allow`. The VM resolves each domain and allows its addresses in the
-guest firewall. These exceptions cannot override OrbStack isolation.
-The firewall drops the rest of OrbStack's container range,
-`host.docker.internal`, and the IPv6 path to `docker.orb.internal`, whose
-published ports belong to every project. The rule lives in
-`/etc/nftables.conf`, so it holds when OrbStack starts the VM on its own.
-
-That rule is a fence against accidents, not an isolation boundary. Agents in
-the VM have passwordless sudo and can rewrite or delete it, and when an
-allowed address is freed and handed to another project's container, that
-container stays reachable until the next `devvm allow`. Everything given to
-the VM is usable by its agents: the forwarded SSH agent, logins made there or
-left in dev-base, the Mac's GitHub CLI token, the gitignored files
-listed in `.worktreeinclude`, and any previously issued tokens still there.
+`scripts/devvm` (`devvm base`, `up`, `doctor`, `update`, `allow`, `down`, `rm`,
+`snapshot`, `restore`) provisions one isolated clone of `dev-base` per project
+with Herdr registration, OMP Gateway forwarding, Playwright Dashboard, and
+guest firewall rules. Full reference: [`docs/orbstack-vm.md#one-vm-per-project-devvm`](docs/orbstack-vm.md#one-vm-per-project-devvm)
+and [`docs/devvm.md`](docs/devvm.md).
 
 ### Updating VM tools
 
-After a successful Mac update and Nix publication check, `update-tools`
-reports each running `dev-base` and project VM separately. A project VM
-must be registered in Herdr with label `<name>` and target `<name>@orb`.
-Stopped machines stay stopped. The next `devvm up` applies the release to
-that project, including a new clone of an older template. To refresh a
-stopped template itself, start it deliberately and run `devvm update`.
-
-`devvm update` uses the commit recorded in the Mac's `origin/main`, not
-unpublished Mac edits or a newer remote tip. The VM fast-forwards
-`~/dotfiles` on clean `main` only. It builds the locked Linux Nix profile,
-checks its zsh, installs locked Bun, Composer and Playwright dependencies,
-refreshes changed managed links with `scripts/link`, then activates the
-profile. Older releases that lack the Linux MCP wrapper keep the
-guest's existing browser links.
-When a release introduces or changes `scripts/agy-linux` or `scripts/grok-linux`,
-the VM installs the corresponding pinned CLI if missing. Existing installations
-are left alone. The Grok installer adds only `grok`, not `agent` or `cursor-agent`.
-A completed revision with the same active profile needs no rebuild.
-
-On a clean checkout, `devvm up` installs native Claude Code if missing and
-`devvm update` checks for a new verified release even on the same revision.
-For older VMs, follow the one-time apt removal steps below inside the guest.
-
-`devvm update` runs `~/.local/bin/omp update` after applying the release,
-even when the revision is unchanged. If local edits in the VM's `~/dotfiles`
-block the sync, it leaves the edits intact and still updates OMP. The command
-returns a failure for the incomplete sync. OMP follows its own release
-channel, not the Nix pins. This does not run the guest's full
-`update-tools`, upgrade other global CLIs or publish Git changes.
-`devvm up` does not update OMP itself. For a stopped VM, run `devvm update`
-after starting it to update OMP.
-
-After a clean sync, both commands check the npm plugins pinned in the
-published `omp/plugins.txt`, even when the revision is unchanged. They
-install missing or mismatched versions without changing Marketplace or
-unlisted plugins. If plugin sync fails, `devvm up` warns and continues
-provisioning, while `devvm update` reports the VM as failed. Both retry
-on the next run. Restart any running OMP sessions to load changed plugins.
-
-Both commands also install missing global skills declared in `scripts/agent-tools`
-and refresh them from upstream, including new members of the marketing pack.
-The Strix pack, personal installs and skills bundled with other plugins are
-outside this refresh. Unlike pinned OMP plugins, external skills track upstream,
-so the VM may differ from the Mac. The VM reports remaining differences in
-skill names, sources and descriptions without rewriting `docs/skills.md`.
-A failed skill sync warns on `up`, fails `update`, and retries even if the
-published commit has not changed. If an existing skill has no matching source
-in `~/.agents/.skill-lock.json`, save the local copy outside `~/.agents/skills`
-before retrying. A successful Mac `update-tools` uses this same VM update
-path; do not run the full `update-tools` inside a VM to sync skills.
-
-If a VM fails, the others still run. Save local edits in that VM, reconcile
-its `~/dotfiles` branch without discarding work, fix the reported error and
-retry `devvm update` on the Mac. A dependency failure can leave the checkout
-fast-forwarded with the old profile active. The next run retries unfinished
-work. If `devvm up` stopped before provisioning, rerun it in the project.
-
-### Project VM snapshots (OrbStack 2.3+)
-
-Run these from the project's Git checkout on the Mac. Stop the VM first for
-a consistent disk snapshot. A live snapshot recovers like a power loss.
-
-```bash
-devvm down
-devvm snapshot before-upgrade
-devvm snapshots
-devvm up
-```
-
-To roll back, save any work you want to keep **outside the VM** first.
-`devvm restore before-upgrade` asks for confirmation in a terminal, stops
-the VM and replaces its disk, including uncommitted work and local credentials.
-It keeps the snapshot and leaves machine settings unchanged. Run `devvm up`
-to restart the VM and refresh the allowed addresses. Older machines may need
-a clone before they support snapshots.
+`update-tools` and `devvm update` fast-forward clean guest `~/dotfiles`
+checkouts to the Mac's published `origin/main`, rebuild the Linux Nix profile,
+and refresh OMP, Claude Code, pinned plugins, and declared global skills. See
+[`docs/orbstack-vm.md#updating-vm-tools`](docs/orbstack-vm.md#updating-vm-tools).
 
 ## Maintenance
 
@@ -1711,118 +1250,11 @@ On Linux, nixpkgs' patchelf aborts on the prebuilt `semgrep-core`
 for pre-commit and `semgrep-quality-gate`. Retire the exception once the
 Nix build succeeds on aarch64-linux and x86_64-linux.
 
-`./scripts/sync` never runs `git add`: stage exactly the files you want synced
-first. It refuses to run while `docs/ops` has staged changes (unstage the
-journal entries first) or while the index has unmerged paths, and it only
-fast-forwards — a diverged or conflicting pull stops before commit/push so it
-never rebases, stashes, or force-resolves on your behalf. Unstaged and
-untracked changes are left exactly as they were.
+### Update and sync details
 
-`scripts/link` installs `update-my-dotfiles` in `~/.local/bin`. On a machine
-that has not linked it yet, run `~/dotfiles/scripts/update-my-dotfiles` once.
-The command fast-forwards the checkout's current branch from its configured
-upstream, then runs the existing `omp-apply` workflow. A failed pull stops
-before application; local edits are not stashed, committed, or pushed.
-Diverged history or conflicting local edits require manual resolution.
-Application failures leave the fetched changes in place; fix the error and
-rerun the command. Open a new shell or agent session to load updated settings.
-This command does not schedule updates or upgrade installed tools.
-
-`update-tools` (`scripts/update-tools`, linked into `~/.local/bin` by
-`scripts/link`) updates machine-global tools in one pass.
-After `./scripts/ubuntu-desktop` setup, running `update-tools` in an Ubuntu
-GNOME terminal also updates the desktop apps listed above. Both update modes
-automatically confirm APT and Flatpak updates. APT stops if an update would
-remove packages. Initial setup still asks for confirmation, and sudo may
-still ask for your password.
-Close running Snap apps first. Headless sessions,
-devvm and non-interactive runs skip the privileged desktop step. They still
-update a previously installed user-local Sheprd without sudo.
-Use `update-tools --ubuntu-desktop` to run only the desktop updates and
-checks, without publishing Nix changes.
-
-On Ubuntu, plain `update-tools` also upgrades installed Docker CE packages,
-containerd, Buildx and Compose through apt, including on headless hosts.
-It checks the local system daemon regardless of your Docker context. If
-containers are running or the check fails, it defers Docker and prints a
-notice. Rerun after stopping the containers or restoring daemon access.
-Non-interactive runs defer Docker if sudo needs a password. Avoid starting
-containers during the upgrade: apt may restart Docker.
-
-1. Homebrew formulae and casks (`--greedy`) with install cleanup deferred, or
-   `omp update` and a verified native update for `ax` on Linux.
-2. If Nix is installed but the `dotfiles` profile is missing, `update-tools`
-   runs `scripts/nix-setup` first. The new tools are available to the rest of
-   the update. Open a new shell afterwards to pick them up.
-   On Linux, `scripts/claude-linux` checks the [Anthropic signing fingerprint](https://code.claude.com/docs/en/setup#binary-integrity-and-code-signing),
-   manifest signature and binary SHA-256 before activating a release. The Linux
-   launcher disables self-updates. Use `update-tools` or `~/dotfiles/scripts/claude-linux`
-   instead of `claude update`; neither Claude Code step needs `sudo`.
-   On Ubuntu, setup and `update-tools` install missing `agy`, `grok` and
-   `kiro-cli` from checksum-pinned releases. They leave existing installs alone.
-   `update-tools` sets the global Node.js runtime to the latest stable release with pnpm.
-   `scripts/update-toolchains` updates npm and npx, uv-managed Python
-   patch releases, .NET global tools, and existing Go installs of `git-wt`
-   and `runn`. It only replaces Go binaries with a matching package path
-   and an embedded module checksum, leaving local builds alone.
-   `scripts/nix-releases.ts` stages upstream pins and nixpkgs updates, builds
-   and checks the candidate, then switches the dedicated profile. A failed
-   group keeps its pins; verified groups can still update locally. The command
-   reports failure and skips publication. A failed profile switch restores the
-   exact generation in use before the update.
-3. `scripts/agent-tools`: installs newly declared agent tooling and, in an
-   interactive terminal, updates herdr plugins after herdr's own preview.
-   On macOS it refreshes the [Google Workspace CLI skill](https://developers.google.com/workspace/guides/workspace-cli#update)
-   in `~/.agents/skills/gwscli` from the Nix binary, replacing local edits.
-   Claude Code, VS Code's Copilot harness, and JetBrains AI Assistant use links
-   to that same directory when installed. Existing local skills take precedence.
-   `scripts/cli-setup` then updates the upstream CLIs on macOS before their plugins.
-   It runs up to four installers at once, keeping the Bun installs together
-   and updating Cursor before Grok so Grok doesn't take the `cursor-agent` name.
-   On both platforms it then checks [Blood](#blood) against ctxdu and
-   installs or updates the standalone Blood CLIs under their own names.
-4. AI plugins and skills: Claude Code marketplaces and every user-scope plugin
-   (`claude plugin update`, which shows a changed install command for
-   confirmation), Codex marketplaces, OMP marketplace plugins
-   (`omp plugin upgrade`; exact pins from `omp/plugins.txt` stay), and
-   global skills (`npx -y skills@latest update -g -y`).
-   While Claude Code has the terminal, Codex, OMP and the read-only
-   `skill-sync --check` for vendored skills run in the background.
-   Global skills wait for all of them.
-5. The Plannotator CLI, when its version is behind the latest GitHub release,
-   through its installer with `--verify-attestation`, and OpenHack through
-   `openhack update`.
-6. Three updates run in parallel: `bun upgrade` followed by `scripts/pi-setup`
-   (Pi CLI), `scripts/python` followed by `uv tool upgrade --all`, and
-   `npm update -g`. `omp-apply` waits for all three.
-7. Hook state older than a week in `~/.cache` (`agent-japanese-prose`,
-   `agent-fail-fast`), the herdr skill, `skill-catalog`, and `tool-release-review`.
-8. On macOS, in an interactive terminal outside Herdr and Sheprd,
-   `tool-restart --apply`; then `brew cleanup --prune=all` (old kegs and the
-   whole download cache) unless `tool-restart --cleanup-check` still finds a
-   running tool on an old or unidentifiable executable. Inside Herdr or
-   Sheprd, when a restart is pending it opens a Terminal.app window running
-   `tool-restart --apply` (`scripts/tool-restart-apply.command`) for you to
-   confirm, and that window runs `brew cleanup --prune=all` once nothing waits
-   any more. A failed brew upgrade leaves cleanup to the next `update-tools`.
-9. Reports any AI CLI (claude, codex, omp, pi, herdr, grok, cursor-agent,
-   kiro-cli, copilot, plannotator, openhack, and others) that has a second, different
-   copy on PATH: the first one runs and the updated one never does. Remove
-   the copy the owning layer does not manage.
-10. On a Mac with OrbStack, [apply published pins and update OMP and Claude Code in running VMs](#updating-vm-tools).
-    A failed Mac update or skipped Nix publication check reports the targets
-    without updating them.
-
-Background output is grouped by step and printed once the group finishes.
-`cli-setup` and `update-tools` each print elapsed seconds per step and a
-wall-clock total. Parallel steps overlap, so their times don't add up to the
-total. Ctrl+C stops the running update groups.
-
-A failed step does not stop the later ones; the command exits with the first
-failure's status in the order above, regardless of which job finished first,
-or 1 when only a PATH shadow was found. When `update-tools`
-runs `tool-restart --apply` directly, a deferred or declined restart (exit 3)
-does not count as a failure. Other nonzero statuses do.
+Step-by-step execution order for `update-tools`, `./scripts/sync`, and
+`update-my-dotfiles` (including Ubuntu desktop/Docker updates, parallel steps,
+and PATH-shadow reporting) is in [`docs/maintenance.md`](docs/maintenance.md).
 
 ## Optional / Manual steps
 
@@ -1850,60 +1282,10 @@ manages, how to update them and how to migrate from Homebrew.
 
 ### Project checks
 
-- **TypeScript and JavaScript lint** — run `ts-js-check` at a trusted project
-  root for all sources, `ts-js-check --changed` for working copies of staged,
-  unstaged and non-ignored untracked files, or `ts-js-check --staged` for the
-  Git index (including staged configs, with the installed `node_modules`).
-  Both checks must pass. The CLI runs the project's ESLint, Biome lint and
-  Oxlint first, using the nearest config for each tool and preferring local
-  binaries. From a workspace package it selects only files under the current
-  directory but looks up configs and dependencies as far as the Git root.
-  Then it runs Oxlint with this dotfiles' `.oxlintrc.json` even
-  when the project permits the same code. Edit that file to change the
-  shared rules. Global warnings fail too. Without project configs only the
-  shared check runs. The CLI checks whole files, skips symlinks, dependencies
-  and build output, and never asks a linter to fix files. The edit and Git
-  hooks keep their narrower policy above.
-  Run `ts-js-check --changed` after coding and `ts-js-check --staged`
-  on the exact candidate before committing. For selective commits, use a
-  matching temporary `GIT_INDEX_FILE` without changing the user's staging.
-  Inspect findings, fix in-scope issues yourself and rerun the same check.
-  Ask before changing intended behavior or resolving conflicting rules.
-  Run custom package scripts and type checks separately. Configs and local
-  binaries run as your user. `scripts/link` installs the command; it needs
-  Bun and Oxlint on `PATH` and the linters configured by the project.
-  Run `bun test scripts/ts-js-check.test.ts` after changes.
-- **PHP checks** — run `php-check` from a trusted project root, or select
-  checks (e.g. `php-check phpstan mago`). Use `php-check --changed` for the
-  working copies of staged, unstaged and non-ignored untracked PHP files, or
-  `php-check --staged` for an index snapshot with the installed `vendor/`.
-  Run `--changed` after implementation and `--staged` just before
-  committing PHP. For selective commits, check
-  the proposed contents with a matching temporary `GIT_INDEX_FILE` without
-  changing the user's staging. Keep project checks not covered by `php-check`.
-  The edit and Git hooks still run their own narrower checks.
-  Both CLI modes accept check names, e.g. `php-check --changed phpstan ecs`.
-  They check whole files, including existing findings, and skip deleted files,
-  symlinks, Blade templates and dependency/build directories. An empty
-  selection succeeds without running any check. Run the full command before
-  a PR to catch issues in unchanged callers. For each check, a standalone
-  Composer check script wins, then project configuration at the root,
-  `libConfig/`, `config/` or `tools/<tool>/`. Psalm can replace PHPStan;
-  Pint, PHP-CS-Fixer or PHPCS can replace ECS. For custom wrappers or other
-  locations, use the project's command directly. Scoped checks forward
-  paths to simple Composer checks; scripts with fixed targets or unsupported
-  arguments fail explicitly instead of running a wider check. If that happens,
-  run the remaining checks by name with the same scope flag and report the
-  skipped check. Don't silently widen scope or auto-fix. Project scripts and
-  configuration run as your user.
-  Missing checks use `tools/php/`: PHPStan at max with bleeding edge, strict
-  and deprecation rules, Mago lint, ECS and Rector in dry-run mode. Laravel
-  apps with `laravel/framework` and `bootstrap/app.php` also get Larastan
-  on the PHPStan fallback. For targets below PHP 8.0 the CLI and hooks warn
-  and skip only the shared Mago check. Project Mago commands are unchanged.
-  `scripts/nix-setup` installs the locked Composer
-  dependencies, `scripts/link` links the CLI and `update-tools` updates the
-  locks. Run `bun test tools/php/php-check.test.ts` after updates.
+Run `ts-js-check --changed` and `ts-js-check --staged` for TypeScript/JavaScript,
+and `php-check --changed` and `php-check --staged` for PHP (or full `ts-js-check`
+and `php-check` before a PR). Config resolution, fallback rulesets, and selective
+staging rules are in [`docs/maintenance.md#project-checks`](docs/maintenance.md#project-checks).
 
 ### When to use Nushell
 
