@@ -539,3 +539,9 @@ fi
 if [[ ${DOTFILES_DEFER_SKILL_CATALOG:-} != 1 ]]; then
 	"$REPO_ROOT/scripts/skill-catalog"
 fi
+
+# Only the Apple Silicon profile ships Nu. Generate last so a broken integration
+# cannot prevent placement of the update commands or other shell settings.
+if [[ -x $HOME/.local/state/nix/profiles/dotfiles/bin/nu ]]; then
+	/bin/bash "$REPO_ROOT/nushell/link"
+fi

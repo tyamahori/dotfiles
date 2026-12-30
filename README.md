@@ -1907,6 +1907,21 @@ manages, how to update them and how to migrate from Homebrew.
 
 ### When to use Nushell
 
+On Apple Silicon, run `nu` in the Zsh pane you want to use and `exit` to
+return. Other Herdr panes and the login shell stay on Zsh. `scripts/link`
+loads [the shared settings](nushell/config.nu) through Nu's `autoload`
+directory without replacing your `config.nu` or `env.nu`.
+
+The `[nu]` prompt uses Starship. `cd` uses zoxide, Tab uses Carapace, and
+direnv applies approved project environments at the prompt. Ctrl-T selects
+files, Alt-C changes directories and Ctrl-R searches the SQLite history
+shared by Nu panes. Zsh history stays separate.
+
+Run `update-tools` and `update-my-dotfiles` by name in either shell. Both
+are Bash scripts; don't `source` them. Reopen Nu after an update. Return
+to Zsh for its agent launch functions, live quota display and `php -S`
+shortcuts.
+
 Use `nu -n -c` for a one-off join of small JSON and CSV files on Apple Silicon.
 For example, to list failed CI jobs with their PR titles, match the CSV's
 `number` column to the numeric PR number in the JSON array:
