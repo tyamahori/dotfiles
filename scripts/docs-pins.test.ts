@@ -626,3 +626,133 @@ test("the guides name only done-contract subcommands and agent-batch options the
     if (value !== "なし") expect(usage).toMatch(new RegExp(`Defaults:[^.]*${option} ${value}[,.]`));
   }
 });
+
+// One bullet of docs/package-layering.md, from its bold label to the next bullet.
+const layer = (label: string) => {
+  const guide = read("docs/package-layering.md");
+  const start = guide.indexOf(`- **${label}`);
+  expect(start).toBeGreaterThanOrEqual(0);
+  const next = guide.indexOf("\n- **", start + 1);
+  return guide.slice(start, next === -1 ? undefined : next).replace(/\s+/g, " ");
+};
+const sorted = (values: Iterable<string>) => [...new Set(values)].sort();
+const pinned = (file: string) => Object.keys(JSON.parse(read(file)) as Record<string, unknown>).sort();
+
+test("the layering guide and blood-tools name the tools nix/mac-tools pins", () => {
+  const pins = pinned("nix/mac-tools/darwin.json");
+  const listed = /tracks ((?:`[a-z]+`(?:, | and )?)+) in `nix\/mac-tools`/.exec(layer("Apple Silicon"))?.[1] ?? "";
+  expect([...listed.matchAll(/`([a-z]+)`/g)].map((match) => match[1]).sort()).toEqual(pins);
+  // The skill sends agents to `nu` and says where it comes from.
+  const skill = read("agents/skills/blood-tools/SKILL.md");
+  expect(skill).toContain("Nix supplies Nushell");
+  expect(skill).toContain("`nu -n -c`");
+  expect(pins).toContain("nu");
+});
+
+test("the layering guide names every tool nix/developer and nix/cli pin", () => {
+  // How the guide writes a pin whose key it does not quote.
+  const prose: Record<string, string> = {
+    copilot: "GitHub Copilot CLI",
+    hunk: "Hunk",
+    pyright: "Pyright",
+    dotnet: ".NET SDK",
+    duckdb: "DuckDB",
+    ffmpeg: "FFmpeg",
+    gawk: "gawk",
+    harfbuzz: "HarfBuzz",
+    poppler: "Poppler",
+    "session-manager-plugin": "AWS Session Manager Plugin",
+  };
+  const unnamed = (text: string, keys: string[]) => keys.filter((key) => !text.includes(prose[key] ?? `\`${key}\``));
+  const developer = layer("Developer tools");
+  const mac = pinned("nix/developer/aarch64-darwin.json");
+  const linux = pinned("nix/developer/aarch64-linux.json");
+  expect(mac.length).toBeGreaterThan(8);
+  expect(unnamed(developer, mac)).toEqual([]);
+  const linuxOnly = /Linux also tracks ([^.]+)\./.exec(developer)?.[1] ?? "";
+  expect(
+    unnamed(
+      linuxOnly,
+      linux.filter((key) => !mac.includes(key)),
+    ),
+  ).toEqual([]);
+  // The amd64 profile adds only what the guide's Nix bullet says it takes from the ARM64 group.
+  expect(pinned("nix/developer/x86_64-linux.json").filter((key) => !linux.includes(key))).toEqual(["gwscli"]);
+
+  const cli = layer("ARM64 CLI tools");
+  expect(unnamed(cli, sorted([...pinned("nix/cli/darwin.json"), ...pinned("nix/cli/linux.json")]))).toEqual([]);
+});
+
+test("the layering guide lists the fixed-version commands nix/linux-tools.nix builds", () => {
+  const nix = read("nix/linux-tools.nix");
+  const built = sorted([...nix.matchAll(/pname = "([a-z-]+)";|\(pixel "([a-z-]+)"/g)].map((m) => m[1] ?? m[2]));
+  const listed = /((?:`[a-z-]+`(?:, | and )?)+) use fixed versions in `nix\/linux-tools\.nix`/.exec(layer("Nix"))?.[1];
+  expect(sorted([...(listed ?? "").matchAll(/`([a-z-]+)`/g)].map((match) => match[1]))).toEqual(built);
+  expect(built.length).toBeGreaterThan(3);
+});
+
+test("a provider/model id quoted in the README or the OMP guide is one omp/config.yml uses", () => {
+  const config = read("omp/config.yml");
+  const quoted = ["README.md", "docs/omp.md"].flatMap((file) =>
+    [...read(file).matchAll(/`((?:anthropic|openai-codex|google-ai-ultra|antigravity-cli|xai)\/[a-z0-9.-]+)`/g)].map(
+      (match) => `${file}: ${match[1]}`,
+    ),
+  );
+  expect(quoted.length).toBeGreaterThan(3);
+  expect(quoted.filter((entry) => !config.includes(entry.split(": ")[1]))).toEqual([]);
+});
+
+test("the layering guide names the Linux-only Nix packages nix/packages.json lists", () => {
+  // The command the guide writes for a package whose name differs.
+  const renamed = new Map([
+    ["clang", "Clang"],
+    ["cursor-cli", "`cursor-agent`"],
+    ["gemini-cli", "`gemini`"],
+    ["sonarqube-cli", "`sonar`"],
+  ]);
+  // The 1Password package is `_1…` in nixpkgs and `op` on the command line.
+  const written = (name: string) => (name.startsWith("_1") ? "`op`" : (renamed.get(name) ?? `\`${name}\``));
+  // In the Linux list but not named in the guide today. Name a new package in the guide, or add it here on purpose.
+  const unlisted = new Set(["node-gyp", "sqlite", "unzip"]);
+  const packages = (JSON.parse(read("nix/packages.json")) as { linux: string[] }).linux;
+  const nix = layer("Nix");
+  const supplies = /On Linux the profile also supplies ([^.]+)\. It also supplies ([^.]+)\./.exec(nix);
+  expect(supplies).not.toBeNull();
+  const listed = `${supplies?.[1]} ${supplies?.[2]} ${/installs the 1Password CLI \(`op`\)/.exec(nix)?.[0]}`;
+  expect(packages.filter((name) => !unlisted.has(name) && !listed.includes(written(name)))).toEqual([]);
+  const known = new Set(packages.map(written));
+  expect(
+    [...listed.matchAll(/`[a-z0-9-]+`|Clang/g)].map((match) => match[0]).filter((name) => !known.has(name)),
+  ).toEqual([]);
+});
+
+test("the layering guide quotes commands, paths and URLs as the setup scripts have them", () => {
+  const globals = /add --global [^\n]*?((?: [@a-z0-9/-]+@latest)+)/.exec(read("scripts/cli-setup"))?.[1] ?? "";
+  const installed = sorted(
+    globals
+      .trim()
+      .split(" ")
+      .map((name) => name.replace(/@latest$/, "")),
+  );
+  const named = /Bun installs ((?:`[@a-z0-9/-]+`(?:, | and )?)+) globally/.exec(layer("Upstream CLIs on macOS"))?.[1];
+  expect(sorted([...(named ?? "").matchAll(/`([^`]+)`/g)].map((match) => match[1]))).toEqual(installed);
+  expect(installed.length).toBeGreaterThan(2);
+
+  const node = /`(pnpm runtime set node [^`]+)`/.exec(layer("Node.js, npm and npx"))?.[1];
+  expect(node).toBeDefined();
+  expect(read("scripts/node-setup.sh")).toContain(`${node} `);
+
+  const setup = read("scripts/nix-setup");
+  const profile = /^profile="\$HOME\/([^"]+)"$/m.exec(setup)?.[1];
+  expect(profile).toBeDefined();
+  const guide = read("docs/package-layering.md");
+  const quoted = [...guide.matchAll(/(?:"\$HOME|~)\/(\.local\/state\/nix\/profiles\/[a-z-]+)/g)].map(
+    (match) => match[1],
+  );
+  expect(quoted.length).toBeGreaterThanOrEqual(2);
+  expect(quoted.filter((path) => path !== profile)).toEqual([]);
+
+  const installer = /`(https:\/\/bun\.[a-z]+\/install)`/.exec(layer("Official Bun"))?.[1];
+  expect(installer).toBeDefined();
+  expect(setup).toContain(`${installer} `);
+});
