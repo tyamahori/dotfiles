@@ -57,5 +57,8 @@ test("the report has every section", () => {
   for (const heading of ["Loaded by every session", "Skill listing", "Processes started", "Judgments still carried"]) {
     expect(text).toContain(`## ${heading}`);
   }
-  expect(globalSkillSummary(root).join("\n")).toMatch(/antigravity exclude \(\d+\)/);
+  const summary = globalSkillSummary(root).join("\n");
+  expect(summary).toMatch(/omp \(\d+ manual, \d+ ignored\)/);
+  expect(summary).toMatch(/codex \(\d+ disabled\)/);
+  expect(summary).toMatch(/antigravity exclude \(\d+\)/);
 });

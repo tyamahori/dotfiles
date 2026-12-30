@@ -337,10 +337,35 @@ test("scripts/link wires the Antigravity plugin, Codex skill disables, Grok dedu
   expect(settings.permissions.deny).toContain(`read_file(${home}/.ssh)`);
   expect(settings.permissions.deny).toContain(`read_file(${home}/.config/gh)`);
 
-  const codexUser = readFileSync(join(home, ".codex/config.toml"), "utf8");
-  for (const disabled of ["terminal-browser", "freee-api-skill", "claude-api", "mcp-builder"]) {
+  const codexConfigPath = join(home, ".codex/config.toml");
+  expect(statSync(codexConfigPath).mode & 0o777).toBe(0o600);
+  const codexUser = readFileSync(codexConfigPath, "utf8");
+  for (const disabled of [
+    "terminal-browser",
+    "freee-api-skill",
+    "claude-api",
+    "mcp-builder",
+    "ads",
+    "owasp-top-10-testing",
+    "omp-reflect",
+  ]) {
     expect(codexUser).toContain(`~/.agents/skills/${disabled}/SKILL.md`);
   }
+  // Interleaved Codex-written tables survive a rerun without range-deletion loss.
+  writeFileSync(codexConfigPath, `${codexUser}\n[projects."/tmp/work"]\ntrust_level = "trusted"\n`);
+  const r2 = Bun.spawnSync(["/bin/bash", join(repoRoot, "scripts/link")], {
+    env: { HOME: home, PATH: `${bin}:${process.env.PATH ?? "/opt/homebrew/bin:/usr/bin:/bin"}` },
+  });
+  expect(r2.exitCode).toBe(0);
+  expect(readFileSync(codexConfigPath, "utf8")).toContain('[projects."/tmp/work"]\ntrust_level = "trusted"');
+  // Host-restricted authored skills stay in ~/.agents/skills for OMP/Codex but out of unrelated host dirs.
+  expect(existsSync(join(home, ".agents/skills/omp-reflect/SKILL.md"))).toBe(true);
+  expect(existsSync(join(home, ".claude/skills/omp-reflect"))).toBe(false);
+  expect(existsSync(join(home, ".codex/skills/omp-reflect"))).toBe(false);
+  expect(existsSync(join(home, ".copilot/skills/omp-reflect"))).toBe(false);
+  expect(existsSync(join(home, ".codex/skills/codex-insights/SKILL.md"))).toBe(true);
+  expect(existsSync(join(home, ".claude/skills/codex-insights"))).toBe(false);
+  expect(existsSync(join(home, ".copilot/skills/codex-insights"))).toBe(false);
 
   const profiles = readdirSync(join(home, ".config/agent-launcher/agents"));
   expect(profiles).toContain("github-pr-review");

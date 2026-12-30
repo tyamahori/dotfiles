@@ -34,7 +34,7 @@ function skillList(file: string, key: string) {
   return new Set(values);
 }
 
-const manual = skillList(".omp/config.yml", "manualSkills");
+const manual = skillList("omp/config.yml", "manualSkills");
 const ignored = skillList("omp/config.yml", "ignoredSkills");
 type Addition = { label: string; mode: string; description: string };
 const rows = new Map<string, Addition>();
@@ -296,9 +296,9 @@ if (current.size) {
     .join("\n");
   updated = `${updated.trimEnd()}\n\n<!-- skill-catalog-index\n${index}\n-->\n`;
 }
-function replaceFile(path: string, content: string) {
+function replaceFile(path: string, content: string, mode = 0o644) {
   const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync(tmp, content, { flag: "wx" });
+  writeFileSync(tmp, content, { flag: "wx", mode });
   renameSync(tmp, path);
 }
 

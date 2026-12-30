@@ -10,6 +10,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { introductions, skillLifecycle } from "./agent-reform-lifecycle.ts";
+import { expectedCodexDisabledSkills, parseSkillPolicy } from "./skill-policy.ts";
 
 const bytes = (text: string) => Buffer.byteLength(text);
 const read = (root: string, path: string) => readFileSync(join(root, path), "utf8");
@@ -56,29 +57,36 @@ export function skillLedger(root: string): Skill[] {
     .sort((a, b) => b.listed - a.listed);
 }
 
-/** Third-party global skill declarations and per-host suppression counts. */
-export function globalSkillSummary(root: string): string[] {
-  const tools = read(root, "scripts/agent-tools");
-  const arrayBody = /global_skills=\(([\s\S]*?)\n\)/.exec(tools)?.[1] ?? "";
-  const declared = arrayBody.split("\n").filter((line) => /^\s*"/.test(line)).length;
-  const bulkPacks = (tools.match(/npx\s+-y\s+skills@latest\s+add\s+\S+\s+-g\s+--skill\s+'\*'/g) ?? []).length;
+function hostSuppressionSummary(root: string): string {
   const claudeSettings = JSON.parse(read(root, "claude/settings.json")) as {
     skillOverrides?: Record<string, string>;
   };
   const overrides = Object.values(claudeSettings.skillOverrides ?? {});
   const nameOnly = overrides.filter((mode) => mode === "name-only").length;
   const off = overrides.filter((mode) => mode === "off").length;
-  const ompConfig = Bun.YAML.parse(read(root, "omp/config.yml")) as {
-    skills?: { ignoredSkills?: unknown[] };
-  };
-  const ompIgnored = ompConfig.skills?.ignoredSkills?.length ?? 0;
-  const agySkills = existsSync(join(root, "antigravity/skills.json"))
-    ? (JSON.parse(read(root, "antigravity/skills.json")) as { exclude?: unknown[] })
-    : {};
-  const agyExcluded = Array.isArray(agySkills.exclude) ? agySkills.exclude.length : 0;
+  const ompSkills = (
+    Bun.YAML.parse(read(root, "omp/config.yml")) as {
+      skills?: { ignoredSkills?: unknown[]; manualSkills?: unknown[] };
+    }
+  ).skills;
+  const ompIgnored = ompSkills?.ignoredSkills?.length ?? 0;
+  const ompManual = ompSkills?.manualSkills?.length ?? 0;
+  const policy = parseSkillPolicy(JSON.parse(read(root, "agents/skill-policy.json")));
+  const codexDisabled = expectedCodexDisabledSkills(policy).length;
+  const agyRaw = JSON.parse(read(root, "antigravity/skills.json")) as { exclude?: unknown[] };
+  const agyExcluded = Array.isArray(agyRaw.exclude) ? agyRaw.exclude.length : 0;
+  return `- host suppressions: claude skillOverrides (${nameOnly} name-only, ${off} off), omp (${ompManual} manual, ${ompIgnored} ignored), codex (${codexDisabled} disabled), antigravity exclude (${agyExcluded})`;
+}
+
+/** Third-party global skill declarations and per-host suppression counts. */
+export function globalSkillSummary(root: string): string[] {
+  const tools = read(root, "scripts/agent-tools");
+  const arrayBody = /global_skills=\(([\s\S]*?)\n\)/.exec(tools)?.[1] ?? "";
+  const declared = arrayBody.split("\n").filter((line) => /^\s*"/.test(line)).length;
+  const bulkPacks = (tools.match(/npx\s+-y\s+skills@latest\s+add\s+\S+\s+-g\s+--skill\s+'\*'/g) ?? []).length;
   return [
-    `- scripts/agent-tools declares ${declared} individual global skills plus ${bulkPacks} bulk '--skill *' pack(s)`,
-    `- host suppressions: claude skillOverrides (${nameOnly} name-only, ${off} off), omp ignoredSkills (${ompIgnored}), antigravity exclude (${agyExcluded})`,
+    `- scripts/agent-tools declares ${declared} individual global skills plus ${bulkPacks} bulk '--skill *' pack(s) (outside instruction-budget.json)`,
+    hostSuppressionSummary(root),
   ];
 }
 

@@ -32,8 +32,8 @@ beforeEach(() => {
   home = join(root, "home");
   mkdirSync(home);
   put(join(root, "docs/skills.md"), original);
-  put(join(root, ".omp/config.yml"), "skills:\n  manualSkills: [explicit]");
-  put(join(root, "omp/config.yml"), "skills:\n  ignoredSkills: [ignored]");
+  put(join(root, ".omp/config.yml"), "memories:\n  summaryInjectionTokenLimit: 2000");
+  put(join(root, "omp/config.yml"), "skills:\n  manualSkills: [explicit]\n  ignoredSkills: [ignored]");
   put(
     join(root, "scripts/agent-tools"),
     `global_skills=(\n "explicit owner/repo --agent codex"\n "wrong owner/repo"\n)\nnpx -y skills@latest add owner/pack -g --skill '*' --yes\n`,

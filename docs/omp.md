@@ -746,10 +746,9 @@ typesafe-ai は Claude Code plugin ではなくこの global skill として一�
 それ以外のサードパーティ skill は、対象プロジェクトのルートで `npx -y skills@latest add <owner/repo>` を実行し、project scope に必要な skill だけ導入します。
 図表まわりの使い分けと更新手順は `docs/diagram-workflow.md`、画面と資料のデザイン系 skill の使い分けは `docs/design-skills.md` を参照してください。
 
-dotfiles のルートで OMP を起動したときだけ、[`.omp/config.yml`](../.omp/config.yml) も読み込みます。
-`skills.manualSkills` に指定したスキルはモデルの一覧に載りません。使うときは `/skill:seo-audit` のように名前を指定してください。
+`omp/config.yml` の `skills.manualSkills` に指定したスキル（マーケティング・Strix 一式）は全リポジトリ共通でモデルの一覧に載りません。使うときは `/skill:seo-audit` のように名前を指定してください（特定プロジェクトで自動候補に戻したい場合は、そのプロジェクトの `.omp/config.yml` に `skills: { manualSkills: [] }` を置きます）。
 `ab-testing` は引き続き一覧に載ります。
-`memories.summaryInjectionTokenLimit` は、起動時に読み込む要約と学習記録の合計を約2,000トークンに制限します。
+dotfiles のルートで OMP を起動したときだけ読み込む [`.omp/config.yml`](../.omp/config.yml) の `memories.summaryInjectionTokenLimit` は、起動時に読み込む要約と学習記録の合計を約2,000トークンに制限します。
 省略された学習記録は `memory://root/learned.md` から読めます。
 
 永続的な共通設定は、このリポジトリの正本を編集します。
@@ -924,8 +923,8 @@ omp usage
 - Copilot CLI: `scripts/deny-command-hook.ts` が `view`/`grep`/`rg` ツールで、OMP と同じファイル名パターンに当たるパスを拒否します。symlink はリンク先の実体でも判定します。Copilot の grep はディレクトリを `paths` に、対象ファイルを `glob` に渡すことがあります（copilot 1.0.91 で採取）。`[.]e[n]v` や `.{e,x}{n,x}{v,x}.staging` のような glob はどんなファイル名照合もすり抜けるため、grep/rg は `.env` でない通常ファイルを明示した検索だけを通します。ディレクトリ、存在しないパス、パス指定なしの検索は、glob に関係なく拒否します。bash の `grep`/`rg` も同じ抜け道になるため、Copilot 専用の `copilot-shell-search` ルールが許可リスト方式で拒否します。通すのは、ファイル名だけを出す `-l` 検索と、パイプ途中でパターンだけを受け取るフィルタです。どちらも `-e`/`-f`/`-r`/`-L` や `--` などの許可外フラグ、リダイレクトがあれば拒否します。`env`/`xargs`/`sudo`/`git grep`/絶対パス経由の呼び出しも拒否します。
 - 五 CLI 共通: `agents/command-rules.json` の `env-file-read` ルールが `cat`/`head`/`tail`/`less`/`more`/`strings`/`od`/`xxd`/`base64`/`tee` の bash 呼び出しを拒否します（Copilot CLI は Codex 向けのルールを使います）。シェルが展開する glob の引数（`.env*`、`.e?v`）も、OMP の `deny-env-reads.ts` と同じく `.env`・`.env.local`・`x.env` のどれかに当たれば拒否します。Codex には Claude Code のような native Read ツールがなく shell 経由の読み取りしか手段がないため、この bash ルールが Codex にとって唯一の防御層です。
 
-`grep`/`rg`/`awk`/`sed` は検索パターン引数と誤検知するため `env-file-read` の対象から外しています。
-これは shell 呼び出しの文字列照合とファイル名照合による防御であり、`docs/omp.md` の他ルールと同じくガイダンスです。
+`agents/command-rules.json` の `env-file-read` は検索パターン引数との誤検知を避けるため直接の読み取りコマンドだけを対象にし、`grep`/`rg`/`awk`/`sed`/`git grep` と `$HOME` 資格情報ディレクトリおよび symlink 経由の読み取りは `scripts/deny-command-hook.ts`（OMP は `omp/extensions/deny-commands.ts` から共有）がフラグと対象パスを分離して全ホストで拒否します。
+これは shell 呼び出しの文字列照合とパス解決による防御であり、`docs/omp.md` の他ルールと同じくガイダンスです。
 Python/Node の一行スクリプトがファイルを直接開く、絶対パス経由で呼ぶなど、意図的な迂回までは防げません。
 
 ### 強制 push や `gh pr ready` で確認が出る、または拒否される

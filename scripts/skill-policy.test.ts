@@ -46,9 +46,18 @@ function matchingSnapshot(): HostSkillSnapshot {
       "freee-api-skill": "off",
       "owasp-top-10-testing": "name-only",
     },
-    codexDisabled: ["~/.agents/skills/claude-api/SKILL.md", "~/.agents/skills/freee-api-skill/SKILL.md"],
+    codexDisabled: [
+      "~/.agents/skills/ads/SKILL.md",
+      "~/.agents/skills/claude-api/SKILL.md",
+      "~/.agents/skills/evidence-code-review/SKILL.md",
+      "~/.agents/skills/freee-api-skill/SKILL.md",
+      "~/.agents/skills/omp-reflect/SKILL.md",
+      "~/.agents/skills/owasp-top-10-testing/SKILL.md",
+      "~/.agents/skills/terminal-browser/SKILL.md",
+    ],
     ompIgnored: ["claude-api", "codex-insights", "evidence-code-review", "freee-api-skill", "php-code-review"],
     ompManual: ["ads", "owasp-top-10-testing"],
+    repoLocalOmpManual: [],
   };
 }
 
@@ -86,16 +95,18 @@ test("validateSkillPolicySync reports drift in every host config and rejects mal
   );
   expect(claudeDrift.some((msg) => msg.includes('freee-api-skill"] must be "off"'))).toBe(true);
 
-  // OMP missing a manualSkill and an ignoredSkill.
+  // OMP missing a manualSkill, carrying repo-local manualSkills, and missing an ignoredSkill.
   const ompDrift = validateSkillPolicySync(basePolicy, {
     ...baseSnap,
     ompIgnored: ["claude-api"],
     ompManual: ["ads", "extra-manual"],
+    repoLocalOmpManual: ["ads"],
   });
-  expect(ompDrift.some((msg) => msg.includes(".omp/config.yml manualSkills missing: owasp-top-10-testing"))).toBe(true);
-  expect(
-    ompDrift.some((msg) => msg.includes(".omp/config.yml manualSkills has undeclared entries: extra-manual")),
-  ).toBe(true);
+  expect(ompDrift.some((msg) => msg.includes("omp/config.yml manualSkills missing: owasp-top-10-testing"))).toBe(true);
+  expect(ompDrift.some((msg) => msg.includes("omp/config.yml manualSkills has undeclared entries: extra-manual"))).toBe(
+    true,
+  );
+  expect(ompDrift.some((msg) => msg.includes(".omp/config.yml must not carry manualSkills"))).toBe(true);
   expect(ompDrift.some((msg) => msg.includes("omp/config.yml ignoredSkills missing:"))).toBe(true);
 
   // Codex missing a disabled skill link entry.
@@ -103,7 +114,13 @@ test("validateSkillPolicySync reports drift in every host config and rejects mal
     ...baseSnap,
     codexDisabled: ["~/.agents/skills/claude-api/SKILL.md"],
   });
-  expect(codexDrift).toContain("scripts/link codex_disabled_skills missing: freee-api-skill");
+  expect(
+    codexDrift.some(
+      (msg) =>
+        msg.startsWith("scripts/link codex_disabled_skills missing:") &&
+        msg.includes("~/.agents/skills/freee-api-skill/SKILL.md"),
+    ),
+  ).toBe(true);
 
   // Duplicate across policy categories and stale hostOnly entry.
   const overlap = validateSkillPolicySync(

@@ -36,7 +36,7 @@ dotfiles で導入するスキルを、このリポジトリで OMP を起動し
 | [structural-edit](../agents/skills/structural-edit/SKILL.md) | 自動 | テキスト置換で誤って書き換えそうなコードを構文単位で編集する |
 | [efficient-python](../agents/skills/efficient-python/SKILL.md) | 自動 | Python を書く・動かす前に、`uv` の実行方法や依存の扱いを決める |
 | [efficient-ts-js](../agents/skills/efficient-ts-js/SKILL.md) | 自動 | JS・TS のスクリプトや Eval セルに使うランタイムと標準 API を選ぶ |
-| `blood` | 自動 | [Blood に付属するスキル](../README.md#blood-macos)で、`.blood` ファイルの書き方やテストの実行方法を調べる |
+| `blood` | 自動 | [Blood に付属するスキル](../README.md#blood)で、`.blood` ファイルの書き方やテストの実行方法を調べる |
 | [blood-tools](../agents/skills/blood-tools/SKILL.md) | 自動 | Mac で検索や集計に使う Blood と Unix のコマンドを選ぶ。Apple Silicon で小さな JSON と CSV を一度だけ結合するときは Nushell を使う |
 | [orbstack-dev](../agents/skills/orbstack-dev/SKILL.md) | 自動 | Docker、Compose、OrbStack の VM やコンテナ固有の問題を扱う |
 | `portless` | 自動 | ローカル開発サーバーをポート番号の代わりに `.localhost` の名前で開く |
@@ -138,7 +138,7 @@ dotfiles で導入するスキルを、このリポジトリで OMP を起動し
 
 ## マーケティング
 
-[marketingskills](https://github.com/coreyhaines31/marketingskills) は一括導入です。このリポジトリの OMP では「自動」と書いたものを除き、以下は **手動** です。
+[marketingskills](https://github.com/coreyhaines31/marketingskills) は一括導入です。OMP では「自動」と書いたものを除き、以下はすべて共通設定（`omp/config.yml`）で **手動** です（特定リポジトリで自動候補に戻す場合はそのリポジトリの `.omp/config.yml` に `skills: { manualSkills: [] }` を置きます）。
 
 | 調査と計画 | 使い道 |
 | --- | --- |
@@ -204,7 +204,7 @@ dotfiles で導入するスキルを、このリポジトリで OMP を起動し
 
 ## Strix
 
-[Strix](https://github.com/usestrix/strix) のスキルは、このリポジトリの OMP ではすべて **手動** です。通常の変更レビューは[検証とレビュー](#検証とレビュー)を参照してください。スキルの指定だけで外部への検査や課金を許可したことにはなりません。
+[Strix](https://github.com/usestrix/strix) のスキルは、OMP の共通設定で **手動** です。通常の変更レビューは[検証とレビュー](#検証とレビュー)を参照してください。スキルの指定だけで外部への検査や課金を許可したことにはなりません。
 
 | スキル | 対象・用途 |
 | --- | --- |
@@ -224,10 +224,10 @@ dotfiles で導入するスキルを、このリポジトリで OMP を起動し
 
 | 設定 | 何が変わるか |
 | --- | --- |
-| [dotfiles の OMP](../.omp/config.yml) | `manualSkills` はモデルの候補から外れます。他のリポジトリにはこの指定を引き継ぎません |
-| [OMP 共通](../omp/config.yml) | `ignoredSkills` は読み込み対象外です。`claude/plannotator` のように配布元を指定した行は、そのコピーだけを除外します |
-| [Claude Code](../claude/settings.json) | `name-only` は名前だけをモデルに見せます。マーケティング全体、Strix、下記の API・MCP 用が対象です。`off` とは異なります |
-| [Codex](../scripts/link) | `/skills` で一覧を開き、`$名前` で指定します。`scripts/link` は一部の配布パスを無効にします |
+| [OMP 共通](../omp/config.yml) | `manualSkills` は名前指定（`/skill:名前`）を残したままモデルの自動候補から外し、`ignoredSkills` は読み込み自体を対象外にします。`claude/plannotator` のように配布元を指定した行はそのコピーだけを除外します |
+| [dotfiles の OMP](../.omp/config.yml) | このリポジトリ専用の要約・学習メモリ上限（`memories.summaryInjectionTokenLimit`）を設定します |
+| [Claude Code](../claude/settings.json) | `name-only` は名前だけをモデルに見せます。マーケティング全体、Strix、下記の API・MCP 用が対象です。OMP・Codex 専用スキルは `scripts/link` が `~/.claude/skills` への配置から外します |
+| [Codex](../scripts/link) | `/skills` で一覧を開き、`$名前` で指定します。`scripts/link` が `agents/skill-policy.json` の無効・廃止・手動パック・OMP 専用スキルと重複パスを `~/.codex/config.toml` で無効化します |
 | [Antigravity (agy)](../antigravity/skills.json) | `exclude` で無効・廃止済み・手動パック・OMP/Codex 専用スキルを候補から外します（`name-only` 相当はなく完全非表示）。組み込みの `/grill-me` と区別して、`task-briefing` には「設計の穴を突いて」「grillして」と頼みます |
 | Pi | `~/.agents/skills` を直接読み込み、`SKILL.md` の `disable-model-invocation: true` のみ非表示にします。`pi-review` は `--no-skills` でスキルなしで起動します |
 

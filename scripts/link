@@ -115,21 +115,59 @@ for marker in "${AGENTS_DIR}/skills"/*/.openskills.json; do
 	echo "link: moved global install of $skill_name to $backup/$skill_name" >&2
 done
 
-# personal skills, shared across LLM CLIs
+# personal skills, shared across LLM CLIs. ~/.agents/skills holds the full pool;
+# host-specific directories skip skills agents/skill-policy.json restricts to
+# another host so Claude, Codex, and Copilot do not load OMP-only or Codex-only
+# descriptions.
+omp_only_skills=""
+codex_only_skills=""
+claude_only_skills=""
+if command -v jq >/dev/null 2>&1 && [[ -f "${AGENTS_DIR}/skill-policy.json" ]]; then
+	omp_only_skills=" $(jq -r '.hostOnly.omp[]?' "${AGENTS_DIR}/skill-policy.json" | tr '\n' ' ') "
+	codex_only_skills=" $(jq -r '.hostOnly.codex[]?' "${AGENTS_DIR}/skill-policy.json" | tr '\n' ' ') "
+	claude_only_skills=" $(jq -r '.hostOnly.claude[]?' "${AGENTS_DIR}/skill-policy.json" | tr '\n' ' ') "
+fi
+is_host_allowed_skill() {
+	local host=$1 name=$2
+	case $host in
+	claude)
+		[[ $omp_only_skills != *" $name "* && $codex_only_skills != *" $name "* ]]
+		;;
+	copilot)
+		[[ $omp_only_skills != *" $name "* && $codex_only_skills != *" $name "* && $claude_only_skills != *" $name "* ]]
+		;;
+	codex)
+		[[ $omp_only_skills != *" $name "* && $claude_only_skills != *" $name "* ]]
+		;;
+	*)
+		return 0
+		;;
+	esac
+}
+
 for skill in "${AGENTS_DIR}/skills"/*/; do
 	[[ -f ${skill}SKILL.md ]] || continue
 	skill="${skill%/}"
-	link_into_dirs "$skill" "${skill##*/}" "$HOME/.claude/skills" "$HOME/.codex/skills" "$HOME/.copilot/skills" "$HOME/.agents/skills"
+	skill_name="${skill##*/}"
+	link_into_dirs "$skill" "$skill_name" "$HOME/.agents/skills"
+	is_host_allowed_skill claude "$skill_name" && link_into_dirs "$skill" "$skill_name" "$HOME/.claude/skills"
+	is_host_allowed_skill codex "$skill_name" && link_into_dirs "$skill" "$skill_name" "$HOME/.codex/skills"
+	is_host_allowed_skill copilot "$skill_name" && link_into_dirs "$skill" "$skill_name" "$HOME/.copilot/skills"
 done
 
-# A retired skill's directory can survive a pull (e.g. untracked files).
+# A retired or newly host-restricted skill link can survive a pull.
 # Only unlink the exact per-host link we install, never a user's copy.
-for skills_dir in "$HOME/.claude/skills" "$HOME/.codex/skills" "$HOME/.copilot/skills" "$HOME/.agents/skills"; do
+for host_pair in "claude:$HOME/.claude/skills" "codex:$HOME/.codex/skills" "copilot:$HOME/.copilot/skills" "agents:$HOME/.agents/skills"; do
+	host_key="${host_pair%%:*}"
+	skills_dir="${host_pair#*:}"
 	for skill_link in "$skills_dir"/*; do
-		[[ -L $skill_link && ! -f $skill_link/SKILL.md ]] || continue
-		if [[ $(readlink "$skill_link") == "$AGENTS_DIR/skills/${skill_link##*/}" ]]; then
-			rm "$skill_link"
-			echo "Retired removed authored skill: $skill_link" >&2
+		[[ -L $skill_link ]] || continue
+		skill_name="${skill_link##*/}"
+		if [[ $(readlink "$skill_link") == "$AGENTS_DIR/skills/$skill_name" ]]; then
+			if [[ ! -f $skill_link/SKILL.md ]] || ! is_host_allowed_skill "$host_key" "$skill_name"; then
+				rm "$skill_link"
+				echo "Retired removed or host-excluded authored skill: $skill_link" >&2
+			fi
 		fi
 	done
 done
@@ -324,31 +362,76 @@ if [[ "$(readlink "$codex_system_config" 2>/dev/null)" != "${REPO_ROOT}/codex/co
 	echo "link: $codex_system_config is not linked; run: sudo mkdir -p /etc/codex && sudo ln -snf ${REPO_ROOT}/codex/config.toml $codex_system_config" >&2
 fi
 # Codex reads both ~/.codex/skills and ~/.agents/skills: terminal-browser lists
-# twice unless its ~/.agents copy is hidden, and freee-api-skill / claude-api /
-# mcp-builder are disabled in Claude Code and OMP so hiding them here keeps
-# Codex's shared skills-context budget for active descriptions. [[skills.config]]
+# twice unless its ~/.agents copy is hidden, and disabled, retired, bulk manual
+# packs, and OMP-only skills in agents/skill-policy.json are hidden here too so
+# Codex's shared skills-context budget stays reserved for active descriptions
+# (matching Antigravity's exclude and Claude/OMP suppressions). [[skills.config]]
 # is only honored in the user file (ignored in the system layer, verified 0.153.2),
-# so append missing entries once; Codex expands ~ in the path itself.
+# so converge one managed block at the end of ~/.codex/config.toml while leaving
+# user-owned settings untouched; Codex expands ~ in the path itself.
 codex_user_config="$HOME/.codex/config.toml"
-# shellcheck disable=SC2088
-codex_disabled_skills=(
-	'~/.agents/skills/terminal-browser/SKILL.md'
-	'~/.agents/skills/freee-api-skill/SKILL.md'
-	'~/.agents/skills/claude-api/SKILL.md'
-	'~/.agents/skills/mcp-builder/SKILL.md'
-)
-for codex_skill_path in "${codex_disabled_skills[@]}"; do
-	if ! grep -Fq "path = \"$codex_skill_path\"" "$codex_user_config" 2>/dev/null; then
-		cat >>"$codex_user_config" <<EOF
-
-# Managed by dotfiles/scripts/link: hide duplicate or disabled global skill.
-[[skills.config]]
-path = "$codex_skill_path"
-enabled = false
-EOF
-		echo "link: added $codex_skill_path skills.config entry to $codex_user_config" >&2
+if [[ -L $codex_user_config ]] || [[ -e $codex_user_config && ! -f $codex_user_config ]]; then
+	echo "link: $codex_user_config is not a regular file; skipping managed skills.config sync" >&2
+elif command -v jq >/dev/null 2>&1 && [[ -f "${AGENTS_DIR}/skill-policy.json" ]]; then
+	codex_marker='# Managed by dotfiles/scripts/link: hide duplicate or disabled global skill.'
+	codex_managed_block="$(
+		jq -er --arg marker "$codex_marker" '
+			[
+				"terminal-browser",
+				.disabled[],
+				.retired[],
+				(.manualPacks | to_entries[] | .value[]),
+				.hostOnly.omp[]
+			]
+			| unique
+			| if all(test("^[a-z0-9][a-z0-9._-]*$")) then . else error("invalid skill name") end
+			| .[]
+			| "\($marker)\n[[skills.config]]\npath = \"~/.agents/skills/\(.)/SKILL.md\"\nenabled = false"
+		' "${AGENTS_DIR}/skill-policy.json"
+	)"
+	codex_base=""
+	if [[ -f $codex_user_config ]]; then
+		codex_base="$(
+			awk '
+				/^# (BEGIN|END) dotfiles\/scripts\/link skills\.config$/ { next }
+				/^# Managed by dotfiles\/scripts\/link:/ { managed = 3; next }
+				managed > 0 {
+					if ($0 == "[[skills.config]]" || $0 ~ /^path = "~\/\.agents\/skills\/[a-z0-9._-]+\/SKILL\.md"$/ || $0 == "enabled = false") {
+						managed--
+						next
+					}
+					managed = 0
+				}
+				{ lines[++n] = $0 }
+				END {
+					while (n > 0 && lines[n] == "") n--
+					for (i = 1; i <= n; i++) print lines[i]
+				}
+			' "$codex_user_config"
+		)"
 	fi
-done
+	if [[ -n $codex_base ]]; then
+		codex_desired="$(printf '%s\n\n%s\n' "$codex_base" "$codex_managed_block")"
+	else
+		codex_desired="$(printf '%s\n' "$codex_managed_block")"
+	fi
+	if [[ ! -f $codex_user_config ]] || ! cmp -s "$codex_user_config" <(printf '%s\n' "$codex_desired"); then
+		(
+			umask 077
+			codex_tmp="$(mktemp "$HOME/.codex/.config.toml.XXXXXX")"
+			trap 'rm -f "${codex_tmp:-}"' EXIT
+			if [[ -f $codex_user_config ]]; then
+				chmod --reference="$codex_user_config" "$codex_tmp" 2>/dev/null ||
+					chmod "$(stat -f '%Lp' "$codex_user_config" 2>/dev/null || echo 600)" "$codex_tmp"
+			fi
+			printf '%s\n' "$codex_desired" >"$codex_tmp"
+			mv "$codex_tmp" "$codex_user_config"
+			codex_tmp=""
+			trap - EXIT
+		)
+		echo "link: synced managed skills.config entries in $codex_user_config" >&2
+	fi
+fi
 
 # ghostty config. macOS reads the Application Support path; on Linux ghostty
 # is XDG-only, so the same file is linked to ~/.config/ghostty/config.

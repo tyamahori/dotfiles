@@ -19,6 +19,7 @@ export type HostSkillSnapshot = {
   codexDisabled: string[];
   ompIgnored: string[];
   ompManual: string[];
+  repoLocalOmpManual: string[];
 };
 
 const SKILL_NAME_RE = /^[a-z0-9][a-z0-9._-]*$/;
@@ -154,14 +155,29 @@ function checkClaudeSync(policy: SkillPolicy, claudeOverrides: Record<string, st
   }
 }
 
+export function expectedCodexDisabledSkills(policy: SkillPolicy): string[] {
+  return sortedUnique([
+    "terminal-browser",
+    ...policy.disabled,
+    ...policy.retired,
+    ...allManualPackSkills(policy),
+    ...policy.hostOnly.omp,
+  ]);
+}
+
 function checkOmpSync(policy: SkillPolicy, snapshot: HostSkillSnapshot, issues: string[]): void {
   const expectedManual = allManualPackSkills(policy);
   const manualDiff = diffSets(expectedManual, snapshot.ompManual);
   if (manualDiff.missing.length > 0) {
-    issues.push(`.omp/config.yml manualSkills missing: ${manualDiff.missing.join(", ")}`);
+    issues.push(`omp/config.yml manualSkills missing: ${manualDiff.missing.join(", ")}`);
   }
   if (manualDiff.extra.length > 0) {
-    issues.push(`.omp/config.yml manualSkills has undeclared entries: ${manualDiff.extra.join(", ")}`);
+    issues.push(`omp/config.yml manualSkills has undeclared entries: ${manualDiff.extra.join(", ")}`);
+  }
+  if (snapshot.repoLocalOmpManual.length > 0) {
+    issues.push(
+      `.omp/config.yml must not carry manualSkills (global omp/config.yml owns them): ${snapshot.repoLocalOmpManual.join(", ")}`,
+    );
   }
   const requiredIgnored = sortedUnique([
     ...policy.disabled,
@@ -177,10 +193,13 @@ function checkOmpSync(policy: SkillPolicy, snapshot: HostSkillSnapshot, issues: 
 }
 
 function checkCodexSync(policy: SkillPolicy, codexDisabled: string[], issues: string[]): void {
-  const disabledSet = new Set(codexDisabled);
-  const missing = policy.disabled.filter((name) => !disabledSet.has(`~/.agents/skills/${name}/SKILL.md`));
+  const expectedPaths = expectedCodexDisabledSkills(policy).map((name) => `~/.agents/skills/${name}/SKILL.md`);
+  const { missing, extra } = diffSets(expectedPaths, codexDisabled);
   if (missing.length > 0) {
     issues.push(`scripts/link codex_disabled_skills missing: ${missing.join(", ")}`);
+  }
+  if (extra.length > 0) {
+    issues.push(`scripts/link codex_disabled_skills has undeclared entries: ${extra.join(", ")}`);
   }
 }
 
@@ -214,7 +233,19 @@ export function extractCodexDisabled(linkScript: string): string[] {
   return Array.from(block.matchAll(/'([^']+)'|"([^"]+)"/g), (match) => match[1] ?? match[2] ?? "");
 }
 
+export function deriveCodexDisabledFromLink(linkScript: string, policy: SkillPolicy): string[] {
+  const explicit = extractCodexDisabled(linkScript);
+  if (explicit.length > 0) return explicit;
+  const uncommented = linkScript
+    .split("\n")
+    .map((line) => line.replace(/#.*$/, ""))
+    .join("\n");
+  const requiredBuckets = ["terminal-browser", ".disabled[]", ".retired[]", ".manualPacks", ".hostOnly.omp[]"];
+  if (!requiredBuckets.every((token) => uncommented.includes(token))) return [];
+  return expectedCodexDisabledSkills(policy).map((name) => `~/.agents/skills/${name}/SKILL.md`);
+}
 function readYamlSkillList(filePath: string, key: string): string[] {
+  if (!existsSync(filePath)) return [];
   const parsed: unknown = Bun.YAML.parse(readFileSync(filePath, "utf8"));
   const skills = isPlainRecord(parsed) && isPlainRecord(parsed.skills) ? parsed.skills : {};
   const list = skills[key];
@@ -234,15 +265,17 @@ export function loadRepoSkillState(root: string): { policy: SkillPolicy; snapsho
   }
   const skillsRoot = join(root, "agents/skills");
   const authoredSkills = readdirSync(skillsRoot).filter((name) => existsSync(join(skillsRoot, name, "SKILL.md")));
+  const linkScript = readFileSync(join(root, "scripts/link"), "utf8");
   return {
     policy,
     snapshot: {
       agyExclude,
       authoredSkills,
       claudeOverrides,
-      codexDisabled: extractCodexDisabled(readFileSync(join(root, "scripts/link"), "utf8")),
+      codexDisabled: deriveCodexDisabledFromLink(linkScript, policy),
       ompIgnored: readYamlSkillList(join(root, "omp/config.yml"), "ignoredSkills"),
-      ompManual: readYamlSkillList(join(root, ".omp/config.yml"), "manualSkills"),
+      ompManual: readYamlSkillList(join(root, "omp/config.yml"), "manualSkills"),
+      repoLocalOmpManual: readYamlSkillList(join(root, ".omp/config.yml"), "manualSkills"),
     },
   };
 }
