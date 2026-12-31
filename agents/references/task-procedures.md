@@ -50,8 +50,9 @@ a failed or skipped lookup, and a misapplied decision. If a verified fix,
 correction, rejected option or temporary workaround is likely to recur,
 propose a short record or an update to the existing topic. Save only on request.
 
-Keep the local store in `~/dotfiles/.agent-msgs/knowledge/decisions.json`,
-a JSON object keyed by topic. Retain only verified summaries safe to share
+On the first requested save, create `.agent-msgs/knowledge/decisions.json`
+under `~/dotfiles` if absent. This local JSON object is keyed by topic.
+Retain only verified summaries safe to share
 across projects (`status: durable`, `sensitivity: public`). Record `scope`,
 `decision`, `reason`, `source`, `last_verified` (YYYY-MM-DD), `recheck` and
 `conflicts`. When updating a topic, put the prior choice and why it changed
