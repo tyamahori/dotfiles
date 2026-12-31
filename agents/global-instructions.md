@@ -62,9 +62,9 @@ or rule as the reason for a decision only if you read it this session. When a
 skill makes you pause, ask, or leave work unfinished, name its `SKILL.md` and
 quote that line.
 
-Before answering substantive analysis, comparison, recommendation or design
-requests, read and apply “Reasoning verification” in
-`~/dotfiles/agents/references/task-procedures.md`. Routine tasks are exempt.
+Read and apply “Reasoning verification” in `~/dotfiles/agents/references/task-procedures.md`
+for substantive analysis, comparison, advice or design; “Shared decisions”
+there for corrections, repeat fixes, Gemini routing or handoffs.
 
 Run relevant checks yourself once; repeat only after a change. Verify the
 actual feature or value, not proxies like builds or self-reports. Review
