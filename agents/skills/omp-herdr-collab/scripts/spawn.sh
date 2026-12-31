@@ -104,4 +104,13 @@ if [ "$started" != 1 ]; then
   exit 1
 fi
 
+# 配送先の名前は変えず、起動に成功したときだけ無名の OMP に作業名を付ける。
+if [[ -n ${HERDR_PANE_ID:-} && $NAME =~ ^([a-z][a-z0-9_-]*)-(impl|review)-[a-z0-9_]+$ ]]; then
+  coordinator="${BASH_REMATCH[1]}-coord"
+  if herdr agent get "$HERDR_PANE_ID" | jq -e '.result.agent | .agent == "omp" and .name == null' >/dev/null; then
+    herdr agent rename "$HERDR_PANE_ID" "$coordinator" >/dev/null ||
+      echo "spawn.sh: could not name coordinator $coordinator; worker is running" >&2
+  fi
+fi
+
 echo "name=$NAME pane=$PANE workspace=$WS cwd=$CWD"

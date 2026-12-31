@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import tempfile
@@ -2021,6 +2022,27 @@ class PeerPlacementTest(unittest.TestCase):
         self.assertEqual(result.stdout, f"name=repo-codex pane=w2:p1 workspace=w2 cwd={self.repo}\n")
         self.assertIn(f"workspace create --cwd {self.repo} --label repo-workers --no-focus", self.calls())
         self.assertFalse([call for call in self.calls() if call.startswith("pane split")])
+
+    def test_grouped_worker_keeps_address_and_names_only_an_unnamed_omp(self) -> None:
+        self.respond("workspace-list", '{"result":{"workspaces":[]}}')
+        self.respond("workspace-create", '{"result":{"workspace":{"workspace_id":"w2"},"root_pane":{"pane_id":"w2:p1"}}}')
+        for agent, name, role, rename in [
+            ("omp", None, "impl", True),
+            ("omp", None, "review", True),
+            ("omp", "custom", "impl", False),
+            ("claude", None, "impl", False),
+        ]:
+            with self.subTest(agent=agent, name=name, role=role):
+                self.log.unlink(missing_ok=True)
+                self.respond("agent-get", json.dumps({"result": {"agent": {"agent": agent, "name": name}}}))
+                worker = f"fix-auth-{role}-codex"
+                result = self.run_script(SPAWN, "codex", worker)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertTrue(result.stdout.startswith(f"name={worker} "))
+                self.assertEqual(
+                    [call for call in self.calls() if call.startswith("agent rename")],
+                    ["agent rename w1:p1 fix-auth-coord"] if rename else [],
+                )
 
     def test_spawn_splits_inside_existing_workers_workspace(self) -> None:
         self.respond("workspace-list", '{"result":{"workspaces":[{"workspace_id":"w7","label":"repo-workers"}]}}')

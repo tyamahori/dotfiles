@@ -465,22 +465,47 @@ fi
 mkdir -p "$HOME/.config/herdr"
 ln -snfv "${REPO_ROOT}/herdr/config.toml" "$HOME/.config/herdr/config.toml"
 
-# Unlike `config get`, search also reports supported but unset keys on first install.
-if command -v sheprd >/dev/null 2>&1 &&
-	sheprd config search keep_awake_scope --json | jq -e '.[] | select(.key == "status_bar.keep_awake_scope" and .value != "system")' >/dev/null; then
-	sheprd config set status_bar.keep_awake_scope system
+# The list includes unset keys on first install. Skip keys unknown to this version.
+if command -v sheprd >/dev/null 2>&1; then
+	if ! changes=$(sheprd config list --json | jq -r '
+		{
+			"status_bar.keep_awake_scope": "system",
+			"show_disk_space": true,
+			"status_bar.disk_detail": "compact",
+			"edge_rail": true,
+			"tab_layout": "pills",
+			"tab_labels.agent_title": true,
+			"sidebar.change_counts": "local",
+			"sidebar.coordinator_suffix": "-coord",
+			"worktrees.tint": "#bd93f9",
+			"worktrees.apply_to": ["sidebar", "terminal"],
+			"undo_close_tab.seconds": 30,
+			"undo_close_tab.enabled": true
+		} as $want
+		| .[] | select($want[.key] != null and .value != $want[.key])
+		| [.key, ($want[.key] | tojson)] | @tsv
+	'); then
+		echo "link: cannot read settings; skipping Sheprd preferences" >&2
+	elif [[ -n $changes ]]; then
+		while IFS=$'\t' read -r key value; do
+			sheprd config set "$key" "$value"
+		done <<<"$changes"
+	fi
 fi
 
 # Sheprd mods: link the whole gpui-mods directory. Sheprd ignores a mod whose
 # folder or files are symlinks (measured: "no mod.toml"), but follows a
 # symlinked gpui-mods itself. A real directory there holds the user's own
 # mods: report it and leave it.
-mods_target="$HOME/.config/herdr/gpui-mods"
-if [[ -e $mods_target && ! -L $mods_target ]]; then
-	echo "link: $mods_target is a local directory; move it aside to use ${REPO_ROOT}/herdr/gpui-mods" >&2
-else
-	ln -snfv "${REPO_ROOT}/herdr/gpui-mods" "$mods_target"
-fi
+for config_dir in "$HOME/.config/herdr" "${XDG_CONFIG_HOME:-$HOME/.config}/sheprd"; do
+	mkdir -p "$config_dir"
+	mods_target="$config_dir/gpui-mods"
+	if [[ -e $mods_target && ! -L $mods_target ]]; then
+		echo "link: $mods_target is a local directory; move it aside to use ${REPO_ROOT}/herdr/gpui-mods" >&2
+	else
+		ln -snfv "${REPO_ROOT}/herdr/gpui-mods" "$mods_target"
+	fi
+done
 
 # herdr worktree-track plugin: follow same-named remote branches in new
 # worktrees. `plugin link` is idempotent; it needs a reachable herdr server,

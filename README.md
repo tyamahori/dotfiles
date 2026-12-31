@@ -53,9 +53,20 @@ native module linked against Nix glibc.
 7. `scripts/agent-tools` — refresh the bundled [Sentry CLI](#sentry-cli-macos) and Google Workspace CLI skills on macOS and install missing Playwright tooling, Plannotator, OpenHack, the `global_skills` set, and the Codex ponytail plugin
 8. `scripts/omp-plugins` — install the declared OMP plugin set (`omp plugin install`)
 
-When `sheprd` is on `PATH`, `scripts/link` sets Caffeine to keep the system
-awake while allowing the display to sleep and lock. It does not turn Caffeine
-on or off. If it was already on, toggle it off and back on to use the new scope.
+When `sheprd` is on `PATH`, `scripts/link` shows agent logos and status on tabs,
+uses agent titles on unnamed tabs, and marks active, blocked and finished rows
+with a bar. Linked worktrees have purple markers in the sidebar and terminal.
+The sidebar shows uncommitted line counts instead of PR totals, and the status
+bar shows disk space without a meter. You can reopen a closed terminal tab
+with its programs still running for 30 seconds. Unsupported settings are skipped.
+
+The Agents header can filter groups led by a session named `<task>-coord`.
+The Roster panel groups that coordinator with `<task>-impl-<kind>` and
+`<task>-review-<kind>` workers across workspaces, with waiting groups first.
+
+It also sets Caffeine to keep the system awake while allowing the display to
+sleep and lock. It does not turn Caffeine on or off. If it was already on,
+toggle it off and back on to use the new scope.
 
 Spotlight indexing is no longer disabled by setup; run `scripts/disable-spotlight`
 to opt in (undo with `sudo mdutil -a -i on`).

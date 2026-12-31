@@ -1,15 +1,18 @@
--- omp-herdr-collab のワーカー名 <task>-<role>-<model> を task ごとにまとめ、
--- blocked（ユーザー待ち）を先頭に出す roster。規約外の名前は「その他」へ。
+-- 応答待ちの作業を優先し、各作業の先頭に coordinator を置く。
 local ui = require("@herdr/ui")
 
 local ORDER = { blocked = 1, working = 2, idle = 3, done = 4 }
 local TONE = { blocked = "attention", working = "accent", idle = "muted", done = "success" }
 
 local function parse(name)
+  local coordinator = string.match(name, "^(.+)%-coord$")
+  if coordinator then
+    return coordinator, "coord", "コーディネーター"
+  end
   for _, role in { "impl", "review" } do
     local task, model = string.match(name, "^(.+)%-" .. role .. "%-([%w_]+)$")
     if task then
-      return task, role, model
+      return task, role, (if role == "impl" then "実装" else "レビュー") .. " · " .. model
     end
   end
   return nil
@@ -36,7 +39,7 @@ return herdr.mod({
     local groups, keys = {}, {}
     for _, agent in agents do
       local name = agent.name or tostring(agent.id)
-      local task, role, model = parse(name)
+      local task, role, label = parse(name)
       local key = task or "その他"
       if not groups[key] then
         groups[key] = { blocked = 0, rows = {} }
@@ -48,7 +51,8 @@ return herdr.mod({
       end
       table.insert(group.rows, {
         agent = agent,
-        label = if task then role .. " · " .. model else name,
+        coordinator = role == "coord",
+        label = label or name,
       })
     end
     -- blocked を含む task を先に、あとは名前順。
@@ -68,6 +72,9 @@ return herdr.mod({
     for _, key in keys do
       local group = groups[key]
       table.sort(group.rows, function(a, b)
+        if a.coordinator ~= b.coordinator then
+          return a.coordinator
+        end
         if rank(a.agent) ~= rank(b.agent) then
           return rank(a.agent) < rank(b.agent)
         end

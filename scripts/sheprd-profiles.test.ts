@@ -10,6 +10,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -104,8 +105,70 @@ function linkFixture(skills: "repo" | "fixture" = "repo") {
     expect(run.exitCode).toBe(0);
     return run.stderr.toString();
   };
-  return { home, clone, link };
+  return { home, bin, clone, link };
 }
+
+test.each(["exit 1", "echo invalid"])(
+  "scripts/link still installs profiles after a Sheprd read error (%s)",
+  (failure: string) => {
+    const { home, bin, clone, link } = linkFixture("fixture");
+    mkdirSync(join(clone, "agents/skills"), { recursive: true });
+    writeFileSync(
+      join(bin, "sheprd"),
+      `#!/bin/sh
+if [ "$2" = set ]; then
+  echo "$3" >> "$HOME/writes"
+  exit 0
+fi
+echo '[{"key":"tab_labels.agent_title","value":false}]'
+${failure}
+`,
+      { mode: 0o755 },
+    );
+
+    expect(link()).toContain("skipping Sheprd preferences");
+    expect(existsSync(join(home, "writes"))).toBe(false);
+    expect(existsSync(join(home, ".config/agent-launcher/agents/code-review/prompt.md"))).toBe(true);
+  },
+);
+
+test("scripts/link installs Roster for Sheprd without replacing a local mod directory", () => {
+  const { home, clone, link } = linkFixture("fixture");
+  mkdirSync(join(clone, "agents/skills"), { recursive: true });
+  const local = join(home, ".config/herdr/gpui-mods");
+  mkdirSync(local, { recursive: true });
+  writeFileSync(join(local, "personal"), "keep");
+
+  expect(link()).toContain(local);
+  expect(readFileSync(join(local, "personal"), "utf8")).toBe("keep");
+  const mod = join(home, ".config/sheprd/gpui-mods/collab-roster/main.luau");
+  expect(realpathSync(mod)).toBe(realpathSync(join(clone, "herdr/gpui-mods/collab-roster/main.luau")));
+});
+
+const sheprd = Bun.which("sheprd");
+test.skipIf(!sheprd)("scripts/link applies Sheprd preferences once and preserves local settings", () => {
+  const { home, bin, clone, link } = linkFixture("fixture");
+  mkdirSync(join(clone, "agents/skills"), { recursive: true });
+  symlinkSync(sheprd!, join(bin, "sheprd"));
+  const config = join(home, ".config/sheprd/config-gpui.local.toml");
+  mkdirSync(join(home, ".config/sheprd"), { recursive: true });
+  writeFileSync(config, "[tab_labels]\nbackend = true\nagent_title = false\n");
+
+  link();
+  expect(Bun.TOML.parse(readFileSync(config, "utf8"))).toMatchObject({
+    edge_rail: true,
+    tab_layout: "pills",
+    tab_labels: { backend: true, agent_title: true },
+    sidebar: { change_counts: "local", coordinator_suffix: "-coord" },
+    worktrees: { tint: "#bd93f9", apply_to: ["sidebar", "terminal"] },
+    undo_close_tab: { enabled: true, seconds: 30 },
+    show_disk_space: true,
+    status_bar: { keep_awake_scope: "system", disk_detail: "compact" },
+  });
+  const modified = statSync(config).mtimeMs;
+  link();
+  expect(statSync(config).mtimeMs).toBe(modified);
+});
 
 test("scripts/link preserves local skills and migrates only the matching global install once", () => {
   const { home, clone, link } = linkFixture();

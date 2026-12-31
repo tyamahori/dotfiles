@@ -96,6 +96,13 @@ spawn.sh の name は `<task>-<role>-<model>` で明示する（例: `fix-auth-i
 名前で用途が分かるので `herdr agent list` がそのまま roster になり、宛先の
 取り違えも防げる。既定名 `<ディレクトリ名>-<kind>` は単発の相談だけに使う。
 
+`<task>-impl-<kind>` か `<task>-review-<kind>` で起動すると、`spawn.sh` は無名の
+OMP にだけ `<task>-coord` を付ける。初回の起動が終わってから残りを並列で起動する。
+Sheprd の Roster ではその下に実装とレビューの担当が並ぶ。すでに `<task>-coord`
+が付いていれば、worker 名にも同じ task を使う。別の作業に切り替えるときは、
+進行中の配送がすべて終わってから自分の名前を `herdr agent rename "$HERDR_PANE_ID" fix-auth-coord`
+のように変更する。送受信には `herdr agent get` で確認した実際の名前を使う。
+
 ## 実装の委譲
 
 実装を worker（codex / claude）へ渡すときは、worker ごとに専用の worktree
