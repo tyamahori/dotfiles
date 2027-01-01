@@ -132,6 +132,8 @@ esac`,
     expect(doctor("example", "0").stdout.toString()).toContain("OK Antigravity login");
     rmSync(join(plugin, "mcp_config.json"));
     expect(doctor("dev-base", "1").stdout.toString()).toContain("FAIL Antigravity Playwright config");
+    symlinkSync(join(import.meta.dir, "../omp/mcp.json"), join(plugin, "mcp_config.json"));
+    expect(doctor("dev-base", "1").stdout.toString()).toContain("FAIL Antigravity Playwright config");
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

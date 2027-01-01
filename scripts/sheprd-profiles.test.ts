@@ -38,6 +38,7 @@ function linkFixture(skills: "repo" | "fixture" = "repo") {
   writeFileSync(join(bin, "uname"), "#!/bin/sh\necho Linux\n", { mode: 0o755 });
   // Provide only the standard commands scripts/link invokes, without herdr.
   for (const cmd of [
+    "awk",
     "basename",
     "bun",
     "cat",
@@ -56,6 +57,7 @@ function linkFixture(skills: "repo" | "fixture" = "repo") {
     "readlink",
     "rm",
     "rmdir",
+    "tr",
     "wc",
   ]) {
     const found = Bun.which(cmd);
@@ -102,8 +104,9 @@ function linkFixture(skills: "repo" | "fixture" = "repo") {
       cwd: clone,
       env: { PATH: bin, HOME: home, GIT_CONFIG_NOSYSTEM: "1" },
     });
-    expect(run.exitCode).toBe(0);
-    return run.stderr.toString();
+    const stderr = run.stderr.toString();
+    expect(run.exitCode, stderr).toBe(0);
+    return stderr;
   };
   return { home, bin, clone, link };
 }
@@ -327,7 +330,8 @@ test("scripts/link keeps Sheprd profiles within 32, retires excluded generated p
   }
   expect(readFileSync(join(local, "SKILL.md"), "utf8")).toBe("user copy");
   expect(existsSync(join(codex, "task-briefing/references/grill-me.md"))).toBe(true);
-  expect(existsSync(join(codex, "omp-herdr-collab/references/panel.md"))).toBe(true);
+  expect(existsSync(join(home, ".agents/skills/omp-herdr-collab/references/panel.md"))).toBe(true);
+  expect(readdirSync(codex)).not.toContain("omp-herdr-collab");
   expect(installed).not.toContain("agent-usage-review");
   expect(readFileSync(join(profilesDir, "custom-local/prompt.md"), "utf8")).toBe("hand-written user profile\n");
   expect(installed.length).toBeLessThanOrEqual(32);

@@ -2,7 +2,7 @@
 # Sent over stdin by devvm. Only print fixed labels, never client responses.
 set -uo pipefail
 rc=0
-# Compare all clients to the same safe preset we launch in a temporary directory.
+# OMP, Claude and Codex use the preset we launch in a temporary directory.
 export MCP_ARGS='["--browser","chrome","--headless","--isolated","--output-dir",".agent-msgs/screenshots/playwright-mcp"]'
 check() {
 	local label=$1
@@ -71,7 +71,10 @@ main() {
 	local preset='.command == "playwright-mcp" and .args == (env.MCP_ARGS | fromjson)'
 	check 'OMP Playwright config' jq -e ".mcpServers.playwright | $preset" ~/.omp/agent/mcp.json
 	check 'Claude Playwright config' jq -e ".mcpServers.playwright | $preset" ~/.claude.json
-	check 'Antigravity Playwright config' jq -e ".mcpServers.playwright | $preset" "$plugin/mcp_config.json"
+	# A relative --output-dir would write into the Antigravity plugin directory.
+	check 'Antigravity Playwright config' jq -e '
+		.mcpServers.playwright | .command == "playwright-mcp" and .args == ["--browser","chrome","--headless","--isolated"]
+	' "$plugin/mcp_config.json"
 	if timeout 10 codex mcp get playwright --json | jq -e ".enabled == true and (.transport | $preset)" >/dev/null; then
 		echo 'OK Codex Playwright config'
 	else
