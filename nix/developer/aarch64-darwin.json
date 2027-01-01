@@ -1,5 +1,5 @@
 {
-  "ccusage": { "version": "20.1.7", "hash": "sha512-7vBDm+cx2U8++B0NbuaDfHDFIrHD6PHdZ2WUs8tOZjZjCq8d74DTjfpOvSekwJN1BzUnWZOLJh5EjP3RT1Da2Q==", "url": "https://registry.npmjs.org/@ccusage/ccusage-darwin-arm64/-/ccusage-darwin-arm64-20.1.7.tgz" },
+  "ccusage": { "version": "20.1.8", "hash": "sha512-7xVEAa6ZnER7yHsJrMDy/vPsDWLO0zLR4kd4cCkae0jUTFpv0nhzsxduPuEnGUKoyY2ac0LzCzBmmSq+2Z07sA==", "url": "https://registry.npmjs.org/@ccusage/ccusage-darwin-arm64/-/ccusage-darwin-arm64-20.1.8.tgz" },
   "copilot": { "version": "1.0.129", "hash": "sha256-J7/nNYA9mzqr/h1WpWRn4ltlExQhnFf3xGV3QtbPE5c=", "url": "https://github.com/github/copilot-cli/releases/download/v1.0.129/copilot-darwin-arm64.tar.gz" },
   "dlv": { "version": "1.28.0", "hash": "sha256-PJzpPx0NJlJRog2g5uy59aNsYuCGbSlX7YNfHghWXG8=", "url": "https://github.com/go-delve/delve/releases/download/v1.28.0/dlv_1.28.0_darwin_arm64.tar.gz" },
   "gh": { "version": "2.108.0", "hash": "sha256-HWThijsIycIhCRebTH5x7+5ZhRr9zzamfw2+27d9xQk=", "url": "https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_macOS_arm64.zip" },
