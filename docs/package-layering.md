@@ -206,3 +206,37 @@ for platform coverage. Run the commands below from the dotfiles root.
   sed and `awk`; Nix adds `gawk` without replacing `awk`. The Homebrew
   version of Mole is Mac-only. Install the separate [Linux edition](https://github.com/tw93/Mole/tree/linux#install)
   manually if needed.
+
+## Why the flake has several nixpkgs inputs
+
+The input names in `nix/flake.nix` mark which recipes can change together.
+Two inputs can point at the same revision today and still need separate
+lock entries on the next update.
+
+- `nixpkgs` supplies the common profile and Ubuntu desktop. `gitPkgs` and
+  `macPkgs` can advance independently when transport libraries or GNU tools
+  change. `runtimesPkgs` moves with runtime candidates. A failed group check
+  can then restore that group's recipes without rolling back the others.
+- `developerPkgs` and `cliPkgs` keep the build recipes for developer tools
+  and ARM64 binaries and source builds stable while upstream pins change.
+  `masPkgs` isolates the Mac App Store client from general updates.
+  Test a shared revision on the affected hosts before removing these pins.
+- `lintPkgs` must match the CI versions. Keep `hadolintPkgs` separate until
+  the same revision supplies all four versions in `nix/ci-pins.json`.
+  `semgrepPkgs` isolates the macOS MCP 1.x override. Revisit it when the
+  common package passes the repository scan on macOS.
+
+Consolidate inputs when they can share an update and rollback schedule
+and the affected builds and runtime probes pass together. Each distinct
+revision adds a nixpkgs tree to a cold evaluation.
+
+Run `scripts/nix-check` locally as in CI. It evaluates the three default
+derivations and the x86-64 Ubuntu desktop without building them, updating
+the lock or allowing import from derivation. It checks `nix/**/*.nix`
+with nixfmt and deadnix from the locked `nixpkgs`. These tools need binary
+substitutes and do not enter the profile. To format the sources, run:
+
+```sh
+nix shell --no-update-lock-file --no-write-lock-file --inputs-from "path:$PWD/nix" \
+  nixpkgs#nixfmt -c find nix -type f -name '*.nix' -exec nixfmt --verify {} +
+```

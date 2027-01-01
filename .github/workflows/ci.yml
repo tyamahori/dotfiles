@@ -9,6 +9,19 @@ permissions:
   contents: read
 
 jobs:
+  nix:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          enable_kvm: false
+          set_as_trusted_user: false
+      - run: scripts/nix-check
+
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -16,6 +29,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
 
@@ -87,6 +101,16 @@ jobs:
           tar xf "$RUNNER_TEMP/tracked-tree.tar" -C "$tree"
           gitleaks dir "$tree" --redact --no-banner --verbose
 
+      - name: gitleaks PR history
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: scripts/gitleaks-pr "$BASE_SHA" "$HEAD_SHA"
+
+      - name: Test gitleaks history bounds
+        run: bash scripts/gitleaks-pr.test.sh
+
       # Workflows and composite actions Git does not ignore; a syntax error
       # in one fails instead of being skipped.
       - name: zizmor
@@ -96,6 +120,12 @@ jobs:
       # ~/dotfiles alias that the hooks under test resolve their helpers from.
       - name: scripts/link
         run: |
+          # Keep setup-uv's paths when switching this and subsequent steps to a clean home.
+          echo "UV_CACHE_DIR=${UV_CACHE_DIR:-$HOME/.cache/uv}" >> "$GITHUB_ENV"
+          echo "UV_PYTHON_INSTALL_DIR=${UV_PYTHON_INSTALL_DIR:-$HOME/.local/share/uv/python}" >> "$GITHUB_ENV"
+          HOME=$(mktemp -d "$RUNNER_TEMP/dotfiles.XXXXXXXX")
+          export HOME
+          echo "HOME=$HOME" >> "$GITHUB_ENV"
           scripts/link >/dev/null
           test "$(readlink -f "$HOME/dotfiles")" = "$GITHUB_WORKSPACE"
           for link in .claude/settings.json .codex/hooks.json .copilot/hooks/dotfiles.json .gemini/antigravity-cli/settings.json .gemini/config/plugins/dotfiles/plugin.json .gemini/config/skills.json .omp/agent/config.yml .config/git/ignore; do

@@ -1,6 +1,8 @@
-p: pins: let
+p: pins:
+let
   linux = p.stdenv.hostPlatform.isLinux;
-  mk = name: tag: asset: pextra:
+  mk =
+    name: tag: asset: pextra:
     p.stdenvNoCC.mkDerivation {
       pname = name;
       inherit (pins.${name}) version;
@@ -15,7 +17,12 @@ p: pins: let
       dontFixup = !linux;
       installPhase = ''install -Dm755 ${name} "$out/bin/${name}"'';
     };
-in {
-  duckdb = mk "duckdb" "v${pins.duckdb.version}" "duckdb-cli-${if linux then "linux" else "osx"}-arm64.tar.gz" [];
-  ast-grep = mk "ast-grep" pins.ast-grep.version "app-aarch64-${if linux then "unknown-linux-gnu" else "apple-darwin"}.zip" [ p.unzip ];
+in
+{
+  duckdb = mk "duckdb" "v${pins.duckdb.version}" "duckdb-cli-${
+    if linux then "linux" else "osx"
+  }-arm64.tar.gz" [ ];
+  ast-grep = mk "ast-grep" pins.ast-grep.version "app-aarch64-${
+    if linux then "unknown-linux-gnu" else "apple-darwin"
+  }.zip" [ p.unzip ];
 }

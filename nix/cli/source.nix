@@ -1,11 +1,18 @@
-pkgs: pins: let
-  source = pin: url: pkgs.fetchurl { inherit url; inherit (pin) hash; };
-in {
+pkgs: pins:
+let
+  source =
+    pin: url:
+    pkgs.fetchurl {
+      inherit url;
+      inherit (pin) hash;
+    };
+in
+{
   gawk = pkgs.gawk.overrideAttrs (_: {
     inherit (pins.gawk) version;
     src = source pins.gawk "https://ftp.gnu.org/gnu/gawk/gawk-${pins.gawk.version}.tar.xz";
     # The 5.4.1 no-GMP/MPFR regression patch is included in 5.4.2.
-    patches = [];
+    patches = [ ];
   });
   harfbuzz = pkgs.harfbuzz.overrideAttrs (_: {
     inherit (pins.harfbuzz) version;

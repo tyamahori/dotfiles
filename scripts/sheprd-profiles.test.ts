@@ -1,7 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
 import {
   copyFileSync,
+  cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -43,9 +45,12 @@ function linkFixture(skills: "repo" | "fixture" = "repo") {
     "bun",
     "cat",
     "chmod",
+    "cksum",
     "cmp",
+    "cp",
     "dirname",
     "find",
+    "id",
     "git",
     "grep",
     "jq",
@@ -57,6 +62,8 @@ function linkFixture(skills: "repo" | "fixture" = "repo") {
     "readlink",
     "rm",
     "rmdir",
+    "sed",
+    "tail",
     "tr",
     "wc",
   ]) {
@@ -80,6 +87,7 @@ function linkFixture(skills: "repo" | "fixture" = "repo") {
     "git",
     "herdr",
     "homebrew",
+    "launchd",
     "omp",
     "ruff",
     "starship",
@@ -99,16 +107,33 @@ function linkFixture(skills: "repo" | "fixture" = "repo") {
   }
   symlinkSync(join(root, "scripts/sync-antigravity-settings"), join(clone, "scripts/sync-antigravity-settings"));
 
-  const link = () => {
-    const run = Bun.spawnSync(["/bin/bash", join(clone, "scripts/link")], {
-      cwd: clone,
-      env: { PATH: bin, HOME: home, GIT_CONFIG_NOSYSTEM: "1" },
+  const run = (checkout = clone, env: Record<string, string> = {}) => {
+    const result = Bun.spawnSync(["/bin/bash", join(checkout, "scripts/link")], {
+      cwd: checkout,
+      env: { PATH: bin, HOME: home, GIT_CONFIG_NOSYSTEM: "1", ...env },
     });
-    const stderr = run.stderr.toString();
-    expect(run.exitCode, stderr).toBe(0);
+    return { exitCode: result.exitCode, stderr: result.stderr.toString() };
+  };
+  const link = () => {
+    const { exitCode, stderr } = run();
+    expect(exitCode, stderr).toBe(0);
     return stderr;
   };
-  return { home, bin, clone, link };
+  return { home, bin, clone, link, run };
+}
+
+// Every path below a directory with its link target or contents, without following links.
+function tree(path: string, prefix = ""): Record<string, string> {
+  const entries: Record<string, string> = {};
+  for (const name of readdirSync(path).sort()) {
+    const full = join(path, name);
+    const key = prefix + name;
+    const stat = lstatSync(full);
+    if (stat.isSymbolicLink()) entries[key] = `-> ${readlinkSync(full)}`;
+    else if (stat.isDirectory()) Object.assign(entries, { [key]: "dir" }, tree(full, `${key}/`));
+    else entries[key] = readFileSync(full, "utf8");
+  }
+  return entries;
 }
 
 test.each(["exit 1", "echo invalid"])(
@@ -336,3 +361,392 @@ test("scripts/link keeps Sheprd profiles within 32, retires excluded generated p
   expect(readFileSync(join(profilesDir, "custom-local/prompt.md"), "utf8")).toBe("hand-written user profile\n");
   expect(installed.length).toBeLessThanOrEqual(32);
 });
+
+test("scripts/link reports every unmanaged destination together and changes nothing until they are moved", () => {
+  const { home, clone, run } = linkFixture("fixture");
+  mkdirSync(join(clone, "agents/skills"), { recursive: true });
+  const elsewhere = join(dir!, "elsewhere");
+  mkdirSync(elsewhere);
+  writeFileSync(join(elsewhere, "gitconfig"), "[user]\n");
+  for (const path of [".local/bin", ".omp/agent/agents", ".config", "dotfiles"]) {
+    mkdirSync(join(home, path), { recursive: true });
+  }
+  writeFileSync(join(home, ".zshrc"), "my shell");
+  // Equal contents do not make a regular file the repository's.
+  copyFileSync(join(clone, "dotfiles/.zprofile"), join(home, ".zprofile"));
+  symlinkSync(join(elsewhere, "gitconfig"), join(home, ".gitconfig"));
+  symlinkSync(join(elsewhere, "missing"), join(home, ".local/bin/devvm"));
+  writeFileSync(join(home, ".omp/agent/agents/mine.md"), "my agent");
+  // A file where a parent directory belongs, and a link to a missing directory.
+  writeFileSync(join(home, ".config/ruff"), "not a directory");
+  symlinkSync(join(elsewhere, "gone"), join(home, ".claude-team"));
+  const conflicts = [
+    "dotfiles",
+    ".zshrc",
+    ".gitconfig",
+    ".local/bin/devvm",
+    ".omp/agent/agents",
+    ".config/ruff",
+    ".claude-team",
+    ".zprofile",
+  ];
+
+  const before = tree(home);
+  const gitConfig = readFileSync(join(clone, ".git/config"), "utf8");
+  const refused = run();
+  expect(refused.exitCode).toBe(1);
+  for (const path of conflicts) expect(refused.stderr).toContain(`  ${join(home, path)} (`);
+  expect(tree(home)).toEqual(before);
+  expect(readFileSync(join(clone, ".git/config"), "utf8")).toBe(gitConfig);
+
+  const aside = join(dir!, "aside");
+  mkdirSync(aside);
+  for (const [index, path] of conflicts.entries()) renameSync(join(home, path), join(aside, String(index)));
+  expect(run()).toMatchObject({ exitCode: 0 });
+  expect(readlinkSync(join(home, ".zshrc"))).toBe(join(clone, "dotfiles/.zshrc"));
+  expect(readlinkSync(join(home, ".omp/agent/agents"))).toBe(join(clone, "omp/agents"));
+  expect(readFileSync(join(aside, "1"), "utf8")).toBe("my shell");
+  expect(readFileSync(join(elsewhere, "gitconfig"), "utf8")).toBe("[user]\n");
+});
+
+test("scripts/link reruns without changes and takes over its own stale links", () => {
+  const { home, clone, link, run } = linkFixture("fixture");
+  mkdirSync(join(clone, "agents/skills"), { recursive: true });
+  link();
+  const placed = tree(home);
+  link();
+  expect(tree(home)).toEqual(placed);
+
+  const relink = (path: string, target: string) => {
+    rmSync(join(home, path));
+    symlinkSync(target, join(home, path));
+  };
+  relink(".zshrc", join(clone, "dotfiles/renamed-since"));
+  relink(".gitconfig", "dotfiles/dotfiles/.gitconfig");
+  link();
+  expect(tree(home)).toEqual(placed);
+
+  // Moving the clone leaves ~/dotfiles and every link dangling.
+  const moved = join(dir!, "moved");
+  renameSync(clone, moved);
+  const rerun = run(moved);
+  expect(rerun.exitCode, rerun.stderr).toBe(0);
+  expect(readlinkSync(join(home, "dotfiles"))).toBe(moved);
+  expect(readlinkSync(join(home, ".zshrc"))).toBe(join(moved, "dotfiles/.zshrc"));
+}, 30000);
+
+test("scripts/link keeps links the user made at optional destinations and still places the rest", () => {
+  const { home, clone, link } = linkFixture("fixture");
+  const source = join(clone, "agents/skills/mine");
+  mkdirSync(source, { recursive: true });
+  writeFileSync(join(source, "SKILL.md"), "---\ndescription: Example\n---\n");
+  const own = join(dir!, "own");
+  mkdirSync(own);
+  const kept: Record<string, string> = {
+    ".claude/skills/mine": own,
+    ".codex/light.config.toml": join(own, "missing.toml"),
+    ".gemini/config/plugins/dotfiles": own,
+    ".config/herdr/gpui-mods": own,
+    ".config/agent-launcher/agents/mine/prompt.md": join(own, "missing.md"),
+  };
+  for (const [path, target] of Object.entries(kept)) {
+    mkdirSync(join(home, path, ".."), { recursive: true });
+    symlinkSync(target, join(home, path));
+  }
+
+  const warnings = link();
+  for (const [path, target] of Object.entries(kept)) {
+    expect(warnings).toContain(join(home, path));
+    expect(readlinkSync(join(home, path))).toBe(target);
+  }
+  expect(readdirSync(own)).toEqual([]);
+  expect(readlinkSync(join(home, ".codex/skills/mine"))).toBe(source);
+});
+
+test("scripts/link leaves shared Claude directories alone when a profile is itself a link to ~/.claude", () => {
+  const { home, clone, link } = linkFixture("fixture");
+  mkdirSync(join(clone, "agents/skills"), { recursive: true });
+  const agents = join(dir!, "my-agents");
+  mkdirSync(agents);
+  mkdirSync(join(home, ".claude"));
+  symlinkSync(agents, join(home, ".claude/agents"));
+  symlinkSync(join(home, ".claude"), join(home, ".claude-team"));
+
+  link();
+  expect(readlinkSync(join(home, ".claude/agents"))).toBe(agents);
+});
+
+// A herdr whose skill and hooks carry a version, as the real outputs do.
+function stubHerdr(path: string, version: string) {
+  mkdirSync(join(path, ".."), { recursive: true });
+  writeFileSync(
+    path,
+    `#!/bin/sh
+case "$1 $3" in
+"--skill ") echo "skill ${version}" ;;
+"integration claude") d="\${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks"; mkdir -p "$d"; echo "claude ${version}" >"$d/herdr-agent-state.sh" ;;
+"integration codex") echo "codex ${version}" >"\${CODEX_HOME:-$HOME/.codex}/herdr-agent-state.sh" ;;
+esac
+`,
+    { mode: 0o755 },
+  );
+}
+const herdrSkill = ".agents/skills/herdr/SKILL.md";
+const herdrHook = ".claude/hooks/herdr-agent-state.sh";
+const herdrCodexHook = ".codex/herdr-agent-state.sh";
+const launchAgents = "Library/LaunchAgents";
+const linkRecords = ".local/state/dotfiles/link";
+
+function macFixture() {
+  const fixture = linkFixture("fixture");
+  const { bin, clone } = fixture;
+  mkdirSync(join(clone, "agents/skills"), { recursive: true });
+  // A copy, so the test can edit templates and a stray write cannot reach the checkout.
+  rmSync(join(clone, "launchd"));
+  cpSync(join(root, "launchd"), join(clone, "launchd"), { recursive: true });
+  const calls = join(dir!, "launchctl-calls");
+  writeFileSync(join(bin, "launchctl"), `#!/bin/sh\necho "$1" >>"${calls}"\n`, { mode: 0o755 });
+  writeFileSync(join(bin, "plutil"), '#!/bin/sh\n[ "$2" = Label ] && echo label\n', { mode: 0o755 });
+  writeFileSync(join(bin, "uname"), "#!/bin/sh\necho Darwin\n", { mode: 0o755 });
+  return { ...fixture, calls };
+}
+
+test("scripts/link refuses herdr destinations it cannot prove it wrote and never writes through a link", () => {
+  const { home, bin, clone, run } = linkFixture("fixture");
+  mkdirSync(join(clone, "agents/skills"), { recursive: true });
+  stubHerdr(join(bin, "herdr"), "1");
+  const pointed = join(clone, "scripts/pointed");
+  const hooks = join(clone, "scripts/hooks");
+  writeFileSync(pointed, "repository file");
+  mkdirSync(hooks);
+  for (const path of [".agents/skills/herdr", ".claude", ".codex"]) mkdirSync(join(home, path), { recursive: true });
+  writeFileSync(join(home, herdrSkill), "my skill");
+  // A linked file and a linked parent directory, both into this repository.
+  symlinkSync(pointed, join(home, herdrCodexHook));
+  symlinkSync(hooks, join(home, ".claude/hooks"));
+
+  const before = tree(home);
+  const refused = run();
+  expect(refused.exitCode).toBe(1);
+  for (const path of [herdrSkill, herdrCodexHook, ".claude/hooks"]) {
+    expect(refused.stderr).toContain(`  ${join(home, path)} (`);
+  }
+  expect(tree(home)).toEqual(before);
+  expect(readFileSync(pointed, "utf8")).toBe("repository file");
+  expect(readdirSync(hooks)).toEqual([]);
+});
+
+test("scripts/link updates the herdr files it wrote and refuses them once they are edited", () => {
+  const { home, bin, clone, link, run } = linkFixture("fixture");
+  mkdirSync(join(clone, "agents/skills"), { recursive: true });
+  const installed = () => [herdrSkill, herdrHook, herdrCodexHook].map((path) => readFileSync(join(home, path), "utf8"));
+  const version = (n: number) => [`skill ${n}\n`, `claude ${n}\n`, `codex ${n}\n`];
+
+  stubHerdr(join(bin, "herdr"), "1");
+  link();
+  expect(installed()).toEqual(version(1));
+  const placed = tree(home);
+  link();
+  expect(tree(home)).toEqual(placed);
+
+  stubHerdr(join(bin, "herdr"), "2");
+  link();
+  expect(installed()).toEqual(version(2));
+
+  writeFileSync(join(home, herdrHook), "claude 2\nmy edit\n");
+  const edited = tree(home);
+  stubHerdr(join(bin, "herdr"), "3");
+  const refused = run();
+  expect(refused.exitCode).toBe(1);
+  expect(refused.stderr).toContain(join(home, herdrHook));
+  expect(refused.stderr).not.toContain(join(home, herdrSkill));
+  expect(tree(home)).toEqual(edited);
+}, 30000);
+
+test("scripts/link adopts herdr files from before it kept records when an installed herdr produces them", () => {
+  const { home, bin, clone, link, run } = linkFixture("fixture");
+  mkdirSync(join(clone, "agents/skills"), { recursive: true });
+  const records = join(home, linkRecords);
+  stubHerdr(join(bin, "herdr"), "1");
+  link();
+  rmSync(records, { recursive: true });
+  link();
+  expect(readFileSync(join(records, herdrSkill), "utf8")).toEndWith("\nskill 1\n");
+
+  // A VM update runs with the next profile on PATH while the active one still has the old herdr.
+  rmSync(records, { recursive: true });
+  stubHerdr(join(bin, "herdr"), "2");
+  const unproven = run();
+  expect(unproven.exitCode).toBe(1);
+  expect(unproven.stderr).toContain(join(home, herdrSkill));
+  expect(readFileSync(join(home, herdrSkill), "utf8")).toBe("skill 1\n");
+  stubHerdr(join(home, ".local/state/nix/profiles/dotfiles/bin/herdr"), "1");
+  link();
+  expect(readFileSync(join(home, herdrSkill), "utf8")).toBe("skill 2\n");
+}, 30000);
+
+test("scripts/link renders the herdr hooks without touching the profile the caller selected", () => {
+  const { home, bin, clone, run } = linkFixture("fixture");
+  mkdirSync(join(clone, "agents/skills"), { recursive: true });
+  stubHerdr(join(bin, "herdr"), "1");
+  const profile = join(dir!, "profile");
+  mkdirSync(profile);
+  copyFileSync(join(root, "agents/skill-policy.json"), join(clone, "agents/skill-policy.json"));
+  const tmp = join(dir!, "tmp");
+  mkdirSync(tmp);
+  const env = { CLAUDE_CONFIG_DIR: profile, CODEX_HOME: profile, TMPDIR: tmp };
+  expect(run(clone, env)).toMatchObject({ exitCode: 0 });
+  expect(readdirSync(profile)).toEqual([]);
+  // The rendered stage is gone, also after the Codex sync that sets its own trap.
+  expect(existsSync(join(home, ".codex/config.toml"))).toBe(true);
+  expect(readdirSync(tmp)).toEqual([]);
+  expect(readFileSync(join(home, herdrHook), "utf8")).toBe("claude 1\n");
+});
+
+test("scripts/link on macOS refuses LaunchAgents it did not write before loading any job", () => {
+  const { home, clone, run, calls } = macFixture();
+  const agents = join(home, launchAgents);
+  const pointed = join(clone, "scripts/pointed.plist");
+  mkdirSync(agents, { recursive: true });
+  writeFileSync(pointed, "repository file");
+  writeFileSync(join(agents, "com.tyamahori.mac-clean.plist"), "my job");
+  symlinkSync(pointed, join(agents, "com.tyamahori.gui-path.plist"));
+
+  const before = tree(home);
+  const refused = run();
+  expect(refused.exitCode).toBe(1);
+  for (const name of ["mac-clean", "gui-path"]) {
+    expect(refused.stderr).toContain(join(agents, `com.tyamahori.${name}.plist`));
+  }
+  expect(tree(home)).toEqual(before);
+  expect(readFileSync(pointed, "utf8")).toBe("repository file");
+  expect(existsSync(calls)).toBe(false);
+});
+
+test("scripts/link on macOS replaces old plist links, follows template changes and keeps edited plists", () => {
+  const { home, clone, link, run, calls } = macFixture();
+  const plist = join(home, launchAgents, "com.tyamahori.mac-clean.plist");
+  const template = join(clone, "launchd/com.tyamahori.mac-clean.plist");
+  const original = readFileSync(template, "utf8");
+  mkdirSync(join(home, launchAgents), { recursive: true });
+  symlinkSync(template, plist);
+
+  link();
+  expect(readFileSync(template, "utf8")).toBe(original);
+  expect(lstatSync(plist).isSymbolicLink()).toBe(false);
+  expect(readFileSync(plist, "utf8")).toBe(original.replaceAll("@HOME@", home).replaceAll("@REPO_ROOT@", clone));
+  const placed = tree(home);
+  link();
+  expect(tree(home)).toEqual(placed);
+
+  // A plist from before the records is recognised by its contents.
+  rmSync(join(home, ".local/state/dotfiles"), { recursive: true });
+  link();
+  writeFileSync(template, `${original}<!-- next release -->\n`);
+  link();
+  expect(readFileSync(plist, "utf8")).toContain("next release");
+
+  writeFileSync(plist, "edited by hand");
+  rmSync(calls);
+  expect(run().exitCode).toBe(1);
+  expect(readFileSync(plist, "utf8")).toBe("edited by hand");
+  expect(existsSync(calls)).toBe(false);
+}, 30000);
+
+test("scripts/link takes over identical copies only of the Codex light profile, skills.json and Sheprd prompts", () => {
+  const { home, clone, link } = macFixture();
+  writeFileSync(join(clone, "scripts/mac-guard"), "guard");
+  const copies = {
+    "scripts/mac-guard": ".local/bin/mac-guard",
+    "codex/light.config.toml": ".codex/light.config.toml",
+    "antigravity/skills.json": ".gemini/config/skills.json",
+    "herdr/agent-launcher/code-review/prompt.md": ".config/agent-launcher/agents/code-review/prompt.md",
+  };
+  for (const [source, path] of Object.entries(copies)) {
+    mkdirSync(join(home, path, ".."), { recursive: true });
+    copyFileSync(join(clone, source), join(home, path));
+  }
+
+  expect(link()).toContain(join(home, ".local/bin/mac-guard"));
+  const linked = Object.values(copies).filter((path) => lstatSync(join(home, path)).isSymbolicLink());
+  expect(linked).toEqual(Object.values(copies).slice(1));
+});
+
+test.each([".local", ".local/state", linkRecords])(
+  "scripts/link refuses to keep its records through a link at ~/%s and leaves the files behind it alone",
+  (linked) => {
+    const { home, run, calls } = macFixture();
+    const outside = join(dir!, "outside");
+    const record = join(linkRecords, launchAgents, "com.tyamahori.mac-clean.plist").slice(linked.length + 1);
+    mkdirSync(join(outside, record, ".."), { recursive: true });
+    writeFileSync(join(outside, record), "sentinel");
+    mkdirSync(join(home, linked, ".."), { recursive: true });
+    symlinkSync(outside, join(home, linked));
+
+    const before = [tree(home), tree(outside)];
+    const refused = run();
+    expect(refused.exitCode).toBe(1);
+    expect(refused.stderr).toContain(`  ${join(home, linked)} (symlink to ${outside})`);
+    expect([tree(home), tree(outside)]).toEqual(before);
+    expect(existsSync(calls)).toBe(false);
+  },
+);
+
+test("scripts/link reports every record it did not write before changing anything", () => {
+  const { home, bin, link, run, calls } = macFixture();
+  stubHerdr(join(bin, "herdr"), "1");
+  link();
+  rmSync(calls);
+  const records = join(home, linkRecords);
+  const outside = join(dir!, "outside");
+  mkdirSync(join(outside, "hooks"), { recursive: true });
+  writeFileSync(join(outside, "hooks/herdr-agent-state.sh"), "sentinel");
+  const plist = (name: string) => join(launchAgents, `com.tyamahori.${name}.plist`);
+  const replace = (path: string, put: (target: string) => void) => {
+    rmSync(join(records, path), { recursive: true });
+    put(join(records, path));
+  };
+  replace(".claude", (path) => symlinkSync(outside, path));
+  replace(herdrCodexHook, (path) => symlinkSync(join(outside, "hooks/herdr-agent-state.sh"), path));
+  replace(plist("gui-path"), (path) => symlinkSync(join(outside, "missing"), path));
+  replace(plist("tool-restart"), (path) => mkdirSync(path));
+  replace(plist("mac-clean"), (path) => writeFileSync(path, "sentinel"));
+  // Equal to the installed file, but without the mark of a record.
+  replace(plist("agent-usage-weekly"), (path) => copyFileSync(join(home, plist("agent-usage-weekly")), path));
+  const edited = join(records, herdrSkill);
+  writeFileSync(edited, `${readFileSync(edited, "utf8")}my note\n`);
+
+  const before = [tree(home), tree(outside)];
+  const refused = run();
+  expect(refused.exitCode).toBe(1);
+  const names = ["gui-path", "tool-restart", "mac-clean", "agent-usage-weekly"];
+  for (const path of [".claude", herdrCodexHook, herdrSkill, ...names.map(plist)]) {
+    expect(refused.stderr).toContain(`  ${join(records, path)} (`);
+  }
+  expect([tree(home), tree(outside)]).toEqual(before);
+  expect(existsSync(calls)).toBe(false);
+}, 30000);
+
+test("scripts/link replaces its own records after they went stale", () => {
+  const { home, bin, clone, link } = linkFixture("fixture");
+  mkdirSync(join(clone, "agents/skills"), { recursive: true });
+  const installed = join(home, herdrSkill);
+  const record = join(home, linkRecords, herdrSkill);
+  stubHerdr(join(bin, "herdr"), "1");
+  link();
+
+  // update-tools regenerates the skill without touching the record.
+  stubHerdr(join(bin, "herdr"), "2");
+  writeFileSync(installed, "skill 2\n");
+  link();
+  expect(readFileSync(record, "utf8")).toEndWith("\nskill 2\n");
+
+  // The user moved the installed file aside, as the conflict message says.
+  rmSync(installed);
+  stubHerdr(join(bin, "herdr"), "3");
+  link();
+  expect(readFileSync(installed, "utf8")).toBe("skill 3\n");
+  stubHerdr(join(bin, "herdr"), "4");
+  link();
+  expect(readFileSync(installed, "utf8")).toBe("skill 4\n");
+}, 30000);

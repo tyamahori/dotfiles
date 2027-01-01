@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/../nix"
+flake="path:$PWD"
+nix_flags=(--extra-experimental-features 'nix-command flakes' --option allow-import-from-derivation false)
+locked=(--no-update-lock-file --no-write-lock-file)
+
+# Force each buildEnv's dependencies, including those for the other hosts.
+nix "${nix_flags[@]}" eval "${locked[@]}" --json "$flake#packages" --apply '
+  p: [
+    p.aarch64-darwin.default.drvPath
+    p.aarch64-linux.default.drvPath
+    p.x86_64-linux.default.drvPath
+    p.x86_64-linux.ubuntu-mac.drvPath
+  ]'
+
+# Use the same locked tools on developer machines and CI, from substitutes only.
+nix "${nix_flags[@]}" shell "${locked[@]}" --max-jobs 0 --inputs-from "$flake" \
+  nixpkgs#nixfmt nixpkgs#deadnix -c bash -euc '
+    find . -type f -name "*.nix" -exec nixfmt --check {} +
+    deadnix --fail .
+  '

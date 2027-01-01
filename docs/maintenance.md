@@ -23,6 +23,15 @@ This command does not schedule updates or upgrade installed tools.
 
 `update-tools` (`scripts/update-tools`, linked into `~/.local/bin` by
 `scripts/link`) updates machine-global tools in one pass.
+
+Run `update-tools --check` first to compare this host's Nix pins and the
+flake inputs the updater would refresh against public upstream metadata.
+It needs Bun, not an installed Nix profile. It works from an in-memory
+snapshot, without building, switching profiles, publishing or running other
+update steps. The output lists what it skips. Candidates are not verified
+builds. A lookup failure exits nonzero; finding an update does not.
+Use `--check` on its own. Unknown or combined options exit with status 2.
+
 After `./scripts/ubuntu-desktop` setup, running `update-tools` in an Ubuntu
 GNOME terminal also updates the desktop apps in [Ubuntu GNOME desktop setup](ubuntu-desktop.md). Both update modes
 automatically confirm APT and Flatpak updates. APT stops if an update would
@@ -87,9 +96,10 @@ containers during the upgrade: apt may restart Docker.
    `openhack update`.
 6. Three updates run in parallel: `bun upgrade` followed by `scripts/pi-setup`
    (Pi CLI), `scripts/python` followed by `uv tool upgrade --all`, and
-   `npm update -g`. `omp-apply` waits for all three.
-7. Hook state older than a week in `~/.cache` (`agent-japanese-prose`,
-   `agent-fail-fast`), the herdr skill, `skill-catalog`, and `tool-release-review`.
+   `npm update -g`. `omp-apply` waits for all three, then runs `scripts/link`
+   to refresh dotfile links and the bundled Herdr skill when available.
+7. Remove hook state older than a week from `~/.cache` (`agent-japanese-prose`,
+   `agent-fail-fast`), then run `skill-catalog` and `tool-release-review`.
 8. On macOS, in an interactive terminal outside Herdr and Sheprd,
    `tool-restart --apply`; then `brew cleanup --prune=all` (old kegs and the
    whole download cache) unless `tool-restart --cleanup-check` still finds a
@@ -116,6 +126,107 @@ failure's status in the order above, regardless of which job finished first,
 or 1 when only a PATH shadow was found. When `update-tools`
 runs `tool-restart --apply` directly, a deferred or declined restart (exit 3)
 does not count as a failure. Other nonzero statuses do.
+
+## Recovering a machine
+
+A clone restores everything Git tracks. The data below exists only on the
+machine that made it, and nothing in this repository backs it up. Copy what you
+want to keep to storage outside that machine while it still works. No step below
+deletes or overwrites your data, except restoring a VM snapshot, which is optional.
+
+### What Git does not hold
+
+Paths without `~` are relative to the root of the repository named in the row.
+
+| Data | Where | Recovery |
+|---|---|---|
+| Unpushed commits, stashes, uncommitted files | every repository and worktree, on the Mac and in each VM | Push or copy. A clone restores none of it |
+| Handoffs, plans, decisions, the `scripts/knowledge` store | `.agent-msgs/` in each repository and worktree | Copy `handoff/`, `plans/`, `decisions/` and `knowledge/`. `scratch/` and `screenshots/` are by-products |
+| Commit guard words, usage review journal | `git/sensitive-patterns.local` and the `agent-usage-review` skill's `journal.md` in dotfiles | Copy. Both stay out of this public repository. Without the first, the guard no longer knows your project names |
+| Start URLs for VM browsers | `devvm.local/` under `tools/playwright` in dotfiles | Copy, or [write them again](devvm.md#vm-を作り直しても同じページを開く) |
+| Private project environment | `.envrc` and `.tyamahori/nix/` (`flake.nix` and `flake.lock`) in each project | Copy both together. `dev-env-init` only creates an empty template |
+| Personal project rules, other ignored setup files | `AGENTS.local.md`, `.claude/settings.local.json` and whatever `.worktreeinclude` lists, in each project | Copy. Take secrets in `.env` files from 1Password instead |
+| Repository-local Git settings | `git config --local --list` (such as `devvm.allow`) and the file `git rev-parse --git-path info/exclude` prints, in each repository | Note the values and set them again |
+| Machine-local agent settings | `~/.claude/settings.local.json`, `~/.claude/agents`, `~/.claude/commands`, `~/.codex/config.toml`, `~/.omp/agent/config.local.yml` | Copy the parts you wrote. `scripts/link` adds its own block to the Codex file again |
+| Agent memory and history | `~/.omp/agent/memories`, `~/.omp/agent/managed-skills`, `~/.omp/agent/sessions`, `~/.claude*/projects`, `~/.codex/sessions` | Optional. Copy with the agents stopped. They can contain private code and secrets |
+| Secret references for VMs | `~/.config/devvm/secrets/` | Copy, or write again. They hold 1Password references, not values |
+| Databases and Docker volumes | each project, on the Mac and in each VM | Export with the project's own dump command before you lose the machine |
+
+List the ignored files of one repository with
+`git status --short --ignored`. Review the list before copying: it also
+contains caches and may contain credentials.
+
+### Sign in again or rebuild, do not copy
+
+Credentials are issued per machine. Sign in again instead of copying
+`~/.omp/agent/agent.db`, `~/.codex/auth.json`, `~/.config/gh`, Keychain items
+or tokens. If a machine was lost or stolen, revoke its sessions and tokens at
+each provider first. SSH keys stay in 1Password.
+
+Caches and installed files come back by themselves: `node_modules/`, `vendor/`,
+`.direnv/`, `~/.cache`, the Nix profile, `~/.bun`, `~/.npm-global`, the
+skills `scripts/agent-tools` declares, and the files `scripts/link` generates.
+Skills you installed yourself are not declared: note their sources from
+`~/.agents/.skill-lock.json`. Reports under `~/.local/state` are history.
+Losing them resets comparisons and breaks nothing.
+
+### Order of work
+
+1. If the old machine still starts, go through the table and push or copy.
+2. On the new machine, clone to the same path as before and run
+   `./scripts/setup` as described in [Setup](../README.md#setup). The same path
+   keeps restored links valid.
+3. If you restored a home directory first, `scripts/link` may stop and list
+   paths it does not manage. Move each one aside and compare it with the
+   repository copy, then rerun. It changes nothing until the list is empty.
+   Regular files count even if they equal the repository copy. Restore
+   `~/.local/state/dotfiles/link` together with the home directory: it lets the
+   script recognize the herdr files and launchd plists it wrote.
+4. Sign in, in the order the platform section gives.
+5. Copy back the data from the table, one repository at a time. In a project
+   with a restored `.envrc`, read it before you run `direnv allow`.
+6. Run the platform's checks.
+
+### Mac
+
+Follow [the new Mac guide](new-machine.md) for sign-ins (1Password and SSH
+first, then GitHub, then the agents), launchd choices and the final checks.
+Launchd enablement, macOS privacy permissions and App Store sign-in do not
+come with the clone. `/etc/codex/config.toml` needs the `sudo` command that
+`scripts/link` prints.
+
+### Ubuntu
+
+Use [Setup](../README.md#setup), then log out and back in for the `docker`
+group. On a GNOME workstation, continue with
+[the desktop guide](ubuntu-desktop.md). Sign in with `gh auth login` and start
+each agent CLI once. Homebrew, launchd jobs and the Keychain do not exist here,
+so the scheduled reviews do not run, and Claude Code comes from the signed
+native release. Ghostty reads `~/.config/ghostty/config` instead of
+`~/Library/Application Support`. `/etc/codex/config.toml` needs the same
+`sudo` command as on a Mac.
+
+### devvm
+
+A project VM is a separate machine: its checkout, containers, databases and
+sign-ins are not on the Mac. Push its commits and copy its ignored files out
+before you remove it. `devvm rm` deletes all of it.
+
+- **The VM still exists.** `devvm up` starts it and retries its setup. To go back to an
+  earlier disk, see [snapshots](orbstack-vm.md#project-vm-snapshots-orbstack-23).
+  Restoring one replaces everything written since. Do not count a snapshot as
+  a copy outside the machine.
+- **The VM or the Mac is gone.** Recover the Mac first, including each
+  project's `.worktreeinclude` files and the `devvm.local/` start URLs. Run
+  `devvm base` once, then `devvm up` in each project. It clones `origin` and
+  copies the listed ignored files. Then follow
+  [the sign-in table](devvm.md#本人ログインプロジェクト-vm) inside that VM.
+  Never sign in to `dev-base`: later clones would inherit the credentials.
+- Import databases inside the VM with the project's own command, then run
+  `devvm doctor`.
+
+If `devvm up` or `devvm update` stops because the guest's `scripts/link` lists
+unmanaged paths, move those paths aside inside the VM and run the command again.
 
 ## Project checks
 

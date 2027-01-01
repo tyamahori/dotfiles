@@ -12,62 +12,329 @@ AGENTS_DIR="${REPO_ROOT}/agents"
 CLAUDE_DIR="${REPO_ROOT}/claude"
 OMP_DIR="${REPO_ROOT}/omp"
 
+# Links this script insists on. Declare each pair once: the preflight below and
+# the placement after it read the same list, so neither can miss one.
+link_sources=()
+link_targets=()
+want() {
+	link_sources+=("$1")
+	link_targets+=("$2")
+}
+
 # Repository-owned hooks and skills use ~/dotfiles as their stable path.
 # Keep that alias valid regardless of the clone location documented by setup.
 if [[ $REPO_ROOT != "$HOME/dotfiles" ]]; then
-	if [[ -e $HOME/dotfiles && ! -L $HOME/dotfiles ]]; then
-		echo "link: $HOME/dotfiles exists and is not a symlink; move it or run this repository from that path" >&2
-		exit 1
-	fi
-	ln -snfv "$REPO_ROOT" "$HOME/dotfiles"
+	want "$REPO_ROOT" "$HOME/dotfiles"
 fi
 
 # dotfiles
-for dotfile in "${DOTFILES_DIR}"/.??*; do
-	if [[ $dotfile == "$DOTFILES_DIR/." || $dotfile == "$DOTFILES_DIR/.." ]]; then
-		continue
-	fi
-	ln -fnsv "$dotfile" "$HOME"
+for dotfile in "$DOTFILES_DIR"/.??*; do
+	[[ $dotfile == */.DS_Store ]] && continue
+	want "$dotfile" "$HOME/${dotfile##*/}"
 done
 
 # global gitignore
-mkdir -p "$HOME/.config/git"
-ln -snfv "${GIT_DIR}/ignore" "$HOME/.config/git/ignore"
+want "$GIT_DIR/ignore" "$HOME/.config/git/ignore"
 
 # ruff user-level fallback (correctness-only rules); a project's own
 # pyproject.toml/ruff.toml always takes precedence. ruff resolves the user
 # config from XDG ~/.config even on macOS.
-mkdir -p "$HOME/.config/ruff"
-ln -snfv "${REPO_ROOT}/ruff/ruff.toml" "$HOME/.config/ruff/ruff.toml"
+want "$REPO_ROOT/ruff/ruff.toml" "$HOME/.config/ruff/ruff.toml"
+want "$REPO_ROOT/starship/starship.toml" "$HOME/.config/starship.toml"
+want "$REPO_ROOT/homebrew/brew.env" "$HOME/.homebrew/brew.env"
 
-mkdir -p "$HOME/.config"
-ln -snfv "${REPO_ROOT}/starship/starship.toml" "$HOME/.config/starship.toml"
+# claude code global settings (machine-local overrides go to ~/.claude/settings.local.json, gitignored).
+# ~/.claude-team and ~/.claude-personal are CLAUDE_CONFIG_DIR profiles (.zshrc aliases)
+# sharing the repository-managed settings and instructions.
+claude_homes=("$HOME/.claude" "$HOME/.claude-team" "$HOME/.claude-personal")
+for claude_home in "${claude_homes[@]}"; do
+	want "$CLAUDE_DIR/settings.json" "$claude_home/settings.json"
+done
 
-mkdir -p "$HOME/.homebrew"
-ln -snfv "${REPO_ROOT}/homebrew/brew.env" "$HOME/.homebrew/brew.env"
+# global agent instructions, shared across Claude Code, Codex, Copilot, and OMP.
+# Grok Build inherits ~/.claude/CLAUDE.md via its Claude compatibility layer
+# (verified with "grok inspect --json"), so do NOT also link ~/.grok/AGENTS.md
+# or Grok loads the file twice. Antigravity gets the same file through the
+# native plugin linked at ~/.gemini/config/plugins/dotfiles below.
+for agent_target in \
+	"${claude_homes[@]/%//CLAUDE.md}" \
+	"$HOME/.codex/AGENTS.md" \
+	"$HOME/.omp/agent/AGENTS.md" \
+	"$HOME/.copilot/copilot-instructions.md"; do
+	want "$AGENTS_DIR/global-instructions.md" "$agent_target"
+done
+
+# Copilot CLI loads every ~/.copilot/hooks/*.json at startup; inline hooks in
+# ~/.copilot/settings.json are not used, so the repo file is linked in there.
+want "$REPO_ROOT/copilot/hooks/dotfiles.json" "$HOME/.copilot/hooks/dotfiles.json"
+want "$REPO_ROOT/codex/hooks.json" "$HOME/.codex/hooks.json"
+want "$REPO_ROOT/codex/rules/default.rules" "$HOME/.codex/rules/default.rules"
+
+# local command-line entry points
+for command_name in codex-notify update-my-dotfiles omp-apply omp-review omp-learning-review \
+	worktree-include-copy sonar-quality-gate semgrep-quality-gate devvm dev-env-init php-check \
+	ts-js-check tool-restart update-tools agent-eval done-contract agent-batch agent-reform; do
+	want "$REPO_ROOT/scripts/$command_name" "$HOME/.local/bin/$command_name"
+done
+for command_name in pr-status pr-comments pr-failures pr-wait; do
+	want "$REPO_ROOT/scripts/pr-cli" "$HOME/.local/bin/$command_name"
+done
+
+# ghostty config. macOS reads the Application Support path; on Linux ghostty
+# is XDG-only, so the same file is linked to ~/.config/ghostty/config.
+if [ "$(uname)" = Darwin ]; then
+	want "$REPO_ROOT/ghostty/config" "$HOME/Library/Application Support/com.mitchellh.ghostty/config"
+else
+	want "$REPO_ROOT/ghostty/config" "${XDG_CONFIG_HOME:-$HOME/.config}/ghostty/config"
+fi
+
+# herdr config (session state and logs stay unmanaged in ~/.config/herdr)
+want "$REPO_ROOT/herdr/config.toml" "$HOME/.config/herdr/config.toml"
+
+# OMP (Oh My Pi) agent config. Only user-authored files are managed; state
+# (agent.db with credentials, sessions, history, logs) stays unmanaged in
+# ~/.omp. Legacy ~/.pi is not linked: OMP does not read ~/.pi/agent/extensions.
+for omp_entry in config.yml lsp.json dap.json APPEND_SYSTEM.md extensions mcp.json agents; do
+	want "$OMP_DIR/$omp_entry" "$HOME/.omp/agent/$omp_entry"
+done
+
+# Checkouts whose links count as ours: this one, the one ~/dotfiles points at,
+# and the path this clone had before it was moved (an earlier run left it in
+# core.hooksPath, which moves along with the clone).
+our_roots=("$REPO_ROOT")
+if [[ -L $HOME/dotfiles && -f $HOME/dotfiles/scripts/link && -f $HOME/dotfiles/agents/global-instructions.md ]]; then
+	our_roots+=("$(readlink "$HOME/dotfiles")")
+fi
+hooks_path="$(GIT_CONFIG_GLOBAL=/dev/null git -C "$REPO_ROOT" config --local --get core.hooksPath || true)"
+[[ $hooks_path == /*/git/hooks ]] && our_roots+=("${hooks_path%/git/hooks}")
+
+# Files this script writes instead of linking, as paths below $HOME. Render them
+# first: the preflight compares what is installed with what it would write.
+stage="$(mktemp -d)"
+trap 'rm -rf "$stage"' EXIT
+outputs=()
+# What the last run wrote, also below $HOME. A file that still matches is ours to
+# update. The first line proves that a record is ours and intact, however old.
+records=.local/state/dotfiles/link
+make_record() {
+	echo "# Written by dotfiles/scripts/link, checksum $(cksum <"$1")"
+	cat "$1"
+}
+
+# herdr's agent skill (herdr 0.8.0+) and the agent-state hook scripts that
+# claude/settings.json and codex/hooks.json reference. "herdr integration
+# install" would also append its own absolute-path hook entries to those
+# repo-managed configs (they are symlinks), so it runs in a throwaway HOME and
+# only the HOME-independent scripts are copied.
+herdr_skill=.agents/skills/herdr/SKILL.md
+herdr_hooks=(.claude/hooks/herdr-agent-state.sh .codex/herdr-agent-state.sh)
+render_herdr() {
+	local herdr=$1 home=$2 path
+	mkdir -p "$home/${herdr_skill%/*}" "$home/.claude" "$home/.codex"
+	"$herdr" --skill >"$home/$herdr_skill" 2>/dev/null || rm -f "$home/$herdr_skill"
+	# These variables outrank HOME and would send the files to a real profile.
+	if ! (
+		unset CLAUDE_CONFIG_DIR CODEX_HOME
+		HOME="$home" "$herdr" integration install claude &&
+			HOME="$home" "$herdr" integration install codex
+	) >/dev/null; then
+		for path in "${herdr_hooks[@]}"; do rm -f "$home/$path"; done
+	fi
+}
+if herdr_bin="$(command -v herdr)"; then
+	render_herdr "$herdr_bin" "$stage/new"
+	for path in "$herdr_skill" "${herdr_hooks[@]}"; do
+		[[ -s $stage/new/$path ]] && outputs+=("$path")
+	done
+	# devvm-apply links with the next profile on PATH while the installed files
+	# still come from the active one.
+	profile_herdr="$HOME/.local/state/nix/profiles/dotfiles/bin/herdr"
+	if [[ -x $profile_herdr && ! $profile_herdr -ef $herdr_bin ]]; then
+		render_herdr "$profile_herdr" "$stage/active-profile"
+	fi
+fi
+
+# launchd plists can't expand env vars, so @HOME@/@REPO_ROOT@ placeholders are
+# substituted per machine. The other roots recognise files from a moved clone.
+if [ "$(uname)" = Darwin ]; then
+	for ((i = 0; i < ${#our_roots[@]}; i++)); do
+		render_dir="$stage/root-$i"
+		((i > 0)) || render_dir="$stage/new"
+		mkdir -p "$render_dir/Library/LaunchAgents"
+		for plist in "$REPO_ROOT/launchd"/*.plist; do
+			path="Library/LaunchAgents/${plist##*/}"
+			sed -e "s|@HOME@|$HOME|g" -e "s|@REPO_ROOT@|${our_roots[i]}|g" "$plist" >"$render_dir/$path"
+			((i > 0)) || outputs+=("$path")
+		done
+	done
+fi
+
+is_our_link() {
+	local dest root
+	[[ -L $1 ]] || return 1
+	dest="$(readlink "$1")"
+	[[ $dest != */../* ]] || return 1
+	for root in "${our_roots[@]}"; do
+		[[ $dest == "$root" || $dest == "$root"/* ]] && return 0
+	done
+	return 1
+}
+
+# Whether $2 is free, a link of ours, or already $1 through a linked parent.
+# A regular file is never ours, even with the same contents.
+is_replaceable() {
+	if [[ -L $2 ]]; then
+		[[ $2 -ef $1 || "$(readlink "$2")" == "$1" ]] || is_our_link "$2"
+	else
+		[[ ! -e $2 || $2 -ef $1 ]]
+	fi
+}
+
+place() {
+	# The same path through a linked parent directory: linking would replace the source.
+	[[ ! -L $2 && $2 -ef $1 ]] && return 0
+	[[ ${2##*/} == "${1##*/}" && ${2%/*} -ef ${1%/*} ]] && return 0
+	mkdir -p "${2%/*}"
+	ln -snfv "$1" "$2"
+}
+
+# Optional placements: whatever else occupies the path stays, and the run goes
+# on. With "or-copy" a regular file identical to the source is replaced too.
+place_unless_local() {
+	if is_replaceable "$1" "$2" ||
+		{ [[ ${3:-} == or-copy && ! -L $2 && -f $2 ]] && cmp -s "$1" "$2"; }; then
+		place "$1" "$2"
+	else
+		echo "link: $2 is not managed by this repository; move it aside to use $1" >&2
+	fi
+}
+
+# Preflight: report every conflict at once, before the first change.
+conflicts=""
+conflict() {
+	local kind=file
+	if [[ -L $1 ]]; then
+		kind="symlink to $(readlink "$1")"
+		[[ -e $1 ]] || kind="dangling $kind"
+	elif [[ -d $1 ]]; then
+		kind=directory
+	fi
+	[[ $'\n'$conflicts == *$'\n'"  $1 ("* ]] || conflicts+="  $1 ($kind)"$'\n'
+}
+# mkdir -p would fail halfway through the run.
+check_dir() {
+	local path=$1
+	while [[ ! -e $path && ! -L $path ]]; do path="${path%/*}" && path="${path:-/}"; done
+	[[ -d $path ]] || conflict "$path"
+}
+# The first symlink on the way from $HOME to $1 below it, $1 included. Nothing is
+# read as ours or written through one, not even one into this repository.
+linked_part() {
+	local rest=$1/ path=$HOME
+	while [[ -n $rest ]]; do
+		path+="/${rest%%/*}"
+		rest="${rest#*/}"
+		[[ -L $path ]] && echo "$path" && return 0
+	done
+	return 0
+}
+# Stage the contents of an intact record, for check_output to compare with.
+check_record() {
+	local path="$HOME/$records/$1" copy="$stage/recorded/$1" link
+	link="$(linked_part "$records/$1")"
+	if [[ -n $link ]]; then
+		conflict "$link"
+		return 0
+	fi
+	check_dir "${path%/*}"
+	[[ -e $path ]] || return 0
+	if [[ -f $path ]]; then
+		mkdir -p "${copy%/*}"
+		tail -n +2 "$path" >"$copy" && make_record "$copy" | cmp -s - "$path" && return 0
+		rm -f "$copy"
+	fi
+	conflict "$path"
+}
+# Written files must be provably ours.
+check_output() {
+	local path="$HOME/$1" link root dir
+	link="$(linked_part "$1")"
+	if [[ -n $link ]]; then
+		# Older runs linked the plists; that link is replaced, not followed.
+		for root in "${our_roots[@]}"; do
+			[[ $link == "$path" && "$(readlink "$path")" == "$root/launchd/${1##*/}" ]] && return 0
+		done
+		conflict "$link"
+		return 0
+	fi
+	check_dir "${path%/*}"
+	[[ -e $path ]] || return 0
+	if [[ -f $path ]]; then
+		for dir in "$stage"/*; do
+			cmp -s "$dir/$1" "$path" && return 0
+		done
+	fi
+	conflict "$path"
+}
+for ((i = 0; i < ${#link_targets[@]}; i++)); do
+	check_dir "${link_targets[i]%/*}"
+	is_replaceable "${link_sources[i]}" "${link_targets[i]}" || conflict "${link_targets[i]}"
+done
+for dir in "$HOME"/.{agents,claude,codex,copilot}/skills "$HOME/.gemini/config/plugins" \
+	"$HOME/.config/agent-launcher/agents" "${XDG_CONFIG_HOME:-$HOME/.config}/sheprd"; do
+	check_dir "$dir"
+done
+for ((i = 0; i < ${#outputs[@]}; i++)); do
+	check_record "${outputs[i]}"
+	check_output "${outputs[i]}"
+done
+if [[ -n $conflicts ]]; then
+	{
+		echo "link: stopped before changing anything; this repository does not manage:"
+		printf '%s' "$conflicts"
+		echo "link: move each one aside, then rerun $REPO_ROOT/scripts/link"
+		if [[ -d $HOME/dotfiles && ! -L $HOME/dotfiles && ! $HOME/dotfiles -ef $REPO_ROOT ]]; then
+			echo "link: if $HOME/dotfiles is your checkout, run scripts/link from there instead"
+		fi
+	} >&2
+	exit 1
+fi
+
+for ((i = 0; i < ${#link_targets[@]}; i++)); do
+	place "${link_sources[i]}" "${link_targets[i]}"
+done
+
+# Replace by rename, so nothing is ever written through a link.
+install_file() {
+	local tmp
+	[[ ! -L $2 ]] && cmp -s "$1" "$2" && return 0
+	mkdir -p "${2%/*}"
+	tmp="$(mktemp "$2.XXXXXXXX")"
+	cp -p "$1" "$tmp"
+	mv -f "$tmp" "$2"
+	echo "link: wrote $2"
+}
+# File first, record second: if the run stops in between, the file still equals
+# the output of the next run.
+for ((i = 0; i < ${#outputs[@]}; i++)); do
+	path="${outputs[i]}"
+	install_file "$stage/new/$path" "$HOME/$path"
+	make_record "$stage/new/$path" >"$stage/record"
+	install_file "$stage/record" "$HOME/$records/$path"
+done
 
 # Keep this public repository's machine-specific data guard active for both
 # agent-driven and manual commits.
 git -C "$REPO_ROOT" config core.hooksPath "${REPO_ROOT}/git/hooks"
 
-# claude code global settings (machine-local overrides go to ~/.claude/settings.local.json, gitignored).
-# ~/.claude-team and ~/.claude-personal are CLAUDE_CONFIG_DIR profiles (.zshrc aliases)
-# sharing the repository-managed settings and instructions. Machine-local customizations
-# are linked to their ~/.claude originals so only credentials, history, and plugins
-# stay per profile; skills is linked as a whole so installer-managed skills are shared too.
+# Machine-local Claude customizations are linked to their ~/.claude originals in
+# the other profiles, so only credentials, history, and plugins stay per
+# profile; skills is linked as a whole so installer-managed skills are shared too.
 mkdir -p "$HOME/.claude/skills"
-claude_homes=("$HOME/.claude" "$HOME/.claude-team" "$HOME/.claude-personal")
-for claude_home in "${claude_homes[@]}"; do
-	mkdir -p "$claude_home"
-	ln -snfv "${CLAUDE_DIR}/settings.json" "$claude_home/settings.json"
-	[[ $claude_home == "$HOME/.claude" ]] && continue
+for claude_home in "${claude_homes[@]:1}"; do
 	for shared in settings.local.json agents commands skills; do
 		[[ -e $HOME/.claude/$shared ]] || continue
-		if [[ -e $claude_home/$shared && ! -L $claude_home/$shared ]]; then
-			echo "link: $claude_home/$shared exists; remove it to share $HOME/.claude/$shared" >&2
-		else
-			ln -snfv "$HOME/.claude/$shared" "$claude_home/$shared"
-		fi
+		place_unless_local "$HOME/.claude/$shared" "$claude_home/$shared"
 	done
 done
 
@@ -75,13 +342,11 @@ link_into_dirs() {
 	local source=$1 name=$2 skills_dir
 	shift 2
 	for skills_dir; do
-		[[ -d $skills_dir ]] || mkdir -p "$skills_dir"
-		# ln -snf would nest a link inside a real directory or replace a file.
-		if [[ -e $skills_dir/$name && ! -L $skills_dir/$name ]]; then
-			echo "link: $skills_dir/$name exists; move it aside to use $source" >&2
-			continue
-		fi
-		ln -snfv "$source" "$skills_dir/$name"
+		case "$(readlink "$skills_dir/$name")" in
+		# The skills installer links each CLI to its ~/.agents/skills copy; take those over.
+		"$HOME/.agents/skills/$name" | "../../.agents/skills/$name") place "$source" "$skills_dir/$name" ;;
+		*) place_unless_local "$source" "$skills_dir/$name" ;;
+		esac
 	done
 }
 
@@ -172,32 +437,10 @@ for host_pair in "claude:$HOME/.claude/skills" "codex:$HOME/.codex/skills" "copi
 	done
 done
 
-# herdr's bundled agent skill (herdr 0.8.0+): generated from the installed
-# binary so it always matches the running version. Unlike the OpenSkills
-# vendor skills below, herdr is a machine-level tool relevant in any repo, so
-# it IS linked globally. update-tools regenerates it after upgrades; this block
-# covers fresh machines and manual re-links.
-if command -v herdr >/dev/null 2>&1 && herdr --skill >/dev/null 2>&1; then
-	mkdir -p "$HOME/.agents/skills/herdr"
-	herdr --skill >"$HOME/.agents/skills/herdr/SKILL.md"
-	echo "Generated $HOME/.agents/skills/herdr/SKILL.md from herdr --skill" >&2
+# Unlike the OpenSkills vendor skills below, herdr is a machine-level tool
+# relevant in any repo, so its skill IS linked globally.
+if [[ -s $stage/new/$herdr_skill ]]; then
 	link_into_dirs "$HOME/.agents/skills/herdr" herdr "$HOME/.claude/skills" "$HOME/.codex/skills" "$HOME/.copilot/skills"
-fi
-
-# herdr agent-state hook scripts referenced by claude/settings.json and
-# codex/hooks.json. `herdr integration install` would also append its own
-# absolute-path hook entries to those repo-managed configs (they are symlinks),
-# so generate into a throwaway HOME and copy only the HOME-independent scripts.
-if command -v herdr >/dev/null 2>&1; then
-	herdr_home="$(mktemp -d)"
-	mkdir -p "$herdr_home/.claude" "$herdr_home/.codex" "$HOME/.claude/hooks" "$HOME/.codex"
-	if HOME="$herdr_home" herdr integration install claude >/dev/null &&
-		HOME="$herdr_home" herdr integration install codex >/dev/null; then
-		cp "$herdr_home/.claude/hooks/herdr-agent-state.sh" "$HOME/.claude/hooks/herdr-agent-state.sh"
-		cp "$herdr_home/.codex/herdr-agent-state.sh" "$HOME/.codex/herdr-agent-state.sh"
-		echo "Generated herdr agent-state hooks for claude and codex" >&2
-	fi
-	rm -rf "$herdr_home"
 fi
 
 # Link through the unversioned profile so hunk-review survives upgrades.
@@ -246,19 +489,6 @@ for skill_name in "${retired_global_skills[@]}"; do
 	fi
 done
 
-# global agent instructions, shared across Claude Code, Codex, Copilot, and OMP.
-# Grok Build inherits ~/.claude/CLAUDE.md via its Claude compatibility layer
-# (verified with `grok inspect --json`), so do NOT also link ~/.grok/AGENTS.md
-# or Grok loads the file twice. Antigravity gets the same file through the
-# native plugin linked at ~/.gemini/config/plugins/dotfiles below.
-for agent_target in \
-	"${claude_homes[@]/%//CLAUDE.md}" \
-	"$HOME/.codex/AGENTS.md" \
-	"$HOME/.omp/agent/AGENTS.md" \
-	"$HOME/.copilot/copilot-instructions.md"; do
-	mkdir -p "$(dirname "$agent_target")"
-	ln -snfv "${AGENTS_DIR}/global-instructions.md" "$agent_target"
-done
 if [[ -L "$HOME/.grok/AGENTS.md" && "$(readlink "$HOME/.grok/AGENTS.md")" == "${AGENTS_DIR}/global-instructions.md" ]]; then
 	rm "$HOME/.grok/AGENTS.md"
 	echo "Removed duplicate $HOME/.grok/AGENTS.md (Grok already loads ~/.claude/CLAUDE.md)" >&2
@@ -269,19 +499,8 @@ fi
 # guard hooks, and MCP servers so everything turns on as a unit. CLI fine-grained
 # permission rules reused from Claude Code, Codex, and OMP are merged into
 # ~/.gemini/antigravity-cli/settings.json without touching user-owned keys.
-mkdir -p "$HOME/.gemini/config/plugins"
-agy_plugin_target="$HOME/.gemini/config/plugins/dotfiles"
-if [[ -e $agy_plugin_target && ! -L $agy_plugin_target ]]; then
-	echo "link: $agy_plugin_target is a local directory; move it aside to use ${REPO_ROOT}/antigravity/plugins/dotfiles" >&2
-else
-	ln -snfv "${REPO_ROOT}/antigravity/plugins/dotfiles" "$agy_plugin_target"
-fi
-agy_skills_manifest="$HOME/.gemini/config/skills.json"
-if [[ -e $agy_skills_manifest && ! -L $agy_skills_manifest ]] && ! cmp -s "${REPO_ROOT}/antigravity/skills.json" "$agy_skills_manifest"; then
-	echo "link: $agy_skills_manifest is a local manifest; move it aside to use ${REPO_ROOT}/antigravity/skills.json" >&2
-else
-	ln -snfv "${REPO_ROOT}/antigravity/skills.json" "$agy_skills_manifest"
-fi
+place_unless_local "${REPO_ROOT}/antigravity/plugins/dotfiles" "$HOME/.gemini/config/plugins/dotfiles"
+place_unless_local "${REPO_ROOT}/antigravity/skills.json" "$HOME/.gemini/config/skills.json" or-copy
 # Antigravity already scans ~/.agents/skills globally, and in agy CLI
 # ~/.gemini/skills overrides skills.json exclude rules. Retire duplicate
 # symlinks in ~/.gemini/config/skills and ~/.gemini/skills that resolve to the
@@ -305,55 +524,15 @@ if [[ -x "${REPO_ROOT}/scripts/sync-antigravity-settings" ]] && command -v jq >/
 	"${REPO_ROOT}/scripts/sync-antigravity-settings"
 fi
 
-# Copilot CLI loads every ~/.copilot/hooks/*.json at startup; inline hooks in
-# ~/.copilot/settings.json are not used, so the repo file is linked in there.
-mkdir -p "$HOME/.copilot/hooks"
-ln -snfv "${REPO_ROOT}/copilot/hooks/dotfiles.json" "$HOME/.copilot/hooks/dotfiles.json"
-
-# local command-line entry points
-mkdir -p "$HOME/.local/bin"
 if [[ $(uname) = Darwin ]]; then
 	for command_name in mac-guard mac-clean; do
-		entry="$HOME/.local/bin/$command_name"
-		if [[ -L $entry || ! -e $entry ]]; then
-			ln -snfv "${REPO_ROOT}/scripts/$command_name" "$entry"
-		fi
+		place_unless_local "${REPO_ROOT}/scripts/$command_name" "$HOME/.local/bin/$command_name"
 	done
 fi
-ln -snfv "${REPO_ROOT}/scripts/codex-notify" "$HOME/.local/bin/codex-notify"
-ln -snfv "${REPO_ROOT}/scripts/update-my-dotfiles" "$HOME/.local/bin/update-my-dotfiles"
-ln -snfv "${REPO_ROOT}/scripts/omp-apply" "$HOME/.local/bin/omp-apply"
-ln -snfv "${REPO_ROOT}/scripts/omp-review" "$HOME/.local/bin/omp-review"
-ln -snfv "${REPO_ROOT}/scripts/omp-learning-review" "$HOME/.local/bin/omp-learning-review"
-ln -snfv "${REPO_ROOT}/scripts/worktree-include-copy" "$HOME/.local/bin/worktree-include-copy"
-ln -snfv "${REPO_ROOT}/scripts/sonar-quality-gate" "$HOME/.local/bin/sonar-quality-gate"
-ln -snfv "${REPO_ROOT}/scripts/semgrep-quality-gate" "$HOME/.local/bin/semgrep-quality-gate"
-ln -snfv "${REPO_ROOT}/scripts/devvm" "$HOME/.local/bin/devvm"
-ln -snfv "${REPO_ROOT}/scripts/dev-env-init" "$HOME/.local/bin/dev-env-init"
-ln -snfv "${REPO_ROOT}/scripts/php-check" "$HOME/.local/bin/php-check"
-ln -snfv "${REPO_ROOT}/scripts/ts-js-check" "$HOME/.local/bin/ts-js-check"
-ln -snfv "${REPO_ROOT}/scripts/tool-restart" "$HOME/.local/bin/tool-restart"
-ln -snfv "${REPO_ROOT}/scripts/update-tools" "$HOME/.local/bin/update-tools"
-ln -snfv "${REPO_ROOT}/scripts/agent-eval" "$HOME/.local/bin/agent-eval"
-ln -snfv "${REPO_ROOT}/scripts/done-contract" "$HOME/.local/bin/done-contract"
-for command_name in pr-status pr-comments pr-failures pr-wait; do
-	ln -snfv "${REPO_ROOT}/scripts/pr-cli" "$HOME/.local/bin/$command_name"
-done
-ln -snfv "${REPO_ROOT}/scripts/agent-batch" "$HOME/.local/bin/agent-batch"
-ln -snfv "${REPO_ROOT}/scripts/agent-reform" "$HOME/.local/bin/agent-reform"
-mkdir -p "$HOME/.codex"
-ln -snfv "${REPO_ROOT}/codex/hooks.json" "$HOME/.codex/hooks.json"
-mkdir -p "$HOME/.codex/rules"
-ln -snfv "${REPO_ROOT}/codex/rules/default.rules" "$HOME/.codex/rules/default.rules"
 # Opt-in profile (codex --profile light); the default effort stays in
 # codex/config.toml. A regular file that differs from the repository copy is the
 # user's own profile of that name: report it and leave it.
-codex_light_profile="$HOME/.codex/light.config.toml"
-if [[ -e $codex_light_profile && ! -L $codex_light_profile ]] && ! cmp -s "${REPO_ROOT}/codex/light.config.toml" "$codex_light_profile"; then
-	echo "link: $codex_light_profile is a local profile; move it aside to use ${REPO_ROOT}/codex/light.config.toml" >&2
-else
-	ln -snfv "${REPO_ROOT}/codex/light.config.toml" "$codex_light_profile"
-fi
+place_unless_local "${REPO_ROOT}/codex/light.config.toml" "$HOME/.codex/light.config.toml" or-copy
 # codex/config.toml is the system config layer (/etc/codex/config.toml): Codex
 # never writes there, unlike ~/.codex/config.toml. /etc needs root, so only
 # verify the link here and print the one-time command instead of running sudo.
@@ -433,16 +612,6 @@ elif command -v jq >/dev/null 2>&1 && [[ -f "${AGENTS_DIR}/skill-policy.json" ]]
 	fi
 fi
 
-# ghostty config. macOS reads the Application Support path; on Linux ghostty
-# is XDG-only, so the same file is linked to ~/.config/ghostty/config.
-if [ "$(uname)" = Darwin ]; then
-	GHOSTTY_CONFIG_DIR="$HOME/Library/Application Support/com.mitchellh.ghostty"
-else
-	GHOSTTY_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/ghostty"
-fi
-mkdir -p "$GHOSTTY_CONFIG_DIR"
-ln -snfv "${REPO_ROOT}/ghostty/config" "$GHOSTTY_CONFIG_DIR/config"
-
 # Linux takes ghostty from apt, which links the host mesa and ships its own
 # desktop entry. Remove only the generated files from the old GL wrapper,
 # which leaked LD_LIBRARY_PATH into every shell.
@@ -460,10 +629,6 @@ if [ "$(uname)" != Darwin ]; then
 			rm -f "$HOME/.local/share/icons/hicolor/icon-theme.cache"
 	fi
 fi
-
-# herdr config (session state and logs stay unmanaged in ~/.config/herdr)
-mkdir -p "$HOME/.config/herdr"
-ln -snfv "${REPO_ROOT}/herdr/config.toml" "$HOME/.config/herdr/config.toml"
 
 # The list includes unset keys on first install. Skip keys unknown to this version.
 if command -v sheprd >/dev/null 2>&1; then
@@ -498,13 +663,7 @@ fi
 # symlinked gpui-mods itself. A real directory there holds the user's own
 # mods: report it and leave it.
 for config_dir in "$HOME/.config/herdr" "${XDG_CONFIG_HOME:-$HOME/.config}/sheprd"; do
-	mkdir -p "$config_dir"
-	mods_target="$config_dir/gpui-mods"
-	if [[ -e $mods_target && ! -L $mods_target ]]; then
-		echo "link: $mods_target is a local directory; move it aside to use ${REPO_ROOT}/herdr/gpui-mods" >&2
-	else
-		ln -snfv "${REPO_ROOT}/herdr/gpui-mods" "$mods_target"
-	fi
+	place_unless_local "${REPO_ROOT}/herdr/gpui-mods" "$config_dir/gpui-mods"
 done
 
 # herdr worktree-track plugin: follow same-named remote branches in new
@@ -525,12 +684,7 @@ fi
 # from the repository copy is the user's own profile: report it and leave it.
 for profile_source in "${REPO_ROOT}/herdr/agent-launcher"/*/prompt.md; do
 	profile_target="$HOME/.config/agent-launcher/agents/$(basename "$(dirname "$profile_source")")/prompt.md"
-	if [[ -e $profile_target && ! -L $profile_target ]] && ! cmp -s "$profile_source" "$profile_target"; then
-		echo "link: $profile_target is a local profile; move it aside to use $profile_source" >&2
-		continue
-	fi
-	mkdir -p "$(dirname "$profile_target")"
-	ln -snfv "$profile_source" "$profile_target"
+	place_unless_local "$profile_source" "$profile_target" or-copy
 done
 
 # One generated profile per authored skill, so the dispatch and "Review with
@@ -569,7 +723,7 @@ for skill in "${AGENTS_DIR}/skills"/*/; do
 	skill_name="${skill_name##*/}"
 	is_sheprd_profile_skill "$skill_name" || continue
 	target="$profiles_dir/$skill_name/prompt.md"
-	if [[ -e $target ]] && ! grep -qxF "$profile_marker" "$target"; then
+	if [[ -e $target || -L $target ]] && ! grep -qxF "$profile_marker" "$target" 2>/dev/null; then
 		echo "link: $target is a local profile; skill profile $skill_name not generated" >&2
 		continue
 	fi
@@ -604,31 +758,14 @@ done
 profile_count="$(find "$profiles_dir" -mindepth 2 -maxdepth 2 -name prompt.md | wc -l)"
 ((profile_count <= 32)) || echo "link: $((profile_count)) Sheprd profiles; Sheprd lists only the first 32 by name" >&2
 
-# OMP (Oh My Pi) agent config. Only user-authored files are managed; state
-# (agent.db with credentials, sessions, history, logs) stays unmanaged in
-# ~/.omp. Legacy ~/.pi is not linked: OMP does not read ~/.pi/agent/extensions.
-mkdir -p "$HOME/.omp/agent"
-ln -snfv "${OMP_DIR}/config.yml" "$HOME/.omp/agent/config.yml"
-ln -snfv "${OMP_DIR}/lsp.json" "$HOME/.omp/agent/lsp.json"
-ln -snfv "${OMP_DIR}/dap.json" "$HOME/.omp/agent/dap.json"
-ln -snfv "${OMP_DIR}/APPEND_SYSTEM.md" "$HOME/.omp/agent/APPEND_SYSTEM.md"
-ln -snfv "${OMP_DIR}/extensions" "$HOME/.omp/agent/extensions"
-ln -snfv "${OMP_DIR}/mcp.json" "$HOME/.omp/agent/mcp.json"
-ln -snfv "${OMP_DIR}/agents" "$HOME/.omp/agent/agents"
-
-# launchd agents: render (plists can't expand env vars, so @HOME@/@REPO_ROOT@
-# placeholders are substituted per machine), then reload enabled jobs so edits
-# take effect. Explicit launchd disablement is preserved. macOS-only — there is
-# no launchd on Linux and the scheduled jobs have no systemd equivalent here.
+# launchd agents, written above: reload enabled jobs so edits take effect.
+# Explicit launchd disablement is preserved. macOS-only — there is no launchd
+# on Linux and the scheduled jobs have no systemd equivalent here.
 if [ "$(uname)" = Darwin ]; then
-	mkdir -p "$HOME/Library/LaunchAgents"
 	launchd_domain="gui/$(id -u)"
 	disabled_services="$(launchctl print-disabled "$launchd_domain")"
 	for plist in "${REPO_ROOT}/launchd"/*.plist; do
 		target="$HOME/Library/LaunchAgents/$(basename "$plist")"
-		rm -f "$target" # may be a symlink from an older link run
-		sed -e "s|@HOME@|$HOME|g" -e "s|@REPO_ROOT@|$REPO_ROOT|g" "$plist" >"$target"
-		echo "rendered $target from $plist"
 		label="$(plutil -extract Label raw -o - "$target")"
 		# launchd does not create the log directory; a missing one fails the job.
 		log_path="$(plutil -extract StandardOutPath raw -o - "$target" 2>/dev/null || true)"

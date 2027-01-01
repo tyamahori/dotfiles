@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# != 2 || $(git rev-parse --is-shallow-repository) != false ]]; then
+  echo 'Expected base and head in a full checkout' >&2
+  exit 2
+fi
+for sha in "$@"; do
+  if [[ ! $sha =~ ^[0-9a-f]{40}$ || $(git cat-file -t "$sha") != commit ]]; then
+    echo 'Expected a full commit SHA' >&2
+    exit 2
+  fi
+done
+
+# Git skips merges with more than two parents in --remerge-diff mode.
+range="$1..$2"
+if ! octopus=$(git rev-list --min-parents=3 --max-count=1 "$range"); then
+  echo 'Could not enumerate PR history' >&2
+  exit 2
+fi
+if [[ -n $octopus ]]; then
+  echo "Cannot scan merge $octopus with three or more parents. Split it into two-parent merges." >&2
+  exit 2
+fi
+
+exec gitleaks git --log-opts="--remerge-diff $range" --redact --no-banner --verbose

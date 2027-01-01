@@ -15,10 +15,18 @@
 # release review), but the first failure's status becomes the exit status.
 
 here=$(dirname "$(realpath "$0")")
-# Desktop-only runs never update the global toolchain or publish Nix pins.
-if [[ ${1:-} == --ubuntu-desktop ]]; then
-	[[ $# == 1 ]] || exit 2
-	exec "$here/ubuntu-desktop" update
+# Dispatch before sourcing the job runner or setting up any tools.
+if (( $# )); then
+	if [[ $# == 1 && $1 == --ubuntu-desktop ]]; then
+		exec "$here/ubuntu-desktop" update
+	elif [[ $# == 1 && $1 == --check ]]; then
+		echo "Nix candidates only (not built or verified)."
+		echo "Not checked: Homebrew, desktop, Docker, toolchains, installers, global packages, plugins, skills and VMs."
+		cd "$here" || exit 1
+		exec env BUN_OPTIONS='' "$HOME/.bun/bin/bun" run --config=/dev/null --no-install --no-env-file ./nix-releases.ts --check
+	fi
+	echo "usage: update-tools [--check | --ubuntu-desktop]" >&2
+	exit 2
 fi
 repo=$(dirname "$here")
 # shellcheck source=scripts/update-jobs.sh
@@ -337,14 +345,7 @@ if [ -d "$hook_cache/agent-fail-fast" ]; then
 	find "$hook_cache/agent-fail-fast" -maxdepth 1 -type f -name '*.count' -mtime +7 -delete
 fi
 
-# herdr upgrades ship a new bundled agent skill; keep the local copy in sync
-if has herdr && herdr --skill >/dev/null 2>&1; then
-	mkdir -p "$HOME/.agents/skills/herdr"
-	herdr --skill >"$HOME/.agents/skills/herdr/SKILL.md"
-	echo "Regenerated ~/.agents/skills/herdr/SKILL.md from herdr --skill" >&2
-fi
-
-record_time "hook cleanup and herdr skill" "$((SECONDS - refresh_start))"
+record_time "hook cleanup" "$((SECONDS - refresh_start))"
 run "$here/skill-catalog"
 
 # When a tracked tool's installed version moved past the

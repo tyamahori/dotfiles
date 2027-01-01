@@ -774,6 +774,61 @@ modelRoles:
 
 マシン固有設定を作成または変更した後は、新しいシェルと新しい OMP プロセスを起動してください。
 
+### Mac と VM でスキルの表示が違うとき
+
+調べたいプロジェクトのルートで `~/dotfiles/scripts/agent-context` を実行します。
+Bun と OMP があれば、ログインせずに確認できます。結果は JSON です。
+
+`clients.omp` の `actual-isolated` は、一時 HOME で `omp render-system -p` を実行した結果です。
+ユーザー共通のスキルと OMP の配布対象プラグインから一覧用の情報だけを取り出し、共通設定、端末の `config.local.yml`、現在のディレクトリの `.omp/config.yml` からスキルの除外・手動指定とプロバイダー設定を反映します。
+`skills` は表示件数、`skillBytes` は一覧のバイト数、`bytes` はこの条件での出力全体のバイト数です。
+拡張、MCP、認証情報、プロジェクトの指示やスキルは複製しないので、普段のセッション全体の量とは異なります。
+
+普段の環境で件数とバイト数だけを測るには、レンダリング結果を保存せず `--stdin` に渡します。
+この場合は実際の設定や拡張を読み込むので、信頼できるプロジェクトで実行してください。
+
+```bash
+set -o pipefail
+OMP_OFFLINE=1 omp render-system -p | ~/dotfiles/scripts/agent-context --stdin
+```
+
+`actual-stdin` は標準入力の実測値です。スキル名は出力せず、配布方針との照合もしません。
+
+`issues` は [配布方針](../agents/skill-policy.json) と実効設定、表示結果の違いを示します。
+`disabled` と `manual` は一覧に出た除外対象と手動スキル、`missing` は載るはずの配布対象、`duplicates` は表示の重複です。
+`notIgnored`、`notManual`、`unexpectedlyHidden` は設定の違いです。プロジェクトで手動指定を解除した場合も表示されます。
+`unmanaged` は配布対象外の候補で、これだけでは異常と判定しません。`missing-client` は OMP が見つからない場合、`failed` は実行や結果の読み取りに失敗した場合です。
+
+Claude Code、Codex、Antigravity の実測には対応していません。
+`estimated` はユーザー設定を基に、共通指示とスキル名・説明のバイト数を合計した推定値です。Codex の追加指示も含めます。
+`clientFound` は実行ファイルの有無だけを示します。設定がなければ `unconfigured`、読めなければ `invalid-config` です。
+
+#### 外部スキルをオフラインで比べる
+
+Mac と VM で同じ版の dotfiles を使い、それぞれ次のコマンドで新しいファイルに保存します。
+
+```bash
+snapshot=$(mktemp)
+~/dotfiles/scripts/agent-context > "$snapshot"
+printf '%s\n' "$snapshot"
+```
+
+両方の JSON を手元に置き、次の例のファイル名を置き換えてください。
+ファイルを一つだけ指定すると、保存時の状態と今の端末を比べます。比較時は OMP を起動しません。
+
+```bash
+~/dotfiles/scripts/agent-context --compare mac.json vm.json
+~/dotfiles/scripts/agent-context --compare mac.json
+```
+
+`drift` に差のある項目が並びます。`source` は配布元、`version` はコミットや版、`lockHash` はインストール記録のハッシュ、`hash` は手元の `SKILL.md` の SHA-256 です。
+配布元や版もハッシュに変換し、分からない値は `null` にします。両方が `null` でも一致の証明にはなりません。
+`mismatched` は導入宣言と配布元が異なるか、手元で確認できなかったスキルです。
+プロンプトや設定の本文、パスは表示しません。リポジトリで管理していない名前もハッシュで示します。
+
+終了コードは指摘なしなら `0`、OMP の診断失敗、方針違反、配布元の不一致、比較での差があれば `1` です。
+引数や入力ファイルに問題がある場合は `2` です。
+
 ### Claude のチーム用と個人用のアカウントを併用する
 
 既定プロファイルで `/login` → Anthropic を 2 回実行し、ブラウザの同意画面でそれぞれチームの組織と個人の組織を選びます。

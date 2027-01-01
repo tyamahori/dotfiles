@@ -1,8 +1,9 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import doneGate from "../omp/extensions/done-gate";
+import { type Contract, unmet } from "./done-contract.ts";
 
 const cli = resolve(import.meta.dir, "done-contract");
 const dir = mkdtempSync(join(tmpdir(), "done-contract-"));
@@ -177,12 +178,80 @@ test("a changed file outside the scope blocks until it is reverted or declared w
   expect(p.run("status").out).toContain("amended: added scope README.md — user asked for a README line");
 });
 
+test("completion reports every unmet check and scope violation together", () => {
+  const root = mkdtempSync(join(dir, "matrix-"));
+  for (const [path, text, seconds] of [
+    ["old", "proof", 99],
+    ["empty", "", 101],
+    ["fresh", "proof", 100],
+  ] as const) {
+    writeFileSync(join(root, path), text);
+    utimesSync(join(root, path), seconds, seconds);
+  }
+  const stale = "c1 passed before the latest edits: build";
+  const failed = "c2 failed (exit 1): test";
+  const missing = (path: string) => [`c3 evidence missing or older than the contract: ${path}`];
+  // Expected reasons come from the completion rules in docs/done-contract.md.
+  for (const [state, status, commands] of [
+    ["now", "pass", []],
+    ["before", "pass", [stale]],
+    ["now", "pending", ["c2 not run: test"]],
+    ["before", "pending", [stale, "c2 not run: test"]],
+    ["now", "fail", [failed]],
+    ["before", "fail", [stale, failed]],
+  ] as const) {
+    for (const [path, evidence] of [
+      ["fresh", []],
+      ["missing", missing("missing")],
+      ["old", missing("old")],
+      ["empty", missing("empty")],
+    ] as const) {
+      for (const [scope, violations] of [
+        [[], []],
+        [["src/**", "README"], []],
+        [["src/**"], ["outside the declared scope: README"]],
+      ] as const) {
+        const contract: Contract = {
+          version: 1,
+          id: "dc-00000000",
+          goal: "ship",
+          base: "HEAD",
+          amendments: [],
+          createdAt: new Date(100_000).toISOString(),
+          preexisting: ["notes"],
+          scope: [...scope],
+          checks: [
+            { id: "c1", kind: "cmd", run: "build", status: "pass", state },
+            {
+              id: "c2",
+              kind: "cmd",
+              run: "test",
+              status,
+              exit: status === "fail" ? 1 : undefined,
+              state: status === "pending" ? undefined : "now",
+            },
+            { id: "c3", kind: "evidence", path },
+          ],
+        };
+        const reasons = unmet(root, contract, { state: "now", changed: ["src/app", "notes", "README"] });
+        expect(reasons, JSON.stringify({ state, status, path, scope })).toEqual([
+          ...commands,
+          ...evidence,
+          ...violations,
+        ]);
+      }
+    }
+  }
+});
+
 test("park lets exactly one stop through, to ask the user", () => {
   const p = project("park");
   p.run("new", "--goal", "g", "--check", "false");
   expect(p.run("park").status).toBe(2);
   expect(p.run("park", "--why", "which API version?").status).toBe(0);
+  expect(p.run("close").status).toBe(2);
   expect(p.stop()).toBeUndefined();
+  expect(p.run("close").status).toBe(2);
   expect(p.stop()?.decision).toBe("block");
 });
 

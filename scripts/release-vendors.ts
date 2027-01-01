@@ -66,7 +66,7 @@ function googleDirectory(platform: Platform, arch: string): string {
   return arch === "x64" ? "linux" : "linux_arm64";
 }
 
-export async function google(platform: Platform, current: Pin, arch = "arm64"): Promise<Pin> {
+export async function googleMetadata(platform: Platform, arch: string) {
   const manifest = object(
     await json<unknown>(
       "https://raw.githubusercontent.com/we-the-rebel-alliance/gws-plugin/master/native/provenance.json",
@@ -78,7 +78,11 @@ export async function google(platform: Platform, current: Pin, arch = "arm64"): 
   const url = `https://dl.google.com/workspace-cli/${googleDirectory(platform, arch)}/gwscli`;
   if (target.os !== platform || target.cpu !== arch || download.url !== url)
     throw new Error("Unexpected Google provenance target");
-  const hash = sha256(download.sha256);
+  return { version: ver, hash: sha256(download.sha256), url };
+}
+
+export async function google(platform: Platform, current: Pin, arch = "arm64"): Promise<Pin> {
+  const { version: ver, hash, url } = await googleMetadata(platform, arch);
   if (platform === "darwin" && versions.compare(ver, current.version) > 0) {
     const data = await bytes(url, maxPackage);
     if (digest(data) !== hash) throw new Error("Google binary does not match provenance");
@@ -97,7 +101,7 @@ export async function google(platform: Platform, current: Pin, arch = "arm64"): 
   return { version: ver, hash };
 }
 
-async function cask(name: "session-manager-plugin" | "sonarqube-cli"): Promise<{ version: string; hash: string }> {
+export async function cask(name: "session-manager-plugin" | "sonarqube-cli"): Promise<Pin> {
   const data = object(await json<unknown>(`https://formulae.brew.sh/api/cask/${name}.json`));
   const ver = version(data.version);
   const expected =

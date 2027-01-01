@@ -43,8 +43,12 @@ function modulePaths(data: unknown, version: string, cache: string): { zip: stri
   return { zip: cachePath(data.Zip, cache), dir: cachePath(data.Dir, cache) };
 }
 
+export async function goplsVersion() {
+  return stableVersion(await json<unknown>(`https://proxy.golang.org/${moduleName}/@latest`));
+}
+
 export async function goplsRelease(current: Pin): Promise<Pin & { vendorHash?: string }> {
-  const version = stableVersion(await json<unknown>(`https://proxy.golang.org/${moduleName}/@latest`));
+  const version = await goplsVersion();
   if (versions.compare(version, current.version) <= 0) return current;
 
   const dir = await mkdtemp(join(tmpdir(), "gopls-release-"));

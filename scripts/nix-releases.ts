@@ -17,8 +17,12 @@ import { developerRelease } from "./developer-releases";
 import { gitRelease } from "./git-releases";
 import { verifyGitSource } from "./git-signatures";
 import { verifyGitTransport } from "./git-transport";
+import { goplsVersion } from "./gopls-release";
 import { releaseFeed } from "./release-feeds";
-import { type Pin, type Platform, nixpkgsAuthConfig, stable, versions, withGitHubAuth } from "./release-http";
+import { type Pin, type Platform, json, nixpkgsAuthConfig, stable, versions, withGitHubAuth } from "./release-http";
+import { cask, googleMetadata } from "./release-vendors";
+
+const groups = ["git", "runtimes", "developer", "cli", "mac-tools"];
 
 const features = ["--extra-experimental-features", "nix-command flakes"];
 type Pins = Record<string, Pin>;
@@ -69,21 +73,26 @@ function serialize(pins: Pins) {
   return `{\n${lines.join(",\n")}\n}\n`;
 }
 
+function upstream(project: Project, dir: string, name: string, current: Pin) {
+  if (dir === "git") return gitRelease(name);
+  if (dir === "developer") return developerRelease(name, project, current);
+  return releaseFeed(name, project.platform, current);
+}
+
+function newer(dir: string, name: string, current: Pin, pin: Pin) {
+  if (!stable(pin.version)) throw new Error(`${name}: invalid stable version`);
+  const order = versions.compare(pin.version, current.version);
+  if (dir === "git" && order < 0) throw new Error(`${name}: upstream is older than ${current.version}`);
+  if (!order && pin.hash !== current.hash) throw new Error(`${name}: checksum changed for ${current.version}`);
+  return order > 0;
+}
+
 async function prepare(stage: string, project: Project, dir: string, path: string) {
   const pins: Pins = JSON.parse(readFileSync(path, "utf8"));
   const updates = await Promise.all(
     Object.entries(pins).map(async ([name, current]) => {
-      const pin =
-        dir === "git"
-          ? await gitRelease(name)
-          : dir === "developer"
-            ? await developerRelease(name, project, current)
-            : await releaseFeed(name, project.platform, current);
-      if (!stable(pin.version)) throw new Error(`${name}: invalid stable version`);
-      const order = versions.compare(pin.version, current.version);
-      if (dir === "git" && order < 0) throw new Error(`${name}: upstream is older than ${current.version}`);
-      if (!order && pin.hash !== current.hash) throw new Error(`${name}: checksum changed for ${current.version}`);
-      return order > 0 ? { name, pin } : undefined;
+      const pin = await upstream(project, dir, name, current);
+      return newer(dir, name, current, pin) ? { name, pin } : undefined;
     }),
   );
   const selected = updates.filter((update) => update !== undefined);
@@ -130,11 +139,10 @@ function probe(output: string, name: string, pins: Pins, home: string) {
   return [command, realpathSync(exe)] as const;
 }
 
-// These groups can advance from nixpkgs alone, without an upstream pin change.
-function refreshRecipe(stage: string, dir: string) {
-  if (dir === "git") return refreshInput(stage, "gitPkgs");
-  if (dir === "mac-tools") return refreshInput(stage, "macPkgs");
-  return false;
+function recipeInput(dir: string, changed: boolean) {
+  if (dir === "git") return "gitPkgs";
+  if (dir === "mac-tools") return "macPkgs";
+  if (dir === "runtimes" && changed) return "runtimesPkgs";
 }
 
 async function verifyGroup(stage: string, home: string, project: Project, dir: string) {
@@ -146,9 +154,9 @@ async function verifyGroup(stage: string, home: string, project: Project, dir: s
   const original = readFileSync(path);
   try {
     const { pins, changed } = await prepare(stage, project, dir, path);
-    const recipeChanged = refreshRecipe(stage, dir);
+    const input = recipeInput(dir, changed);
+    const recipeChanged = input && refreshInput(stage, input);
     if (!changed && !recipeChanged) return [];
-    if (dir === "runtimes") refreshInput(stage, "runtimesPkgs");
     const output = build(stage, dir === "mac-tools" ? "tools" : dir);
     if (dir === "git") {
       const git = probe(output, "git", pins, home);
@@ -320,7 +328,7 @@ function refreshInput(stage: string, input: string) {
 
 async function verifyGroups(stage: string, home: string, project: Project, errors: Error[]) {
   const binaries = new Map<string, string>();
-  for (const dir of ["git", "runtimes", "developer", "cli", "mac-tools"]) {
+  for (const dir of groups) {
     try {
       const verified = await verifyGroup(stage, home, project, dir);
       for (const [command, path] of verified) binaries.set(command, path);
@@ -361,16 +369,108 @@ export async function updateReleases(project: Project) {
   }
 }
 
+// Stop before Go vendoring, binary downloads and signature checks.
+async function candidateVersion(project: Project, dir: string, name: string, current: Pin) {
+  if (name === "gopls" || (name === "session-manager-plugin" && project.platform === "linux")) {
+    const version = name === "gopls" ? await goplsVersion() : (await cask(name)).version;
+    return versions.compare(version, current.version) > 0 ? version : current.version;
+  }
+  const pin =
+    name === "gwscli"
+      ? await googleMetadata(project.platform, project.arch)
+      : await upstream(project, dir, name, current);
+  return newer(dir, name, current, pin) ? pin.version : current.version;
+}
+
+async function checkPins(project: Project, dir: string, pins: Pins) {
+  const results = await Promise.all(
+    Object.entries(pins).map(async ([name, current]) => {
+      try {
+        if (!stable(current.version)) throw new Error("invalid current pin");
+        const candidate = await candidateVersion(project, dir, name, current);
+        return { name, current, candidate };
+      } catch (error) {
+        // Feed diagnostics can include untrusted release tags and URLs.
+        const reason =
+          error instanceof Error ? error.message.slice(0, 300).replace(/[^\x20-\x7e]/g, "?") : "unknown error";
+        return { name, current, reason };
+      }
+    }),
+  );
+  for (const { name, current, candidate, reason } of results) {
+    if (candidate) console.log(`${dir}/${name}: ${current.version} -> ${candidate}`);
+    else {
+      console.error(`${dir}/${name}: release check failed: ${reason}`);
+      process.exitCode = 1;
+    }
+  }
+  return results.some(({ current, candidate }) => candidate && candidate !== current.version);
+}
+
+async function nixpkgsTip() {
+  // All automatically refreshed inputs follow the same branch. Reading its tip
+  // avoids evaluating fetched flakes or populating the user's Nix store.
+  const { sha, commit } = await json<{ sha: string; commit: { committer: { date: string } } }>(
+    "https://api.github.com/repos/NixOS/nixpkgs/commits/nixpkgs-unstable",
+  );
+  const date = commit?.committer?.date;
+  if (typeof sha !== "string" || !/^[a-f0-9]{40}$/.test(sha) || typeof date !== "string")
+    throw new Error("Invalid nixpkgs revision");
+  const timestamp = Date.parse(date) / 1000;
+  if (!Number.isSafeInteger(timestamp)) throw new Error("Invalid nixpkgs commit date");
+  return { sha, timestamp };
+}
+
+async function checkInputs(lock: string, selected: Set<string>) {
+  const { sha, timestamp } = await nixpkgsTip();
+  type Input = {
+    original: { owner: string; repo: string; ref: string };
+    locked: { rev: string; lastModified: number };
+  };
+  const { nodes }: { nodes: Record<string, Input> } = JSON.parse(lock);
+  for (const input of selected) {
+    const { original, locked } = nodes[input];
+    if (original.owner !== "NixOS" || original.repo !== "nixpkgs" || original.ref !== "nixpkgs-unstable")
+      throw new Error(`Unexpected source for ${input}`);
+    if (!Number.isSafeInteger(locked.lastModified) || !/^[a-f0-9]{40}$/.test(locked.rev))
+      throw new Error(`Invalid lock for ${input}`);
+    const candidate = timestamp > locked.lastModified ? sha : locked.rev;
+    console.log(`input/${input}: ${locked.rev} -> ${candidate}`);
+  }
+}
+
+async function checkReleases(project: Project) {
+  const stage = files(project.root);
+  const inputs = new Set(["nixpkgs"]);
+  for (const dir of groups) {
+    const file = pinFile(dir, project);
+    if (!file) continue;
+    const text = stage.get(join(dir, file));
+    if (!text) throw new Error(`Missing ${dir}/${file}`);
+    const changed = await checkPins(project, dir, JSON.parse(text));
+    const input = recipeInput(dir, changed);
+    if (input) inputs.add(input);
+  }
+  const lock = stage.get("flake.lock");
+  if (!lock) throw new Error("Missing Nix input lock");
+  await checkInputs(lock, inputs);
+  console.log("Other Nix inputs are not refreshed by this update.");
+}
+
 if (import.meta.main) {
   const platform = process.platform;
   if (platform !== "linux" && platform !== "darwin") throw new Error(`Unknown platform: ${platform}`);
   const home = process.env.HOME;
   if (!home) throw new Error("HOME is not set");
-  await updateReleases({
+  const project: Project = {
     root: resolve(import.meta.dir, "../nix"),
     profile: join(home, ".local/state/nix/profiles/dotfiles"),
-    snapshot: process.argv[2] || undefined,
     platform,
     arch: process.arch,
-  });
+  };
+  const arg = process.argv[2];
+  if (process.argv.length > 3 || (arg?.startsWith("-") && arg !== "--check"))
+    throw new Error("usage: nix-releases.ts [--check | snapshot]");
+  if (arg === "--check") await checkReleases(project);
+  else await updateReleases({ ...project, snapshot: arg || undefined });
 }

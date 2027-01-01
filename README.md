@@ -7,8 +7,14 @@ Both use `./scripts/setup`. OrbStack is optional; see [OrbStack VM](#orbstack-vm
 
 ## Setup
 
-Run as your normal user, not with `sudo`. Back up any existing dotfiles first:
-`scripts/link` replaces files such as `~/.gitconfig` and `~/.zshrc` with symlinks.
+Run as your normal user, not with `sudo`. `scripts/link` puts symlinks at paths
+such as `~/.gitconfig` and `~/.zshrc`. If one of them already holds a regular file
+(even one identical to the repository copy), a directory or a symlink to somewhere
+else (dangling ones included), it lists all such paths and exits
+before changing anything. Move them aside, then rerun `./scripts/link` or
+`./scripts/setup`. Merge anything you still need into the repository or a
+machine-local file. To rebuild a machine you already had, start with
+[Recovering a machine](docs/maintenance.md#recovering-a-machine).
 
 On a fresh Mac, run `xcode-select --install` before cloning; the clone needs
 the Command Line Tools' `git`. The Brewfile's `mas` entries are commented out;
@@ -49,7 +55,7 @@ native module linked against Nix glibc.
 3. `scripts/apps` — macOS: install the repository Brewfile; Linux: install Claude Code from Anthropic's signed native release manifest (latest channel), Docker CE from Docker's signed apt repository (asks for sudo and adds you to the `docker` group), Codex with npm, Antigravity CLI (`agy`), Grok CLI (`grok`) and Kiro CLI (`kiro-cli`) from checksum-pinned Linux releases, OMP with its upstream installer, and `ax` from its upstream release binary. It stops if the Docker snap is installed: remove it first with `sudo snap remove --purge docker` (this deletes the snap's images and volumes), because its AppArmor profile can block dockerd's DNS lookups so every pull fails
 4. `scripts/cli-setup` installs the [upstream CLIs](docs/package-layering.md) on macOS. On both platforms, `scripts/blood-tools-setup` installs standalone Blood tools, [`scripts/blood-setup`](#blood) installs the compiler and builds ctxdu, and `scripts/pi-setup` installs Pi with Bun
 5. `scripts/python` — install the latest CPython via `uv`, register it as the global `python` / `python3`, and install or upgrade the debugpy and Strix CLI tools
-6. `scripts/link` — local placement only: create the stable `~/dotfiles` alias, symlink dotfiles, shared instructions, runtime adapters, and OMP configuration, set this repo's `core.hooksPath`, and load launchd jobs (macOS). It also writes files derived from what is installed: the herdr skill and agent-state hook scripts (from the `herdr` binary), and the Codex `skills.config` entries; on Linux it removes the Ghostty GL wrapper and desktop entry that older links generated. It never touches the network, so it is safe to rerun after any pull
+6. `scripts/link` — local placement only: create the stable `~/dotfiles` alias, symlink dotfiles, shared instructions, runtime adapters, and OMP configuration, set this repo's `core.hooksPath`, and load launchd jobs (macOS). It also writes files derived from what is installed: the herdr skill and agent-state hook scripts (from the `herdr` binary), and the Codex `skills.config` entries; on Linux it removes the Ghostty GL wrapper and desktop entry that older links generated. It never touches the network, so it is safe to rerun after any pull: it replaces only its own links, including those left by a moved clone. Anything else at a required path stops the run before the first change. The files it writes (the herdr skill and hook scripts, and the launchd plists) are updated only when their contents match what it would write now, what the herdr in the active Nix profile writes, or its own copy of the last output in `~/.local/state/dotfiles/link`. An edited or unrecognized file there, or a symlink anywhere on the path below your home directory, stops the run the same way; move it aside and rerun to get a fresh one. Links that older versions made to the plist templates are replaced without following them. At optional paths (skills, the Codex `light` profile, Sheprd mods and profiles, the Antigravity plugin, and items shared between Claude profiles) it keeps what is there, prints a warning and continues; only a copy identical to the repository's `light` profile, Sheprd profile or Antigravity `skills.json` is replaced by a link
 7. `scripts/agent-tools` — refresh the bundled [Sentry CLI](#sentry-cli-macos) and Google Workspace CLI skills on macOS and install missing Playwright tooling, Plannotator, OpenHack, the `global_skills` set, and the Codex ponytail plugin
 8. `scripts/omp-plugins` — install the declared OMP plugin set (`omp plugin install`)
 
@@ -337,10 +343,14 @@ This repository's CI (`.github/workflows/ci.yml`) also runs three of these
 scanners over the whole repository, with no baseline: `semgrep-quality-gate`
 (`.semgrep.yaml` plus the Compose security rules, on files Git does not
 ignore), gitleaks on the tree committed at `HEAD` (ignored or generated files
-and older history are not scanned), and `zizmor --offline` on the workflows,
+are not scanned), and `zizmor --offline` on the workflows,
 alongside Biome formatting, oxlint correctness, dclint and canonical Compose
 checks, JSON formatting, shellcheck (including sourced `# shellcheck shell=`
 libraries), and the Bun and Python skill test suites.
+On pull requests gitleaks also scans commits in `base..head`, including
+two-parent merge resolutions, so deleting a secret in a later commit still
+fails the check. CI rejects merges with three or more parents in that range.
+Split them into two-parent merges so Git can show each resolution.
 Any finding, tool error, or missing scanner fails the job. Release-downloaded
 linters use `nix/ci-pins.json` or the developer module's Linux x86-64
 pins (`scripts/ci-pins.test.ts` guards against drift); semgrep uses the
@@ -682,7 +692,8 @@ When a globally installed skill moves into `agents/skills/`, drop it from
 match the vendored skill, `scripts/link` removes that entry and moves the
 old directory to `~/.agents/skill-backup.XXXXXXXX/<name>` before linking.
 It prints the backup path so you can recover local edits. Otherwise it
-leaves existing directories and files in place and prints a warning.
+leaves existing directories, files and links to other places alone and prints a warning.
+Links that the skills installer made to `~/.agents/skills` are replaced.
 Move a conflicting skill aside and rerun `scripts/link` to use the repo copy.
 
 The global set includes all nine skills from `usestrix/strix` for security
@@ -1266,6 +1277,8 @@ Nix build succeeds on aarch64-linux and x86_64-linux.
 Step-by-step execution order for `update-tools`, `./scripts/sync`, and
 `update-my-dotfiles` (including Ubuntu desktop/Docker updates, parallel steps,
 and PATH-shadow reporting) is in [`docs/maintenance.md`](docs/maintenance.md).
+What Git does not hold, and the order to rebuild a Mac, an Ubuntu machine or a
+`devvm` VM, is in [Recovering a machine](docs/maintenance.md#recovering-a-machine).
 
 ## Optional / Manual steps
 

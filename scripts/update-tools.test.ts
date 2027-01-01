@@ -222,6 +222,25 @@ test("when the Terminal window restarts before update-tools checks again, brew c
   expect(cleanups.length).toBe(1);
 });
 
+test("a failed omp-apply leaves the Herdr skill symlink and its target intact", () => {
+  const { home, bin, run } = sandbox();
+  const dir = join(home, ".agents/skills/herdr");
+  const skill = join(dir, "SKILL.md");
+  const target = join(home, "user-skill.md");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(target, "local edits");
+  symlinkSync(target, skill);
+  stub(join(bin, "herdr"), "[[ $1 == --skill ]] || exit 2; echo bundled");
+  copyFileSync(resolve(import.meta.dir, "omp-apply"), join(home, "scripts/omp-apply"));
+  stub(join(home, "scripts/omp-plugins"), "exit 0");
+  stub(join(home, "scripts/link"), "exit 7");
+
+  const result = run("Darwin", "none");
+  expect(result.exitCode, result.stderr.toString()).toBe(7);
+  expect(realpathSync(skill)).toBe(realpathSync(target));
+  expect(readFileSync(target, "utf8")).toBe("local edits");
+});
+
 test("hook state older than a week is removed and newer state is kept", () => {
   const { home, run } = sandbox();
   const cache = join(home, ".cache");
@@ -471,6 +490,114 @@ test("interactive GNOME updates an enrolled desktop once and continues after its
   expect(await interactive("Linux", session)).toBe(8);
   expect(readFileSync(join(home, "desktop"), "utf8")).toBe("update\n");
   expect(existsSync(join(home, "applied"))).toBe(true);
+});
+
+function previewSandbox() {
+  const { home, bin } = sandbox();
+  const scripts = join(home, "scripts");
+  stub(join(scripts, "update-jobs.sh"), 'touch "$HOME/updated"; exit 9');
+  stub(join(scripts, "ubuntu-desktop"), 'touch "$HOME/updated"; exit 9');
+  for (const name of ["nix", "go", "git", "gh", "gpg", "orb", "brew"])
+    stub(join(bin, name), 'echo "$0" >> "$HOME/updated"; exit 9');
+  return {
+    home,
+    scripts,
+    run: (...args: string[]) =>
+      Bun.spawnSync(["/bin/bash", join(scripts, "update-tools"), ...args], {
+        env: { HOME: home, TMPDIR: home, PATH: `${bin}:${systemPath}`, BUN: process.execPath },
+        timeout: 3000,
+      }),
+  };
+}
+
+test("a typo, extra argument or mixed modes cannot start any update", () => {
+  const { home, run } = previewSandbox();
+  stub(join(home, ".bun/bin/bun"), 'touch "$HOME/updated"; exit 9');
+  for (const args of [["--chek"], [""], ["check"], ["--check", "extra"], ["--ubuntu-desktop", "--check"]]) {
+    expect(run(...args).exitCode).toBe(2);
+  }
+  expect(existsSync(join(home, "updated"))).toBe(false);
+});
+
+function previewSources(home: string, scripts: string) {
+  copyFileSync(join(import.meta.dir, "nix-releases.ts"), join(scripts, "nix-releases.ts"));
+  for (const module of [
+    "developer-releases",
+    "git-releases",
+    "git-signatures",
+    "git-transport",
+    "gopls-release",
+    "release-feeds",
+    "release-http",
+    "release-vendors",
+    "runtime-releases",
+  ])
+    symlinkSync(join(import.meta.dir, `${module}.ts`), join(scripts, `${module}.ts`));
+  stub(join(home, ".bun/bin/bun"), 'exec "$BUN" run --preload "$HOME/feeds.ts" "${@:2}"');
+  writeFileSync(
+    join(home, "feeds.ts"),
+    `import { readFileSync } from "node:fs";
+const feeds = JSON.parse(readFileSync(process.env.HOME + "/responses.json", "utf8"));
+globalThis.fetch = async (url) => Object.hasOwn(feeds, url) ? Response.json(feeds[url]) : new Response(null, {status: 503});`,
+  );
+  const root = join(home, "nix");
+  const current = { version: "1.0.0", hash: "sha256-old" };
+  const host = (process.arch === "arm64" ? "aarch64" : "x86_64") + "-" + process.platform;
+  const pins = {
+    "git/pins.json": { curl: current },
+    [`runtimes/${host}.json`]: { gopls: current },
+    [`developer/${host}.json`]: {},
+    [`cli/${process.platform}.json`]: {},
+    "mac-tools/darwin.json": {},
+  };
+  for (const [path, data] of Object.entries(pins)) {
+    mkdirSync(join(root, path.split("/")[0]), { recursive: true });
+    writeFileSync(join(root, path), JSON.stringify(data));
+  }
+  const original = { owner: "NixOS", repo: "nixpkgs", ref: "nixpkgs-unstable" };
+  const input = { original, locked: { rev: "a".repeat(40), lastModified: 1 } };
+  const lock = JSON.stringify({ nodes: { nixpkgs: input, gitPkgs: input, runtimesPkgs: input, macPkgs: input } });
+  writeFileSync(join(root, "flake.lock"), lock);
+  return { root, lock, pins };
+}
+
+test.each(["candidate", "feed failure", "invalid revision"])("--check: %s never applies changes", (scenario) => {
+  const { home, scripts, run } = previewSandbox();
+  const { root, lock, pins } = previewSources(home, scripts);
+  const sha = scenario === "invalid revision" ? "$(touch updated)" : "b".repeat(40);
+  const feeds = {
+    "https://api.github.com/repos/NixOS/nixpkgs/commits/nixpkgs-unstable": {
+      sha,
+      commit: { committer: { date: "2026-01-01T00:00:00Z" } },
+    },
+    "https://api.github.com/repos/curl/curl/releases/latest": {
+      tag_name: "curl-1_1_0",
+      draft: false,
+      prerelease: false,
+      assets: [{ name: "curl-1.1.0.tar.xz", digest: `sha256:${"11".repeat(32)}` }],
+    },
+    "https://proxy.golang.org/golang.org/x/tools/gopls/@latest": { Version: "v1.2.0" },
+  };
+  if (scenario === "feed failure")
+    Reflect.deleteProperty(feeds, "https://api.github.com/repos/curl/curl/releases/latest");
+  writeFileSync(join(home, "responses.json"), JSON.stringify(feeds));
+  const result = run("--check");
+  const output = result.stdout.toString();
+  expect(result.exitCode, result.stderr.toString()).toBe(scenario === "candidate" ? 0 : 1);
+  expect(output).toContain("Not checked: Homebrew");
+  expect(output).toContain("runtimes/gopls: 1.0.0 -> 1.2.0");
+  if (scenario === "feed failure") expect(result.stderr.toString()).toMatch(/git\/curl: .*HTTP 503/);
+  else expect(output).toContain("git/curl: 1.0.0 -> 1.1.0");
+  if (scenario === "invalid revision") expect(result.stderr.toString()).toContain("Invalid nixpkgs revision");
+  else {
+    for (const name of ["nixpkgs", "gitPkgs", "runtimesPkgs"])
+      expect(output).toContain(`input/${name}: ${"a".repeat(40)} -> ${sha}`);
+  }
+  expect(readFileSync(join(root, "flake.lock"), "utf8")).toBe(lock);
+  for (const [path, data] of Object.entries(pins))
+    expect(JSON.parse(readFileSync(join(root, path), "utf8"))).toEqual(data);
+  expect(existsSync(join(home, ".local/state"))).toBe(false);
+  expect(existsSync(join(home, "updated"))).toBe(false);
 });
 
 test("desktop updates return their own failure without starting a global update", () => {
