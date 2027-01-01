@@ -1,4 +1,4 @@
-import { realpathSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import ruleTable from "../agents/command-rules.json";
@@ -41,7 +41,7 @@ type CommandMatch = {
 
 type Rule = {
   id: string;
-  matcher: "command" | "curl-web-fetch" | "git-commit-subject-only" | "search-allowlist";
+  matcher: "command" | "biome-directory" | "curl-web-fetch" | "git-commit-subject-only" | "search-allowlist";
   commands: CommandMatch[];
   excludeAfterPipe?: boolean;
   clients: Client[];
@@ -302,7 +302,7 @@ export function segments(command: string): Segment[] {
 // `S=<scratch>; grep e $S/x` are judged by the path the shell reads: the
 // directory set by `cd`, and variables assigned literal values. Whenever the
 // state is uncertain, operands get only the literal check.
-type PathContext = { cwd?: string; vars: Map<string, string> };
+type PathContext = { cwd?: string; uncertain?: boolean; vars: Map<string, string> };
 const LITERAL_ONLY: PathContext = { vars: new Map() };
 // Words that can move the shell somewhere this scanner does not follow.
 const DIRECTORY_CHANGERS = new Set(["cd", "pushd", "popd", "builtin", "command", "eval", "source", ".", "exec"]);
@@ -344,9 +344,8 @@ function bindVariable(assignment: string, vars: Map<string, string>): void {
   else vars.set(name, value);
 }
 
-// `lost`: an earlier `cd` may or may not have run, so a relative target has
-// no known base. Bare relative targets are never followed: CDPATH may send
-// them elsewhere.
+// A bare relative cd may use CDPATH. Keep its local candidate for directory
+// denials, but never grant a scratch exemption on that assumption.
 function followDirectory(
   words: string[],
   state: { cwd?: string; lost: boolean },
@@ -354,9 +353,9 @@ function followDirectory(
   reliable: boolean,
 ): void {
   const target = reliable && words[0] === "cd" && words.length === 2 ? expandVariables(words[1], vars) : undefined;
-  if (target !== undefined && (/^(?:\/|~\/|~$)/.test(target) || (!state.lost && target.startsWith("./")))) {
+  if (target && !target.startsWith("-")) {
     state.cwd = joinPath(state.cwd, target);
-    state.lost = false;
+    state.lost = !/^(?:\/|~\/|~$)/.test(target) && (state.lost || !target.startsWith("./"));
   } else if (words.some((word) => DIRECTORY_CHANGERS.has(word))) {
     state.cwd = undefined;
     state.lost = true;
@@ -372,18 +371,16 @@ function pathContexts(command: string, parsed: Segment[]): PathContext[] {
   const vars = new Map<string, string>();
   let previous: Operator | undefined;
   return parsed.map(({ words, followsPipe, separator }) => {
-    const context = { cwd: state.cwd, vars: new Map(vars) };
+    const context = { cwd: state.cwd, uncertain: state.lost, vars: new Map(vars) };
     // A pipeline member or `&` job runs in a subshell: nothing it sets survives.
     const inSubshell = followsPipe || separator === "|" || separator === "|&" || separator === "&";
     // After `||` a segment may be skipped; after `&&` a skipped `cd` also
     // skips everything chained to it, but a skipped assignment does not.
     trackVariables(words, vars, !inSubshell && !quoted && LIST_STARTS.has(previous));
     followDirectory(words, state, vars, !inSubshell && previous !== "||");
-    // Only `&&` guarantees that a `cd` before it ran.
-    if (state.cwd !== undefined && separator !== "&&") {
-      state.cwd = undefined;
-      state.lost = true;
-    }
+    // After `;` or a newline, cd may have failed. Keep both candidates for
+    // directory denials, but only `&&` can justify a scratch exemption.
+    if (state.cwd !== undefined && separator !== "&&") state.lost = true;
     previous = separator;
     return context;
   });
@@ -403,7 +400,8 @@ function operandsMatch(args: string[], match: CompiledMatch, context: PathContex
     operands.length > 0 &&
     operands.every((word) => {
       const expanded = expandVariables(word, context.vars);
-      return pattern.test(word) || (expanded !== undefined && pattern.test(joinPath(context.cwd, expanded)));
+      const cwd = context.uncertain ? undefined : context.cwd;
+      return pattern.test(word) || (expanded !== undefined && pattern.test(joinPath(cwd, expanded)));
     })
   );
 }
@@ -582,8 +580,45 @@ function globMatchesSample(word: string, samples: string[] | undefined): boolean
   return samples.some((name) => glob.match(name));
 }
 
+function isDirectoryTarget(base: string, path: string): boolean {
+  if (/(?:^|\/)\.{1,2}$|\/$/.test(path)) return true;
+  // Preserve symlink/.. traversal for stat rather than normalizing it away.
+  const target = joinPath(base, path).replace(/^~(?=\/|$)/, homedir);
+  try {
+    return statSync(target, { throwIfNoEntry: false })?.isDirectory() ?? false;
+  } catch {
+    // Refuse inaccessible paths and symlink loops without exposing their names.
+    return true;
+  }
+}
+
+function directoryOperand(word: string, context: PathContext, base: string): boolean {
+  const path = expandVariables(word, context.vars) ?? word;
+  if (isDirectoryTarget(base, joinPath(context.cwd, path))) return true;
+  return context.uncertain === true && isDirectoryTarget(base, path);
+}
+
+function isBiomeSubcommand(args: string[], index: number): boolean {
+  if (index === 0) return /^[a-z-]+$/.test(args[0]);
+  return args[0] === "migrate" && /^(?:eslint|prettier)$/.test(args[index]);
+}
+
+function biomeDirectory(args: string[], context: PathContext, base: string, valueFlags?: RegExp): boolean {
+  let options = true;
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i];
+    if (options && word.startsWith("-")) {
+      if (word === "--") options = false;
+      else if (valueFlags?.test(word)) i++;
+      continue;
+    }
+    if (!isBiomeSubcommand(args, i) && directoryOperand(word, context, base)) return true;
+  }
+  return false;
+}
+
 /** Returns the client-specific denial reason, or undefined when the command is allowed. */
-export function denyCommand(command: string, client: Client): string | undefined {
+export function denyCommand(command: string, client: Client, base = process.cwd()): string | undefined {
   const parsed = segments(command);
   const contexts = pathContexts(command, parsed);
   for (const rule of rules) {
@@ -603,6 +638,13 @@ export function denyCommand(command: string, client: Client): string | undefined
       }
       const index = commandIndex(words);
       const executable = executableName(words[index]);
+      if (rule.matcher === "biome-directory") {
+        return commands.some(
+          (match) =>
+            match.executables.includes(executable) &&
+            biomeDirectory(words.slice(index + 1), contexts[at], base, match.valueFlags),
+        );
+      }
       return commands.some(
         (match) =>
           match.executables.includes(executable) &&

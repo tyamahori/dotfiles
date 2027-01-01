@@ -39,6 +39,8 @@ test("OMP bash and read guards block secret file and restricted-$HOME reads acro
     expect(handler).toBeDefined();
 
     const bash = (command: string) => handler!({ toolName: "bash", input: { command } }, { cwd: dir });
+    expect((await bash("biome format --write nested"))?.block).toBe(true);
+    expect(await bash("biome format --write app.log")).toBeUndefined();
     expect((await bash("head -n 20 secret.log"))?.block).toBe(true);
     expect((await bash("head -n 20 ssh.log"))?.block).toBe(true);
     expect((await bash("grep -c SECRET .env.staging"))?.block).toBe(true);

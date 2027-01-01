@@ -103,17 +103,17 @@ function copilotEnvRead(toolName: string, args: unknown, cwd: unknown): string |
   return undefined;
 }
 
-function baseCommandReason(command: string, client: HookClient | "omp"): string | undefined {
+function baseCommandReason(command: string, client: HookClient | "omp", base: string): string | undefined {
   // Copilot shares Codex's rule set and wording, plus its own rules for the
   // shell paths its native tools already cover.
   return client === "copilot"
-    ? (denyCommand(command, "codex") ?? denyCommand(command, "copilot"))
-    : denyCommand(command, client);
+    ? (denyCommand(command, "codex", base) ?? denyCommand(command, "copilot", base))
+    : denyCommand(command, client, base);
 }
 
 function commandReason(command: string, client: HookClient, cwd: unknown): string | undefined {
   const base = typeof cwd === "string" ? cwd : process.cwd();
-  const reason = baseCommandReason(command, client) ?? shellGuardDenyReason(command, client, base);
+  const reason = baseCommandReason(command, client, base) ?? shellGuardDenyReason(command, client, base);
   if (reason) return reason;
   const missing = missingTemplateHeadings(command, base);
   return missing.length > 0 ? templateReason(missing) : undefined;
@@ -518,7 +518,7 @@ function wrappedPolicyReason(
   if (head === (seg.words[commandIndex(seg.words)] ?? "")) return undefined;
   const quoted = unwrapped.map(shellQuote).join(" ");
   const synthetic = `${seg.followsPipe ? "true | " : ""}${quoted}${seg.stdin && !seg.followsPipe ? " </dev/null" : ""}${seg.redirected ? " >/dev/null" : ""}`;
-  const policy = baseCommandReason(synthetic, client);
+  const policy = baseCommandReason(synthetic, client, base);
   if (policy) return policy;
   const missing = missingTemplateHeadings(quoted, base);
   return missing.length > 0 ? templateReason(missing) : undefined;

@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, expect, spyOn, test, type Mock } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { denyCommand } from "./command-policy";
 
@@ -591,6 +593,41 @@ test("Biome is denied a directory or `.`, and allowed explicit files", () => {
     "echo 'biome format .'",
   ]) {
     expect(denyCommand(command, "codex")).toBeUndefined();
+  }
+});
+
+test("Biome checks each target in the command's working directory, including directory links", () => {
+  const cwd = mkdtempSync(resolve(tmpdir(), "biome-"));
+  try {
+    mkdirSync(resolve(cwd, "scripts/src v2.0"), { recursive: true });
+    mkdirSync(resolve(cwd, "format"));
+    mkdirSync(resolve(cwd, "git"));
+    mkdirSync(resolve(cwd, "eslint"));
+    mkdirSync(resolve(cwd, "-dir"));
+    symlinkSync("scripts", resolve(cwd, "linked.ts"));
+    writeFileSync(resolve(cwd, "LICENSE"), "");
+    for (const client of ["claude", "codex", "omp", "agy"] as const) {
+      for (const command of [
+        "biome format --write scripts",
+        "biome check --write a.ts linked.ts",
+        'biome lint "./scripts/src v2.0"',
+        `biome format --write "${cwd}/scripts"`,
+        'cd scripts && biome check "src v2.0"',
+        'cd scripts; biome check "src v2.0"',
+        'cd scripts\nbiome check "src v2.0"',
+        "cd missing; biome check scripts",
+        "biome format --write -- -dir",
+        "biome check --config-path scripts -- scripts",
+      ]) {
+        expect(denyCommand(command, client, cwd), command).toContain("Pass the files explicitly");
+      }
+      expect(denyCommand("biome format --config-path scripts -- LICENSE", client, cwd)).toBeUndefined();
+      expect(denyCommand("biome check --config-path=scripts/ a.ts", client, cwd)).toBeUndefined();
+      expect(denyCommand("biome format --vcs-client-kind git --log-path scripts a.ts", client, cwd)).toBeUndefined();
+      expect(denyCommand("biome migrate --write eslint", client, cwd)).toBeUndefined();
+    }
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
   }
 });
 

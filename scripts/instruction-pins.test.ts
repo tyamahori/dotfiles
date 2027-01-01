@@ -13,7 +13,12 @@ const sorted = (values: Iterable<string>) => [...new Set(values)].sort();
 
 test("every section of the on-demand procedures is cited by a file an agent already has open", () => {
   // No host loads task-procedures.md, so a section nothing cites is never read.
-  const loaders = ["agents/global-instructions.md", "omp/APPEND_SYSTEM.md", "agents/skills/github-pr-create/SKILL.md"];
+  const loaders = [
+    "agents/global-instructions.md",
+    "omp/APPEND_SYSTEM.md",
+    "agents/skills/github-pr-create/SKILL.md",
+    "agents/skills/agent-regression/SKILL.md",
+  ];
   const cited = loaders.filter((file) => read(file).includes("agents/references/task-procedures.md"));
   expect(cited).toEqual(loaders);
   const text = loaders.map(read).join("\n");

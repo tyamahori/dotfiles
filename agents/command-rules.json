@@ -328,8 +328,13 @@
     },
     {
       "id": "biome-directory",
-      "matcher": "command",
-      "commands": [{ "executables": ["biome"], "anyArgPattern": "^(?:\\.{1,2}|.*/)$" }],
+      "matcher": "biome-directory",
+      "commands": [
+        {
+          "executables": ["biome"],
+          "valueFlags": "^--(?:config-path|vcs-root|vcs-client-kind|vcs-default-branch|stdin-file-path|since|reporter|reporter-file|log-file|log-path|log-prefix-name|log-kind|log-level|only|skip|reason)$"
+        }
+      ],
       "clients": ["claude", "codex", "omp", "agy"],
       "replacement": { "type": "native-tool" },
       "reason": "Biome on `.` or a directory is blocked: it follows symlinks out of the repository and rewrites what it finds there. Pass the files explicitly: `biome format --write a.ts b.ts` (list them with `git diff --name-only` or `git ls-files '*.ts'`)."

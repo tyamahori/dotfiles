@@ -1,7 +1,7 @@
 # On-demand task procedures
 
 Read only the section required by `agents/global-instructions.md`,
-`github-pr-create` or `omp/APPEND_SYSTEM.md`. No host loads this file
+`agent-regression`, `github-pr-create` or `omp/APPEND_SYSTEM.md`. No host loads this file
 automatically. Its rules bind like the always-loaded ones.
 `docs/software-engineering.md` defines what belongs here.
 
@@ -29,6 +29,17 @@ simple lookups, translation, routine edits and brainstorming without evaluation.
 Respect the requested format and length. Surface only findings that matter to
 the decision, including failed checks, trade-offs and uncertainty. Distinguish
 observations from inferences. Don't add a review round.
+
+## Experiment files
+
+For new experiments under `.agent-msgs/scratch/<experiment>/`, put the
+temporary HOME, caches and installed dependencies in `runtime/`. Keep logs,
+comparison results and the inputs needed to reproduce them in `evidence/`,
+outside the evaluated agent's write access.
+
+After verification, get approval before removing anything. Limit cleanup to
+unused files you created in `runtime/` and can regenerate. Never follow links
+or delete all of `scratch/`. Keep evidence, databases and backups in place.
 
 ## Shared decisions
 

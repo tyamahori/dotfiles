@@ -240,7 +240,7 @@ function appendChecks(root: string, contract: Contract, options: Options): void 
   for (const run of options.checks) {
     // The shared command policy applies to check commands too: they run from
     // this script, where the PreToolUse deny hook no longer sees them.
-    const denied = denyCommand(run, "codex");
+    const denied = denyCommand(run, "codex", root);
     if (denied) throw new UsageError(`check refused by the command policy: ${run}\n${denied}`);
     const check: CommandCheck = { id: `c${contract.checks.length + 1}`, kind: "cmd", run, status: "pending" };
     // Run it once before any work: a check that already passes cannot show the

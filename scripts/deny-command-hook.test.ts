@@ -30,6 +30,19 @@ test("Bash-matched hook payloads for Monitor-started commands are denied like Ba
   expect(denyCommandHook("claude", monitor)?.hookSpecificOutput.permissionDecision).toBe("deny");
 });
 
+test("Biome uses the tool's cwd even through a shell wrapper", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "biome-hook-"));
+  try {
+    mkdirSync(join(cwd, "assets.v2"));
+    for (const command of ["biome check assets.v2", "env biome format --write assets.v2"]) {
+      const event = JSON.stringify({ cwd, tool_input: { command } });
+      expect(denyCommandHook("codex", event)).toMatchObject({ hookSpecificOutput: { permissionDecision: "deny" } });
+    }
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
 test("client-specific guidance stays distinct and missing replacements do not block", () => {
   expect(denyCommandHook("claude", payload("cat file.txt"))?.hookSpecificOutput.permissionDecision).toBe("deny");
   expect(denyCommandHook("codex", payload("cat file.txt"))).toBeUndefined();

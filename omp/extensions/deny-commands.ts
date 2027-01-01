@@ -23,7 +23,7 @@ export default function denyCommands(pi: ExtensionApi) {
     const command = event.input?.command;
     if (typeof command !== "string") return;
     const base = ctx?.cwd || process.cwd();
-    const reason = denyCommand(command, "omp") ?? shellGuardDenyReason(command, "omp", base);
+    const reason = denyCommand(command, "omp", base) ?? shellGuardDenyReason(command, "omp", base);
     if (reason) return { block: true, reason };
     const missing = missingTemplateHeadings(command, base);
     if (missing.length > 0) return { block: true, reason: templateReason(missing) };
