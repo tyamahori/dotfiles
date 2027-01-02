@@ -149,6 +149,45 @@ test("Claude Desktop respects an existing repository opt-out and checks the app 
   expect(run("update")).toMatchObject({ code: 1, calls: "" });
 });
 
+test("ChatGPT updates require an installed app and its vendor-managed source and key", () => {
+  const { run, file } = desktop();
+  const source = file("etc/apt/sources.list.d/chatgpt.sources");
+  const key = file("usr/share/keyrings/chatgpt-archive-keyring.gpg");
+  const setup = run("install", { MISSING: "chatgpt" });
+  expect(setup.code, setup.err).toBe(0);
+  expect(setup.calls).not.toContain("chatgpt");
+  const optedOut = run("update");
+  expect(optedOut.code, optedOut.err).toBe(0);
+  expect(optedOut.calls).not.toContain("chatgpt");
+  expect(existsSync(source)).toBe(false);
+
+  writeFileSync(
+    source,
+    `# Managed by the package
+X-Repolib-Name: ChatGPT
+Types: deb
+URIs: https://persistent.oaistatic.com/codex-app-prod/linux/deb
+Suites: stable
+Components: main
+Architectures: amd64
+Signed-By: ${key}
+`,
+  );
+  expect(run("install")).toMatchObject({ code: 1, calls: "" });
+  const chatgptFingerprint = "3BFA0E4AE8B8CC16A2D9BA684A3B4A566C4660E4";
+  writeFileSync(key, chatgptFingerprint);
+  expect(run("check")).toMatchObject({ code: 0, calls: "" });
+  const update = run("update");
+  expect(update.code, update.err).toBe(0);
+  expect(update.calls).toMatch(/^apt-get install .* chatgpt\b/m);
+  const removed = run("update", { MISSING: "chatgpt" });
+  expect(removed.code, removed.err).toBe(0);
+  expect(removed.calls).not.toContain("chatgpt");
+
+  writeFileSync(key, "other");
+  expect(run("update")).toMatchObject({ code: 1, calls: "" });
+});
+
 test("foreign signing keys and customized repositories stop setup before sudo", () => {
   const { run, source, file } = desktop();
   expect(run("install").code).toBe(0);

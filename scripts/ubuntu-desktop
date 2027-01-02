@@ -43,7 +43,7 @@ check_key() {
 	[[ $fingerprints == "$2" ]] || die "unexpected signing key: $1"
 }
 repository() {
-	local name=$1 uri=$2 key=$3 fingerprint=$4 url=$5 file=$sources/$1.sources
+	local name=$1 uri=$2 key=$3 fingerprint=$4 url=${5:-} file=$sources/$1.sources
 	local expected=$work/$name.sources
 	printf 'Types: deb\nURIs: %s\nSuites: stable\nComponents: main\nArchitectures: amd64\nSigned-By: %s\n' "$uri" "$key" >"$expected"
 	[[ ! -e $sources/$name.list ]] || die "review legacy $name.list before configuring $file"
@@ -52,6 +52,7 @@ repository() {
 		sed -E '/^(#|X-Repolib-Name: |Enabled: (yes|no)$)/d' "$file" | cmp -s "$expected" - || die "review custom source: $file"
 	fi
 	if [[ ! -e $key ]]; then
+		[[ -n $url ]] || die "missing $key; reinstall $name from the official package"
 		[[ $mode == install ]] || die "missing $key; run scripts/ubuntu-desktop"
 		fetch "$url" "$work/key.asc"
 		"${gpg[@]}" --import "$work/key.asc"
@@ -94,6 +95,17 @@ if [[ ! -e $sources/claude-desktop.sources && -s /etc/default/claude-desktop ]];
 fi
 repository claude-desktop https://downloads.claude.ai/claude-desktop/apt/stable "$keys/claude-desktop.gpg" \
 	31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE https://downloads.claude.ai/claude-desktop/key.asc
+
+# OpenAI's .deb owns the key and source. Removing the source opts out of updates.
+if installed chatgpt; then
+	if [[ -f $sources/chatgpt.sources ]]; then
+		repository chatgpt https://persistent.oaistatic.com/codex-app-prod/linux/deb \
+			"$keys/chatgpt-archive-keyring.gpg" 3BFA0E4AE8B8CC16A2D9BA684A3B4A566C4660E4
+		packages+=(chatgpt)
+	else
+		echo "ubuntu-desktop: skipping ChatGPT; no $sources/chatgpt.sources" >&2
+	fi
+fi
 
 if [[ $mode != check ]]; then
 	apt_options=(--no-remove)

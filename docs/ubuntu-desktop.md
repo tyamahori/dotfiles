@@ -11,7 +11,7 @@ repository definition instead of replacing it.
 
 | Owner | Desktop applications | Updates |
 | --- | --- | --- |
-| Vendor apt | Chrome stable, 1Password, Claude Desktop | `update-tools` |
+| Vendor apt | Chrome stable, 1Password, Claude Desktop, ChatGPT (if installed) | `update-tools` |
 | Ubuntu archive | Ghostty, IBus Mozc, GNOME Extension Manager, Sushi (Space to preview in Files) | `update-tools` |
 | [Sheprd releases](https://github.com/sheprd-labs/sheprd/releases) | Sheprd GUI in `~/.local/opt/sheprd` | `update-tools` |
 | Snap | Firefox, Chromium, Discord (Snapcrafters) | `update-tools` and snapd automatic refresh |
@@ -22,6 +22,11 @@ Launch `claude-desktop`, sign in and select **Code**. The `claude` CLI is
 installed separately. If you opted out of Anthropic's apt repository, review
 `/etc/default/claude-desktop` before setup. Setup stops rather than overriding
 an existing configuration when adding the repository.
+
+For Codex in the GUI, install [OpenAI's ChatGPT `.deb`](https://learn.chatgpt.com/docs/linux/linux-app)
+once, then launch `chatgpt`. `update-tools` and `update-tools --ubuntu-desktop`
+check the signing key and update the installed app through apt. Removing
+`/etc/apt/sources.list.d/chatgpt.sources` opts out. The Codex CLI updates separately.
 
 Sheprd uses the stable Ubuntu package without installing it system-wide.
 Desktop setup installs its runtime libraries and clipboard tools through apt.
